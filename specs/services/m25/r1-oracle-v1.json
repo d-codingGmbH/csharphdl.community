@@ -1,0 +1,890 @@
+{
+  "schema": "chdl.services.m25.r1-oracle.v1",
+  "id": "m25.r1.repeated-uart.v1",
+  "status": "FrozenIndependentExpectation",
+  "authority": {
+    "kind": "AuthoredSourceDerivedOracle",
+    "executionOccurred": false,
+    "derivation": "Read the frozen original UART, Core, Glue, Bank and FIFO sources; hand-derived the reset, acceptance and CPB4 bit boundaries. No native result, extension response, renderer output or product test output supplied any expected value.",
+    "runtimeAuthority": "Only a trusted host registration may bind this packaged oracle to a freshly admitted, genuinely owned M17 native run. Loading this document or a caller-authored copy grants no test, receipt, proof or native-run ownership.",
+    "implementationState": "Test registration, check evaluation and VS Code UI bindings are future implementation work; these are expected results, not measured evidence."
+  },
+  "model": {
+    "profile": "m17-v1",
+    "rootType": "global::R.M25Investigation",
+    "rootInstancePath": "top",
+    "originalCoreType": "global::R.Core",
+    "originalCoreInstancePath": "top/Core",
+    "originalCoreSource": "examples/M17/R1/h/r.cs",
+    "cyclesPerBit": 4,
+    "cyclesMarker": "global::R.Cp",
+    "cyclesSource": "examples/M24/R1/CoreCycles.cs.txt",
+    "compileInputs": [
+      {
+        "path": "examples/M17/R1/h/b.cs",
+        "hash": "1a57fcc8d16b98bc159a4ab4c6015d22abc0bcd7f9199fcb812782f68463831a",
+        "sourceUtf16Length": 1929
+      },
+      {
+        "path": "examples/M17/R1/h/e.cs",
+        "hash": "0df7db3fcaac46895faa954ab39052954a42430c4c1428d949f9f49270d8414f",
+        "sourceUtf16Length": 188
+      },
+      {
+        "path": "examples/M17/R1/h/f.cs",
+        "hash": "d81db9e78e38085635ab99d41d643bbf41c91bb861cda11ce1b4a23a29029946",
+        "sourceUtf16Length": 3157
+      },
+      {
+        "path": "examples/M17/R1/h/g.cs",
+        "hash": "1d024fb396d9e238082e246fed58070bf39d99d2e528e1c5887ece6714b88726",
+        "sourceUtf16Length": 2473
+      },
+      {
+        "path": "examples/M17/R1/h/k.cs",
+        "hash": "0097bcf6491392d8f2389baee9387ed4acb4b836dfdc34061a31ca0fba35a013",
+        "sourceUtf16Length": 145
+      },
+      {
+        "path": "examples/M17/R1/h/p.cs",
+        "hash": "4d55854c6795ddb0011ddb1b531fe6f2488c980571bb04c5c5a5c2943ca29401",
+        "sourceUtf16Length": 1574
+      },
+      {
+        "path": "examples/M17/R1/h/r.cs",
+        "hash": "54d4faab9bcf0e3e209c33dfe6b5a1f462a64049df6e0570a7b86b103777aab3",
+        "sourceUtf16Length": 1913
+      },
+      {
+        "path": "examples/M17/R1/h/u.cs",
+        "hash": "dd29c76e77a594b5e0ce0211db15bda8a0c4838c5adf1d01b89be17f5c00db8d",
+        "sourceUtf16Length": 2566
+      },
+      {
+        "path": "examples/M24/R1/CoreCycles.cs.txt",
+        "hash": "78047c99af4dfb7e625e96d18f3d4b1bdc32dda63a0b01915fa91dc4c6b0edc4",
+        "sourceUtf16Length": 92
+      },
+      {
+        "path": "examples/M25/R1/Investigation.cs.txt",
+        "hash": "b7d3d0f93152dfe1dd619d11bc03adf52baa6c90c1590024e41f6f0e6786c929",
+        "sourceUtf16Length": 1622
+      }
+    ],
+    "compileRule": "Compile the exact listed source text with C# 14 / m17-v1. Treat the two .cs.txt files as C# inputs without rewriting source text. Exclude the original 217-cycle Cp declaration h/c.cs and unused BoardTop/Stimulus carrier h/t.cs, matching the accepted M24 Core selection. Preserve repository-relative source paths in the current-source catalog. Fresh generated Bank artifacts remain compiler-owned.",
+    "changeScope": "The wrapper connects the unchanged original Core and one additional instance of the unchanged existing UART declaration. It adds no hardware processes, replacement algorithms or new peripheral behavior.",
+    "feasibilityGate": "The repeated-UART wrapper requires passive ordinary C# compilation, m17-v1 elaboration and current-source revalidation before implementation is accepted. This authored oracle does not itself qualify the wrapper or broaden M24 execution authority.",
+    "excludedSources": [
+      "examples/M17/R1/h/c.cs",
+      "examples/M17/R1/h/t.cs"
+    ]
+  },
+  "repeatedDeclaration": {
+    "closedType": "global::Chdl.UartTx<global::R.Cp>",
+    "declaration": "global::Chdl.UartTx<C>.Tx",
+    "source": {
+      "path": "examples/M17/R1/h/u.cs",
+      "hash": "dd29c76e77a594b5e0ce0211db15bda8a0c4838c5adf1d01b89be17f5c00db8d",
+      "sourceUtf16Length": 2566,
+      "start": 334,
+      "length": 2,
+      "declaration": "global::Chdl.UartTx<C>.Tx",
+      "selectedText": "Tx"
+    },
+    "type": {
+      "width": 1,
+      "signed": false,
+      "domain": "Logic4"
+    },
+    "instances": [
+      {
+        "instancePath": "top/Core/U",
+        "member": "Tx",
+        "rootOutput": "top.Tx",
+        "role": "Original Core UART; no transaction offered"
+      },
+      {
+        "instancePath": "top/Witness",
+        "member": "Tx",
+        "rootOutput": "top.WitnessTx",
+        "role": "Same existing UART declaration; independent 0x5A offer"
+      }
+    ],
+    "navigationRequirement": "Both selections open the same exact original u.cs Tx span while retaining distinct concrete instance and signal identities. Never infer the selected instance from the declaration span, visible value, row number or alias canonical cell alone."
+  },
+  "inputSchedule": {
+    "timeUnit": "femtoseconds",
+    "timeEncoding": "Canonical unsigned decimal strings; exact integer arithmetic",
+    "initialization": "Install every seed before event processing. K begins at 0, so time 1 is a definite 0-to-1 reset edge. Seeds do not create an additional clock edge.",
+    "initialSeeds": {
+      "top.K": {
+        "width": 1,
+        "signed": false,
+        "domain": "Logic4",
+        "bits": "0"
+      },
+      "top.Rst": {
+        "width": 1,
+        "signed": false,
+        "domain": "Logic4",
+        "bits": "1"
+      },
+      "top.V": {
+        "width": 1,
+        "signed": false,
+        "domain": "Logic4",
+        "bits": "0"
+      },
+      "top.W": {
+        "width": 1,
+        "signed": false,
+        "domain": "Logic4",
+        "bits": "0"
+      },
+      "top.Take": {
+        "width": 1,
+        "signed": false,
+        "domain": "Logic4",
+        "bits": "0"
+      },
+      "top.A": {
+        "width": 8,
+        "signed": false,
+        "domain": "Bits4",
+        "bits": "00000000"
+      },
+      "top.D": {
+        "width": 32,
+        "signed": false,
+        "domain": "Bits4",
+        "bits": "00000000000000000000000000000000"
+      },
+      "top.S": {
+        "width": 4,
+        "signed": false,
+        "domain": "Bits4",
+        "bits": "0000"
+      },
+      "top.WitnessValid": {
+        "width": 1,
+        "signed": false,
+        "domain": "Logic4",
+        "bits": "0"
+      },
+      "top.WitnessData": {
+        "width": 8,
+        "signed": false,
+        "domain": "Bits4",
+        "bits": "01011010"
+      }
+    },
+    "events": [
+      {
+        "time": "1",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "1"
+          }
+        }
+      },
+      {
+        "time": "2",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "0"
+          },
+          "top.Rst": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "0"
+          },
+          "top.WitnessValid": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "1"
+          }
+        }
+      },
+      {
+        "time": "3",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "1"
+          }
+        }
+      },
+      {
+        "time": "4",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "0"
+          },
+          "top.WitnessValid": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "0"
+          }
+        }
+      },
+      {
+        "time": "5",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "1"
+          }
+        }
+      },
+      {
+        "time": "6",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "0"
+          }
+        }
+      },
+      {
+        "time": "7",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "1"
+          }
+        }
+      },
+      {
+        "time": "8",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "0"
+          }
+        }
+      },
+      {
+        "time": "9",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "1"
+          }
+        }
+      },
+      {
+        "time": "10",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "0"
+          }
+        }
+      },
+      {
+        "time": "11",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "1"
+          }
+        }
+      },
+      {
+        "time": "12",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "0"
+          }
+        }
+      },
+      {
+        "time": "13",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "1"
+          }
+        }
+      },
+      {
+        "time": "14",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "0"
+          }
+        }
+      },
+      {
+        "time": "15",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "1"
+          }
+        }
+      },
+      {
+        "time": "16",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "0"
+          }
+        }
+      },
+      {
+        "time": "17",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "1"
+          }
+        }
+      },
+      {
+        "time": "18",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "0"
+          }
+        }
+      },
+      {
+        "time": "19",
+        "assignments": {
+          "top.K": {
+            "width": 1,
+            "signed": false,
+            "domain": "Logic4",
+            "bits": "1"
+          }
+        }
+      }
+    ],
+    "holdingRule": "Unassigned inputs retain their last value. No other inputs, generators, random values or events exist in this case. Stop after the complete Settled frame at time 19.",
+    "resetRisingEdge": "1",
+    "resetRelease": "2",
+    "firstNonResetRisingEdge": "3",
+    "witnessValidRising": "2",
+    "witnessValidFalling": "4",
+    "witnessByteHex": "5A"
+  },
+  "positionContract": {
+    "logicalClockRoot": "top.K",
+    "clockDomainRule": "All Core and Witness clocks resolve to the same single canonical native root top.K. This case makes no multi-clock claim.",
+    "independentCoordinates": [
+      "exact time",
+      "phase",
+      "concrete logical instance path",
+      "declaration/member",
+      "canonical logical clock root",
+      "typed expected bits"
+    ],
+    "runBoundCoordinates": [
+      "modelId",
+      "contentHash",
+      "sourceCatalogHash",
+      "sourceGeneration",
+      "mapHash",
+      "runId",
+      "attemptId",
+      "traceHash",
+      "instanceId",
+      "signalId/storageId",
+      "clockDomainId",
+      "clockId",
+      "original sample/frame ordinal",
+      "delta"
+    ],
+    "bindingRule": "Resolve logical selectors uniquely from the fresh admitted map, then retain the actual owned run and observation coordinates. Never fabricate opaque hashes, provider-assigned ordinals or delta values before execution. No match, multiple matches, wrong phase/domain/instance, incomplete capture or missing required observation is a structured non-success, never a pass.",
+    "ordinalRule": "Keep the original retained sample/frame ordinal and exact delta through service, UI cursor, assertion link and navigation. Do not substitute a window index, a rising-edge count or time alone.",
+    "requiredCapturePhases": [
+      "PreCommit",
+      "Settled"
+    ]
+  },
+  "assertions": [
+    {
+      "id": "m25.r1.core-u-start-is-low",
+      "kind": "ExactState",
+      "selector": {
+        "instancePath": "top/Core/U",
+        "declaration": "global::Chdl.UartTx<C>.Tx",
+        "member": "Tx",
+        "logicalClockRoot": "top.K",
+        "time": "3",
+        "phase": "Settled"
+      },
+      "expected": {
+        "width": 1,
+        "signed": false,
+        "domain": "Logic4",
+        "bits": "0"
+      },
+      "independentlyPredictedActual": {
+        "width": 1,
+        "signed": false,
+        "domain": "Logic4",
+        "bits": "1"
+      },
+      "expectedStatus": "Failed",
+      "intentionalFailure": true,
+      "definitionSource": {
+        "path": "specs/services/m25/r1-oracle-v1.json",
+        "jsonPointer": "/assertions/0/expected",
+        "idPointer": "/assertions/0/id"
+      },
+      "cause": "The test incorrectly expects the original Core UART to start when only the independent Witness receives an offer. Core V stays 0; reset CONTROL=0 disables automatic acquisition and UART enable, and the FIFO is empty. Core/U never accepts a byte, so its x register and Tx remain idle-high 1.",
+      "linkedWaveform": "top/Core/U.Tx",
+      "otherInstanceMustRemainDistinct": "top/Witness.Tx"
+    },
+    {
+      "id": "m25.r1.witness-start-is-low",
+      "kind": "ExactState",
+      "selector": {
+        "instancePath": "top/Witness",
+        "declaration": "global::Chdl.UartTx<C>.Tx",
+        "member": "Tx",
+        "logicalClockRoot": "top.K",
+        "time": "3",
+        "phase": "Settled"
+      },
+      "expected": {
+        "width": 1,
+        "signed": false,
+        "domain": "Logic4",
+        "bits": "0"
+      },
+      "independentlyPredictedActual": {
+        "width": 1,
+        "signed": false,
+        "domain": "Logic4",
+        "bits": "0"
+      },
+      "expectedStatus": "Passed",
+      "intentionalFailure": false,
+      "definitionSource": {
+        "path": "specs/services/m25/r1-oracle-v1.json",
+        "jsonPointer": "/assertions/1/expected",
+        "idPointer": "/assertions/1/id"
+      },
+      "cause": "Witness Reset=0, Busy=0 and InValid=1 immediately before time 3. InReady=1 and a=1, so the clocked x proposal is 0 and d captures 0x5A.",
+      "linkedWaveform": "top/Witness.Tx"
+    }
+  ],
+  "expectedTestTerminal": {
+    "outcome": "AssertionFailed",
+    "lifecycle": "Completed",
+    "requiredAssertions": 2,
+    "evaluatedAssertions": 2,
+    "passedAssertions": 1,
+    "failedAssertions": 1,
+    "unevaluatedAssertionIds": [],
+    "condition": "Applies only after genuine native completion, complete owned capture and independent evaluation of both fixed registered assertions. Native completion alone is not a test pass."
+  },
+  "independentObservations": [
+    {
+      "time": "1",
+      "phase": "Settled",
+      "values": {
+        "top/Core/U.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.b": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "0"
+        },
+        "top/Witness.d": {
+          "width": 8,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "00000000"
+        },
+        "top/Witness.s": {
+          "width": 4,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "0000"
+        },
+        "top/Witness.t": {
+          "width": 2,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "00"
+        }
+      }
+    },
+    {
+      "time": "3",
+      "phase": "PreCommit",
+      "values": {
+        "top/Core/U.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.b": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "0"
+        },
+        "top/Witness.d": {
+          "width": 8,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "00000000"
+        },
+        "top/Witness.s": {
+          "width": 4,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "0000"
+        },
+        "top/Witness.t": {
+          "width": 2,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "00"
+        }
+      }
+    },
+    {
+      "time": "3",
+      "phase": "Settled",
+      "values": {
+        "top/Core/U.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "0"
+        },
+        "top/Witness.b": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.d": {
+          "width": 8,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "01011010"
+        },
+        "top/Witness.s": {
+          "width": 4,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "0000"
+        },
+        "top/Witness.t": {
+          "width": 2,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "00"
+        }
+      }
+    },
+    {
+      "time": "9",
+      "phase": "Settled",
+      "values": {
+        "top/Core/U.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "0"
+        },
+        "top/Witness.b": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.d": {
+          "width": 8,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "01011010"
+        },
+        "top/Witness.s": {
+          "width": 4,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "0000"
+        },
+        "top/Witness.t": {
+          "width": 2,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "11"
+        }
+      }
+    },
+    {
+      "time": "11",
+      "phase": "PreCommit",
+      "values": {
+        "top/Core/U.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "0"
+        },
+        "top/Witness.b": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.d": {
+          "width": 8,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "01011010"
+        },
+        "top/Witness.s": {
+          "width": 4,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "0000"
+        },
+        "top/Witness.t": {
+          "width": 2,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "11"
+        }
+      }
+    },
+    {
+      "time": "11",
+      "phase": "Settled",
+      "values": {
+        "top/Core/U.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "0"
+        },
+        "top/Witness.b": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.d": {
+          "width": 8,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "00101101"
+        },
+        "top/Witness.s": {
+          "width": 4,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "0001"
+        },
+        "top/Witness.t": {
+          "width": 2,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "00"
+        }
+      }
+    },
+    {
+      "time": "19",
+      "phase": "PreCommit",
+      "values": {
+        "top/Core/U.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "0"
+        },
+        "top/Witness.b": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.d": {
+          "width": 8,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "00101101"
+        },
+        "top/Witness.s": {
+          "width": 4,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "0001"
+        },
+        "top/Witness.t": {
+          "width": 2,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "11"
+        }
+      }
+    },
+    {
+      "time": "19",
+      "phase": "Settled",
+      "values": {
+        "top/Core/U.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.Tx": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.b": {
+          "width": 1,
+          "signed": false,
+          "domain": "Logic4",
+          "bits": "1"
+        },
+        "top/Witness.d": {
+          "width": 8,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "00010110"
+        },
+        "top/Witness.s": {
+          "width": 4,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "0010"
+        },
+        "top/Witness.t": {
+          "width": 2,
+          "signed": false,
+          "domain": "Bits4",
+          "bits": "00"
+        }
+      }
+    }
+  ],
+  "derivation": [
+    "At reset rising edge 1 the UART reset branches set b=0, x=1, d=0, s=0 and t=0. Busy reads b; Tx reads x.",
+    "No Core transaction exists. Bank CONTROL remains reset 0, Glue c=e=0 and its Uv=0; no FIFO byte is offered. Core/U.a=0 and b=0, so x remains 1 throughout this finite schedule.",
+    "Reset is released and WitnessValid rises at time 2 while K falls. At the next rising edge 3 Witness.a=1: b becomes 1, x becomes 0, d becomes 0x5A, and s=t=0. WitnessValid falls at time 4 and cannot retrigger.",
+    "CPB4 t is a two-bit 0..3 counter. Edges 5, 7 and 9 advance t to 1, 2 and 3 while Tx holds the start bit 0. At edge 11, old t=3 makes k=1; old d bit 0 is 0, so x stays 0, d becomes 0x2D, s=1 and t=0.",
+    "Edges 13, 15 and 17 again advance t. At edge 19 old d=0x2D has low bit 1, so x becomes 1, d becomes 0x16, s=2 and t=0. This is the second data bit, not a new transfer.",
+    "PreCommit uses the old registered state; Settled uses the committed and propagated state. At time 3 the phases distinguish Witness Tx=1 from Tx=0; at time 19 they distinguish 0 from 1."
+  ],
+  "sourceNavigation": {
+    "waveformTarget": "repeatedDeclaration.source",
+    "assertionTarget": "The selected assertion definitionSource JSON pointer, opened against the externally frozen exact oracle bytes and UTF16 span",
+    "selfHashRule": "The oracle does not embed its own file hash or self-referential UTF16 length. The freeze/qualification manifest must independently hash the final bytes and resolve each definitionSource pointer to an exact UTF16 span before use.",
+    "separateTargets": "An assertion-definition link and the UART waveform declaration link are distinct source actions. The wrapper comments are explanatory anchors, not executed test registration.",
+    "currentSourceRule": "Check the fresh source generation, whole source hash, UTF16 length and selected span before current-source selection. Stale/unsaved current source remains visible and unavailable; historic text is a separate explicitly labeled context."
+  },
+  "separateRendererFixture": {
+    "path": "specs/services/m24/fixture-v1.json",
+    "id": "m24-large-v1",
+    "purpose": "The separately frozen M24 recording supplies large bounded windows, long exact UInt128 times, raw 01XZ and explicit enum rendering cases for M25.",
+    "boundary": "Its synthetic samples and source witnesses are not native R1 run results, cannot satisfy these assertions and cannot establish the actual repeated-UART source-navigation witness."
+  }
+}

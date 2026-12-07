@@ -1,0 +1,603 @@
+{
+  "name": "csharphdl",
+  "displayName": "C# HDL",
+  "publisher": "csharphdl",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "vscode": "^1.147.0"
+  },
+  "main": "./tools/vscode-chdl/extension.js",
+  "activationEvents": [
+    "workspaceContains:.chdl-r2-selection.json",
+    "onCommand:chdl.composition.open",
+    "workspaceContains:.chdl-r1-host.json",
+    "workspaceContains:.chdl-m26-debug.json",
+    "onCommand:chdl.project.open",
+    "onCommand:chdl.project.refresh",
+    "onDebugResolve:csharphdl-hardware",
+    "workspaceContains:.chdl-r1-workflow.json",
+    "workspaceContains:.chdl-m32-debug.json",
+    "onDebugResolve:csharphdl-composition"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "chdl.composition.open",
+        "title": "Open Registered Composition",
+        "category": "C# HDL"
+      },
+      {
+        "command": "chdl.composition.evaluate",
+        "title": "Evaluate Composition Sources",
+        "category": "C# HDL",
+        "enablement": "chdl.composition.connected"
+      },
+      {
+        "command": "chdl.composition.session",
+        "title": "Open Composition Session",
+        "category": "C# HDL",
+        "enablement": "chdl.composition.connected"
+      },
+      {
+        "command": "chdl.composition.cancel",
+        "title": "Cancel Composition Session",
+        "category": "C# HDL",
+        "enablement": "chdl.composition.connected"
+      },
+      {
+        "command": "chdl.composition.close",
+        "title": "Close Composition",
+        "category": "C# HDL",
+        "enablement": "chdl.composition.connected"
+      },
+      {
+        "command": "chdl.project.open",
+        "title": "Open Registered Hardware Project",
+        "icon": "$(folder-opened)",
+        "category": "C# HDL"
+      },
+      {
+        "command": "chdl.project.refresh",
+        "title": "Refresh Project",
+        "icon": "$(refresh)",
+        "category": "C# HDL",
+        "enablement": "chdl.project.hasProject"
+      },
+      {
+        "command": "chdl.project.openWaveform",
+        "title": "Open Latest Native Capture",
+        "icon": "$(pulse)",
+        "category": "C# HDL"
+      },
+      {
+        "command": "chdl.project.openRecording",
+        "title": "Open Historical Recording",
+        "icon": "$(history)",
+        "category": "C# HDL",
+        "enablement": "chdl.project.hasProject"
+      },
+      {
+        "command": "chdl.project.openFailure",
+        "title": "Open Failed Test Waveform",
+        "category": "C# HDL"
+      },
+      {
+        "command": "chdl.hardware.start",
+        "title": "Start Registered Native Debugging",
+        "category": "C# HDL"
+      },
+      {
+        "command": "chdl.hardware.stepObservation",
+        "title": "Step Hardware Observation",
+        "category": "C# HDL",
+        "enablement": "debugType == csharphdl-hardware && debugState == stopped"
+      },
+      {
+        "command": "chdl.hardware.stepPhase",
+        "title": "Step Hardware Phase",
+        "category": "C# HDL",
+        "enablement": "debugType == csharphdl-hardware && debugState == stopped"
+      },
+      {
+        "command": "chdl.hardware.stepDelta",
+        "title": "Step Hardware Delta",
+        "category": "C# HDL",
+        "enablement": "debugType == csharphdl-hardware && debugState == stopped"
+      },
+      {
+        "command": "chdl.hardware.stepClock",
+        "title": "Step Hardware Clock",
+        "category": "C# HDL",
+        "enablement": "debugType == csharphdl-hardware && debugState == stopped"
+      },
+      {
+        "command": "chdl.hardware.conditionalBreakpoint",
+        "title": "Add Hardware Condition Breakpoint",
+        "category": "C# HDL",
+        "enablement": "debugType == csharphdl-hardware && debugState == stopped"
+      },
+      {
+        "command": "chdl.hardware.buildPlan",
+        "title": "Plan Registered Synthesis",
+        "category": "C# HDL",
+        "enablement": "chdl.project.hasProject"
+      },
+      {
+        "command": "chdl.hardware.buildStart",
+        "title": "Start Registered Synthesis",
+        "category": "C# HDL",
+        "enablement": "chdl.project.hasProject"
+      },
+      {
+        "command": "chdl.hardware.buildStatus",
+        "title": "Read Synthesis Status",
+        "category": "C# HDL",
+        "enablement": "chdl.project.hasProject"
+      },
+      {
+        "command": "chdl.hardware.buildCancel",
+        "title": "Cancel Synthesis",
+        "category": "C# HDL",
+        "enablement": "chdl.project.hasProject"
+      },
+      {
+        "command": "chdl.hardware.buildRelease",
+        "title": "Release Synthesis",
+        "category": "C# HDL",
+        "enablement": "chdl.project.hasProject"
+      },
+      {
+        "command": "chdl.hardware.cancelNative",
+        "title": "Cancel Native Hardware Session",
+        "category": "C# HDL",
+        "enablement": "debugType == csharphdl-hardware && debugState != inactive"
+      },
+      {
+        "command": "chdl.hardware.disconnect",
+        "title": "Disconnect Hardware Debug",
+        "category": "C# HDL",
+        "enablement": "debugType == csharphdl-hardware && debugState != inactive"
+      },
+      {
+        "command": "chdl.workflow.open",
+        "title": "Open Registered Hardware Workflow",
+        "category": "C# HDL"
+      },
+      {
+        "command": "chdl.workflow.evaluate",
+        "title": "Evaluate Workflow Sources",
+        "category": "C# HDL",
+        "enablement": "chdl.workflow.connected"
+      },
+      {
+        "command": "chdl.workflow.repair",
+        "title": "Example: Repair UART Depth",
+        "category": "C# HDL",
+        "enablement": "chdl.workflow.connected && chdl.workflow.exampleActions"
+      },
+      {
+        "command": "chdl.workflow.test",
+        "title": "Run Workflow Assertion",
+        "category": "C# HDL",
+        "enablement": "chdl.workflow.connected"
+      },
+      {
+        "command": "chdl.workflow.failingTest",
+        "title": "Example: Run Intentional Assertion Failure",
+        "category": "C# HDL",
+        "enablement": "chdl.workflow.connected && chdl.workflow.exampleActions"
+      },
+      {
+        "command": "chdl.workflow.inspect",
+        "title": "Go to Workflow Assertion",
+        "category": "C# HDL",
+        "enablement": "chdl.workflow.connected"
+      },
+      {
+        "command": "chdl.workflow.export",
+        "title": "Export Workflow HDL",
+        "category": "C# HDL",
+        "enablement": "chdl.workflow.connected"
+      },
+      {
+        "command": "chdl.workflow.plan",
+        "title": "Plan Registered Hardware Build",
+        "category": "C# HDL",
+        "enablement": "chdl.workflow.connected"
+      },
+      {
+        "command": "chdl.workflow.build",
+        "title": "Run Registered Hardware Build",
+        "category": "C# HDL",
+        "enablement": "chdl.workflow.connected"
+      },
+      {
+        "command": "chdl.workflow.close",
+        "title": "Close Hardware Workflow",
+        "category": "C# HDL",
+        "enablement": "chdl.workflow.connected"
+      },
+      {
+        "command": "chdl.workflow.cancel",
+        "title": "Cancel Workflow Job",
+        "category": "C# HDL",
+        "enablement": "chdl.workflow.connected"
+      },
+      {
+        "command": "chdl.composition.debug.start",
+        "title": "Start Composition Debugging",
+        "category": "C# HDL"
+      },
+      {
+        "command": "chdl.composition.debug.stop",
+        "title": "Stop Composition Debugging",
+        "category": "C# HDL",
+        "enablement": "debugType == csharphdl-composition && debugState != inactive"
+      },
+      {
+        "command": "chdl.composition.debug.inspect",
+        "title": "Inspect Composition Debugger Ownership",
+        "category": "C# HDL"
+      },
+      {
+        "command": "chdl.project.openWaveforms",
+        "title": "Open Waveform",
+        "icon": "$(pulse)",
+        "category": "C# HDL",
+        "enablement": "chdl.project.hasProject"
+      },
+      {
+        "command": "chdl.project.revealWaveform",
+        "title": "Return to Waveform",
+        "icon": "$(graph)",
+        "category": "C# HDL",
+        "enablement": "chdl.project.hasProject"
+      },
+      {
+        "command": "chdl.project.openModelSource",
+        "title": "Go to Model Declaration",
+        "icon": "$(go-to-file)",
+        "category": "C# HDL",
+        "enablement": "chdl.project.hasProject"
+      },
+      {
+        "command": "chdl.project.projectDetails",
+        "title": "Show Project Details",
+        "icon": "$(info)",
+        "category": "C# HDL",
+        "enablement": "chdl.project.hasProject"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "csharphdl-hardware",
+        "label": "C# HDL Native Simulation",
+        "languages": [
+          "csharp"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "runManifestId"
+            ],
+            "properties": {
+              "runManifestId": {
+                "type": "string",
+                "description": "Exact manifest of a trusted registered hardware profile."
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "csharphdl-composition",
+        "label": "C# HDL Registered Composition",
+        "languages": [
+          "csharp"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "runManifestId"
+            ],
+            "properties": {
+              "runManifestId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "Opaque identity of an explicitly registered current composition session."
+              }
+            }
+          }
+        },
+        "initialConfigurations": []
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "chdl.project.hierarchy",
+          "name": "C# HDL"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "chdl.project.refresh",
+          "when": "view == chdl.project.hierarchy",
+          "group": "navigation"
+        },
+        {
+          "command": "chdl.project.openWaveforms",
+          "when": "view == chdl.project.hierarchy",
+          "group": "navigation@1"
+        },
+        {
+          "command": "chdl.project.openRecording",
+          "when": "view == chdl.project.hierarchy",
+          "group": "navigation@2"
+        },
+        {
+          "command": "chdl.project.projectDetails",
+          "when": "view == chdl.project.hierarchy",
+          "group": "2_project@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "chdl.project.openModelSource",
+          "when": "view == chdl.project.hierarchy && viewItem == chdl.project.instance",
+          "group": "inline@1"
+        },
+        {
+          "command": "chdl.project.openWaveforms",
+          "when": "view == chdl.project.hierarchy && viewItem == chdl.project.project",
+          "group": "inline@1"
+        },
+        {
+          "command": "chdl.project.projectDetails",
+          "when": "view == chdl.project.hierarchy && viewItem == chdl.project.project",
+          "group": "2_project"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "chdl.project.revealWaveform",
+          "when": "chdl.project.hasProject && resourceLangId == csharp",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "chdl.composition.open",
+          "when": "true"
+        },
+        {
+          "command": "chdl.composition.evaluate",
+          "when": "chdl.composition.connected"
+        },
+        {
+          "command": "chdl.composition.session",
+          "when": "chdl.composition.connected"
+        },
+        {
+          "command": "chdl.composition.cancel",
+          "when": "chdl.composition.connected"
+        },
+        {
+          "command": "chdl.composition.close",
+          "when": "chdl.composition.connected"
+        },
+        {
+          "command": "chdl.project.open",
+          "when": "true"
+        },
+        {
+          "command": "chdl.project.refresh",
+          "when": "chdl.project.hasProject"
+        },
+        {
+          "command": "chdl.project.openWaveform",
+          "when": "false"
+        },
+        {
+          "command": "chdl.project.openRecording",
+          "when": "chdl.project.hasProject"
+        },
+        {
+          "command": "chdl.project.openFailure",
+          "when": "false"
+        },
+        {
+          "command": "chdl.hardware.start",
+          "when": "true"
+        },
+        {
+          "command": "chdl.hardware.stepObservation",
+          "when": "debugType == csharphdl-hardware && debugState == stopped"
+        },
+        {
+          "command": "chdl.hardware.stepPhase",
+          "when": "debugType == csharphdl-hardware && debugState == stopped"
+        },
+        {
+          "command": "chdl.hardware.stepDelta",
+          "when": "debugType == csharphdl-hardware && debugState == stopped"
+        },
+        {
+          "command": "chdl.hardware.stepClock",
+          "when": "debugType == csharphdl-hardware && debugState == stopped"
+        },
+        {
+          "command": "chdl.hardware.conditionalBreakpoint",
+          "when": "debugType == csharphdl-hardware && debugState == stopped"
+        },
+        {
+          "command": "chdl.hardware.buildPlan",
+          "when": "chdl.project.hasProject"
+        },
+        {
+          "command": "chdl.hardware.buildStart",
+          "when": "chdl.project.hasProject"
+        },
+        {
+          "command": "chdl.hardware.buildStatus",
+          "when": "chdl.project.hasProject"
+        },
+        {
+          "command": "chdl.hardware.buildCancel",
+          "when": "chdl.project.hasProject"
+        },
+        {
+          "command": "chdl.hardware.buildRelease",
+          "when": "chdl.project.hasProject"
+        },
+        {
+          "command": "chdl.hardware.cancelNative",
+          "when": "debugType == csharphdl-hardware && debugState != inactive"
+        },
+        {
+          "command": "chdl.hardware.disconnect",
+          "when": "debugType == csharphdl-hardware && debugState != inactive"
+        },
+        {
+          "command": "chdl.workflow.open",
+          "when": "true"
+        },
+        {
+          "command": "chdl.workflow.evaluate",
+          "when": "chdl.workflow.connected"
+        },
+        {
+          "command": "chdl.workflow.repair",
+          "when": "chdl.workflow.connected && chdl.workflow.exampleActions"
+        },
+        {
+          "command": "chdl.workflow.test",
+          "when": "chdl.workflow.connected"
+        },
+        {
+          "command": "chdl.workflow.failingTest",
+          "when": "chdl.workflow.connected && chdl.workflow.exampleActions"
+        },
+        {
+          "command": "chdl.workflow.inspect",
+          "when": "chdl.workflow.connected"
+        },
+        {
+          "command": "chdl.workflow.export",
+          "when": "chdl.workflow.connected"
+        },
+        {
+          "command": "chdl.workflow.plan",
+          "when": "chdl.workflow.connected"
+        },
+        {
+          "command": "chdl.workflow.build",
+          "when": "chdl.workflow.connected"
+        },
+        {
+          "command": "chdl.workflow.close",
+          "when": "chdl.workflow.connected"
+        },
+        {
+          "command": "chdl.workflow.cancel",
+          "when": "chdl.workflow.connected"
+        },
+        {
+          "command": "chdl.composition.debug.start",
+          "when": "true"
+        },
+        {
+          "command": "chdl.composition.debug.stop",
+          "when": "debugType == csharphdl-composition && debugState != inactive"
+        },
+        {
+          "command": "chdl.composition.debug.inspect",
+          "when": "false"
+        },
+        {
+          "command": "chdl.project.openWaveforms",
+          "when": "chdl.project.hasProject"
+        },
+        {
+          "command": "chdl.project.revealWaveform",
+          "when": "chdl.project.hasProject"
+        },
+        {
+          "command": "chdl.project.openModelSource",
+          "when": "chdl.project.hasProject"
+        },
+        {
+          "command": "chdl.project.projectDetails",
+          "when": "chdl.project.hasProject"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "chdl.project.hierarchy",
+        "contents": "Inspect the configured UART reference project without running simulation or EDA. This build requires its explicit project registration.\n[Open registered project](command:chdl.project.open)\n[Refresh project](command:chdl.project.refresh)"
+      }
+    ],
+    "configuration": {
+      "title": "C# HDL",
+      "properties": {
+        "chdl.workflow.showExampleActions": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Show the registered UART example repair and deliberate assertion failure in the command palette. These actions are specific to the demonstration workflow."
+        }
+      }
+    }
+  },
+  "description": "Inspect registered C# HDL designs, run hardware tests and view simulation waveforms.",
+  "author": {
+    "name": "d-coding GmbH"
+  },
+  "homepage": "https://www.d-coding.de",
+  "icon": "icon.png",
+  "extensionKind": [
+    "workspace"
+  ],
+  "categories": [
+    "Programming Languages",
+    "Debuggers"
+  ],
+  "keywords": [
+    "csharphdl",
+    "hdl",
+    "csharp",
+    "fpga",
+    "verilog",
+    "vhdl",
+    "simulation",
+    "debugging"
+  ],
+  "pricing": "Free",
+  "galleryBanner": {
+    "color": "#172238",
+    "theme": "dark"
+  },
+  "extensionDependencies": [
+    "ms-dotnettools.csharp"
+  ],
+  "files": [
+    "tools/vscode-chdl/**",
+    "tools/waveform-probe/codec.js",
+    "tools/waveform-probe/renderer/**",
+    "README.md",
+    "CHANGELOG.md",
+    "NOTICE.txt",
+    "icon.png",
+    "LICENSE.txt"
+  ],
+  "license": "Apache-2.0"
+}

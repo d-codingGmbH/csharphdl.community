@@ -1,0 +1,25 @@
+/* Use the active host's tokens, including custom and high-contrast themes. */
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+body { background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); }
+.chdl-workspace .wave-inspector:not([open]) > .wave-inspector-body { display: none; }
+.chdl-workspace[data-theme] {
+  --bg: var(--vscode-editor-background, #111a23);
+  --fg: var(--vscode-editor-foreground, #edf3fa);
+  --line: var(--vscode-contrastBorder, var(--vscode-editorLineNumber-foreground, #7295b2));
+  --accent: var(--vscode-focusBorder, #70d4ff);
+  --selection: var(--vscode-list-activeSelectionBackground, #193347);
+  --unknown: var(--vscode-charts-orange, #ffc371);
+  --highz: var(--vscode-charts-purple, #d6a6ff);
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+  font-size: var(--vscode-font-size, 14px);
+}
+.chdl-workspace[data-theme] button,
+.chdl-workspace[data-theme] select,
+.chdl-workspace[data-theme] input {
+  background: var(--vscode-input-background, var(--bg));
+  color: var(--vscode-input-foreground, var(--fg));
+  border-color: var(--vscode-input-border, var(--line));
+}
+.chdl-workspace[data-theme] .signal button { background: transparent; }
+
+.chdl-workspace[data-theme] .wave-icon { background: transparent; border: 0; }

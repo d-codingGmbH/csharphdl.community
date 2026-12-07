@@ -1,0 +1,8 @@
+C# HDL IDE extension
+Copyright 2026 d-coding GmbH
+
+C# HDL uses a separately installed .NET SDK and local project services. Use
+the notices distributed with each third-party component. The d-coding name
+and logo identify the publisher.
+
+This C# HDL extension is licensed under Apache-2.0. See LICENSE.txt.

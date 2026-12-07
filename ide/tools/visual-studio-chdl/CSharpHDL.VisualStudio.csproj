@@ -1,0 +1,72 @@
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)'==''">Debug</Configuration><Platform Condition="'$(Platform)'==''">AnyCPU</Platform>
+    <ProjectGuid>{A8C72AB7-550E-4E81-8AFA-D4C44A20D727}</ProjectGuid>
+    <OutputType>Library</OutputType><RootNamespace>Chdl.VisualStudio</RootNamespace><AssemblyName>CSharpHDL.VisualStudio</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion><RuntimeIdentifier>win-x64</RuntimeIdentifier><PlatformTarget>x64</PlatformTarget><LangVersion>7.3</LangVersion>
+    <OutputPath>bin\$(Configuration)\</OutputPath><DebugType>portable</DebugType><Deterministic>true</Deterministic>
+    <GeneratePkgDefFile>true</GeneratePkgDefFile><UseCodebase>true</UseCodebase><CreateVsixContainer>true</CreateVsixContainer>
+    <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer><IncludeDebugSymbolsInVSIXContainer>false</IncludeDebugSymbolsInVSIXContainer>
+    <DeployExtension>false</DeployExtension><MinimumVisualStudioVersion>18.0</MinimumVisualStudioVersion>
+    <RestoreProjectStyle>PackageReference</RestoreProjectStyle><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile><AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Numerics"/><Reference Include="System.Design"/><Reference Include="System.Drawing"/>
+    <Reference Include="WindowsBase"/><Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/><Reference Include="System.Xaml"/>
+    <Compile Include="ProjectData.cs"/><Compile Include="LocalRegistration.cs"/><Compile Include="ProjectConnection.cs"/><Compile Include="TestScope.cs"/>
+    <Compile Include="ProjectPackage.cs"/><Compile Include="ProjectControl.cs"/><Compile Include="CurrentSource.cs"/><Compile Include="SourceWatcher.cs"/>
+    <Compile Include="WorkspaceStyles.cs"/>
+    <Compile Include="HardwareDebug.cs"/>
+    <Compile Include="HardwareProtocol.cs"/>
+    <Compile Include="HardwareSourceGuard.cs"/>
+    <Compile Include="HardwareControl.cs"/>
+    <Compile Include="WaveEngine.cs"/><Compile Include="WaveformControl.cs"/>
+    <Compile Include="WorkflowControl.cs"/>
+    <Compile Include="CompositionControl.cs"/><Compile Include="CompositionEditorCallbacks.cs"/><Compile Include="CompositionRegistration.cs"/>
+    <Compile Include="CompositionHardwareDebug.cs"/><Compile Include="CompositionDebugSourceGuard.cs"/>
+    <Content Include="..\services\m32\native-host.cjs"><Link>debug\tools\services\composition\native-host.cjs</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\services\m32\dap-adapter.js"><Link>debug\tools\services\composition\dap-adapter.js</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\vscode-chdl\composition-client.js;..\vscode-chdl\composition-controller.js"><Link>debug\tools\vscode-chdl\%(Filename)%(Extension)</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\services\m29\workflow-host.cjs"><Link>debug\tools\services\workflow\workflow-host.cjs</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\vscode-chdl\workflow-client.js;..\vscode-chdl\workflow-controller.js"><Link>debug\tools\vscode-chdl\%(Filename)%(Extension)</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Compile Include="..\waveform-probe\visual-studio\BoundedPipeReader.cs"><Link>SharedTransport\BoundedPipeReader.cs</Link></Compile>
+    <Compile Include="..\waveform-probe\visual-studio\BoundedPipeWriter.cs"><Link>SharedTransport\BoundedPipeWriter.cs</Link></Compile>
+    <Content Include="..\services\m28\wave-host.cjs"><Link>debug\tools\services\waveforms\wave-host.cjs</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\vscode-chdl\waveform-view.js;..\vscode-chdl\waveform-model.js;..\vscode-chdl\mixed-waveform-view.js;..\vscode-chdl\source-navigation.js"><Link>debug\tools\vscode-chdl\%(Filename)%(Extension)</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\vscode-chdl\web\waveform.js;..\vscode-chdl\web\mixed-waveform.js"><Link>debug\tools\vscode-chdl\web\%(Filename)%(Extension)</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\vscode-chdl\web\visual-studio.css"><Link>debug\tools\vscode-chdl\web\visual-studio.css</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\waveform-probe\codec.js"><Link>debug\tools\waveform-probe\codec.js</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\waveform-probe\renderer\renderer.js;..\waveform-probe\renderer\renderer.css;..\waveform-probe\renderer\mixed-trace.js;..\waveform-probe\renderer\mixed-trace.css"><Link>debug\tools\waveform-probe\renderer\%(Filename)%(Extension)</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="HardwareDebug.pkgdef"><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="icon.png"><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="NOTICE.txt"><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="LICENSE.txt"><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="ThirdPartyNotices.txt"><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="README.md"><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="CHANGELOG.md"><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\services\m26\dap-adapter.js"><Link>debug\tools\services\live-debug\dap-adapter.js</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\vscode-chdl\service-client.js"><Link>debug\tools\vscode-chdl\service-client.js</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <Content Include="..\visual-studio-chdl-debughost\bin\$(Configuration)\net472\CSharpHDL.DebugHost.exe"><Link>CSharpHDL.DebugHost.exe</Link><IncludeInVSIX>true</IncludeInVSIX></Content>
+    <ProjectReference Include="..\visual-studio-chdl-debughost\CSharpHDL.DebugHost.csproj"><Name>CSharpHDL.DebugHost</Name><ReferenceOutputAssembly>false</ReferenceOutputAssembly></ProjectReference>
+    <VSCTCompile Include="Commands.vsct"><ResourceName>Menus.ctmenu</ResourceName></VSCTCompile>
+    <None Include="source.extension.vsixmanifest"><SubType>Designer</SubType></None>
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.Shell.15.0" Version="17.14.40264" ExcludeAssets="runtime"/>
+    <PackageReference Include="Microsoft.VisualStudio.Editor" Version="17.14.249" ExcludeAssets="runtime"/>
+    <PackageReference Include="Microsoft.VisualStudio.Language" Version="17.14.249" ExcludeAssets="runtime"/>
+    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="17.14.2142" PrivateAssets="all" GeneratePathProperty="true"/>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all"/>
+    <PackageReference Include="System.Text.Json" Version="9.0.0"/>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50"/>
+    <PackageReference Include="Microsoft.VisualStudio.Debugger.DebugAdapterHost.Interfaces" Version="18.0.10427.1-preview" ExcludeAssets="runtime" PrivateAssets="all"/>
+    <PackageReference Include="Microsoft.VisualStudio.Shared.VsCodeDebugProtocol" Version="18.0.10427.1" ExcludeAssets="runtime" PrivateAssets="all"/>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" ExcludeAssets="runtime" PrivateAssets="all"/>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
+  <Import Project="$(PkgMicrosoft_VSSDK_BuildTools)\tools\vssdk\Microsoft.VsSDK.targets" Condition="Exists('$(PkgMicrosoft_VSSDK_BuildTools)\tools\vssdk\Microsoft.VsSDK.targets')"/>
+  <Target Name="RequirePinnedVsSdkTargets" BeforeTargets="PrepareForBuild" Condition="!Exists('$(PkgMicrosoft_VSSDK_BuildTools)\tools\vssdk\Microsoft.VsSDK.targets')">
+    <Error Text="Restore the pinned VSSDK dependency closure explicitly before building the extension."/>
+  </Target>
+</Project>

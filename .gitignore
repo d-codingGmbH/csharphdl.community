@@ -4,3 +4,4 @@ artifacts/
 TestResults/
 *.nupkg
 *.snupkg
+/.chdl-r1-host.json

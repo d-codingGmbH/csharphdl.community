@@ -1,0 +1,28 @@
+/* Actual native palette values are supplied by the Visual Studio host. */
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+body { background: var(--chdl-host-background); color: var(--chdl-host-foreground); }
+.chdl-workspace { overflow: hidden; }
+.chdl-workspace .wave-inspector:not([open]) > .wave-inspector-body { display: none; }
+.chdl-workspace[data-theme=dark] { color-scheme: dark; }
+.chdl-workspace[data-theme] {
+  --bg: var(--chdl-host-background);
+  --fg: var(--chdl-host-foreground);
+  --line: var(--chdl-host-line);
+  --accent: var(--chdl-host-accent);
+  --selection: var(--chdl-host-selection);
+}
+
+.chdl-workspace[data-theme] .wave-icon { background: transparent; border: 0; }
+.mixed-waveform[data-theme] {
+  --mixed-pane: var(--chdl-host-background);
+  --mixed-ink: var(--chdl-host-foreground);
+  --mixed-muted: var(--chdl-host-foreground);
+  --mixed-rule: var(--chdl-host-line);
+  --mixed-focus: var(--chdl-host-accent);
+  --mixed-hover: var(--chdl-host-selection);
+  box-sizing: border-box;
+  margin: 0;
+  max-height: 100vh;
+  overflow: auto;
+}
+.mixed-waveform:is([data-theme=dark], [data-theme=high-contrast]) { color-scheme: dark; }

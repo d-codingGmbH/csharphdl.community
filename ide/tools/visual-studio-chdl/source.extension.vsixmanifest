@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<PackageManifest xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" Version="2.0.0">
+  <Metadata><Identity Id="CSharpHDL.VisualStudio" Version="1.0.0" Language="en-US" Publisher="CSharpHDL" /><DisplayName>C# HDL</DisplayName><Description xml:space="preserve">Inspect registered C# HDL designs, run hardware tests and view simulation waveforms.</Description><MoreInfo>https://www.d-coding.de</MoreInfo><License>LICENSE.txt</License><Icon>icon.png</Icon><Tags>csharphdl;hdl;csharp;fpga;verilog;vhdl;simulation;debugging</Tags></Metadata>
+  <Installation InstalledByMsi="false"><InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[18.12,18.13)"><ProductArchitecture>amd64</ProductArchitecture></InstallationTarget></Installation>
+  <Dependencies><Dependency Id="Microsoft.Framework.NDP" DisplayName="Microsoft .NET Framework" Version="[4.7.2,)" /></Dependencies>
+  <Prerequisites><Prerequisite Id="Microsoft.VisualStudio.Component.CoreEditor" Version="[18.11.12301.404,18.13)" DisplayName="Visual Studio core editor" /></Prerequisites>
+  <Assets><Asset Type="Microsoft.VisualStudio.VsPackage" Path="CSharpHDL.VisualStudio.pkgdef" /><Asset Type="Microsoft.VisualStudio.VsPackage" Path="HardwareDebug.pkgdef" /></Assets>
+</PackageManifest>

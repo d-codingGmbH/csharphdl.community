@@ -17,6 +17,11 @@ The compiler SDK assets and editable hardware project template are under
 `packaging/distribution`. External simulators and FPGA tools are acquired from
 their providers for workflows that use them.
 
+## IDE extensions
+
+The [IDE build and UART guide](ide/BUILD.md) covers building the Visual Studio
+and VS Code extensions and connecting them to the local project service.
+
 ## Typed hardware values
 
 Use `&`, `|`, `^` and `~` on matching hardware values where the corresponding

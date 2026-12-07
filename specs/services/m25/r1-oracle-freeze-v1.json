@@ -1,0 +1,83 @@
+{
+  "schema": "chdl.services.m25.oracle-freeze.v1",
+  "status": "FrozenBeforeProductImplementation",
+  "oracle": {
+    "path": "specs/services/m25/r1-oracle-v1.json",
+    "bytes": 25955,
+    "sha256": "0d5873e9b960d3f7f41da9ae9de5351d1bf6899b9e42c7763c4f4c7cd9778a46",
+    "sourceUtf16Length": 25955
+  },
+  "assertionSpans": [
+    {
+      "assertionId": "m25.r1.core-u-start-is-low",
+      "jsonPointer": "/assertions/0/expected",
+      "start": 13583,
+      "length": 114
+    },
+    {
+      "assertionId": "m25.r1.witness-start-is-low",
+      "jsonPointer": "/assertions/1/expected",
+      "start": 14818,
+      "length": 114
+    }
+  ],
+  "wrapper": {
+    "path": "examples/M25/R1/Investigation.cs.txt",
+    "bytes": 1622,
+    "sha256": "b7d3d0f93152dfe1dd619d11bc03adf52baa6c90c1590024e41f6f0e6786c929"
+  },
+  "sourceInputs": [
+    {
+      "path": "examples/M17/R1/h/b.cs",
+      "hash": "1a57fcc8d16b98bc159a4ab4c6015d22abc0bcd7f9199fcb812782f68463831a",
+      "sourceUtf16Length": 1929
+    },
+    {
+      "path": "examples/M17/R1/h/e.cs",
+      "hash": "0df7db3fcaac46895faa954ab39052954a42430c4c1428d949f9f49270d8414f",
+      "sourceUtf16Length": 188
+    },
+    {
+      "path": "examples/M17/R1/h/f.cs",
+      "hash": "d81db9e78e38085635ab99d41d643bbf41c91bb861cda11ce1b4a23a29029946",
+      "sourceUtf16Length": 3157
+    },
+    {
+      "path": "examples/M17/R1/h/g.cs",
+      "hash": "1d024fb396d9e238082e246fed58070bf39d99d2e528e1c5887ece6714b88726",
+      "sourceUtf16Length": 2473
+    },
+    {
+      "path": "examples/M17/R1/h/k.cs",
+      "hash": "0097bcf6491392d8f2389baee9387ed4acb4b836dfdc34061a31ca0fba35a013",
+      "sourceUtf16Length": 145
+    },
+    {
+      "path": "examples/M17/R1/h/p.cs",
+      "hash": "4d55854c6795ddb0011ddb1b531fe6f2488c980571bb04c5c5a5c2943ca29401",
+      "sourceUtf16Length": 1574
+    },
+    {
+      "path": "examples/M17/R1/h/r.cs",
+      "hash": "54d4faab9bcf0e3e209c33dfe6b5a1f462a64049df6e0570a7b86b103777aab3",
+      "sourceUtf16Length": 1913
+    },
+    {
+      "path": "examples/M17/R1/h/u.cs",
+      "hash": "dd29c76e77a594b5e0ce0211db15bda8a0c4838c5adf1d01b89be17f5c00db8d",
+      "sourceUtf16Length": 2566
+    },
+    {
+      "path": "examples/M24/R1/CoreCycles.cs.txt",
+      "hash": "78047c99af4dfb7e625e96d18f3d4b1bdc32dda63a0b01915fa91dc4c6b0edc4",
+      "sourceUtf16Length": 92
+    },
+    {
+      "path": "examples/M25/R1/Investigation.cs.txt",
+      "hash": "b7d3d0f93152dfe1dd619d11bc03adf52baa6c90c1590024e41f6f0e6786c929",
+      "sourceUtf16Length": 1622
+    }
+  ],
+  "executionOccurred": false,
+  "authority": "Independent authored source-derived expected values, not a native result or ownership proof"
+}

@@ -1,0 +1,8 @@
+# Preserve the line endings of the existing VSIX source and notice inputs.
+*.js text eol=crlf
+*.cjs text eol=crlf
+*.css text eol=crlf
+*.html text eol=crlf
+*.vsct text eol=crlf
+*.pkgdef text eol=crlf
+tools/visual-studio-chdl/ThirdPartyNotices.txt -text
