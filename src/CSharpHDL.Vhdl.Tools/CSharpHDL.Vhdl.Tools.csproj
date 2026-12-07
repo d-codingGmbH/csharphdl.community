@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../CSharpHDL.Vhdl.Artifacts/CSharpHDL.Vhdl.Artifacts.csproj" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="../../specs/export/vhdl/tool-profile.json" LogicalName="ToolProfile.json" /><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Vhdl.Analysis.Tests</_Parameter1></AssemblyAttribute><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Vhdl.Comparison</_Parameter1></AssemblyAttribute><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Vhdl.BoundaryProbe</_Parameter1></AssemblyAttribute><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Vhdl.Comparison.Tests</_Parameter1></AssemblyAttribute><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Native.M15.Vhdl.Tests</_Parameter1></AssemblyAttribute></ItemGroup>
+  <ItemGroup><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Native.M16.Vhdl.Tests</_Parameter1></AssemblyAttribute></ItemGroup>
+  <ItemGroup><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Native.M16.Synthesis.Tests</_Parameter1></AssemblyAttribute></ItemGroup>
+  <ItemGroup><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Native.M16.Qualification.Tests</_Parameter1></AssemblyAttribute></ItemGroup>
+<ItemGroup><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Native.M17.Qualification.Tests</_Parameter1></AssemblyAttribute></ItemGroup>
+<ItemGroup><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.ReferenceWorkflows</_Parameter1></AssemblyAttribute></ItemGroup>
+</Project>

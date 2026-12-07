@@ -1,0 +1,2329 @@
+{
+  "schema": "chdl.runner.catalog.v1",
+  "cases": [
+    {
+      "id": "r0.counter.step.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Counter",
+      "modelId": "d59a7e2d664a595c5f72d298708a78fe7137a0537c559d52a312c15ed3a99049",
+      "contentHash": "259d54331406b0ce2abad1feb47422141b15f4d8c92302bcd5c1738185dd95bc",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "d1a8dbc28d55f6d1d2bc9cbe15f744342c45e97938f5284272709dbdf0936afd",
+      "checkSpecHash": "8466ebc9338843fb43f508d83f9a70e6bd4e8ed969356a192c2454c31ad902f6",
+      "goalHash": "1bfe522b0e4601f7da73a9b3b677066bc3f5b6415a8394e40f7b010c845a3dec",
+      "requiredAssertionIds": [
+        "startup-X",
+        "reset-old-Q",
+        "reset-new-Q",
+        "step-old-Q",
+        "step-new-Q"
+      ],
+      "parameters": {
+        "cycles": "1"
+      },
+      "generator": {
+        "id": "counter-clock",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "startup-X",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "XXXXXXXX"
+          }
+        },
+        {
+          "id": "reset-old-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "XXXXXXXX"
+          }
+        },
+        {
+          "id": "reset-new-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "step-old-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "step-new-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000001"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.counter.wrap.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Counter",
+      "modelId": "d59a7e2d664a595c5f72d298708a78fe7137a0537c559d52a312c15ed3a99049",
+      "contentHash": "259d54331406b0ce2abad1feb47422141b15f4d8c92302bcd5c1738185dd95bc",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "097cc99fadf31ddf34d8fb95353220b43910f712d3ce41414e077126c230074b",
+      "checkSpecHash": "1e48d3014ca4804df89448ea1711ffd5b9324e2158ddb7ddd0fad1329759fff1",
+      "goalHash": "64363821d257729ed901bd81f10f43414c53a4b3b40be507a777abd801c7dbd6",
+      "requiredAssertionIds": [
+        "startup-X",
+        "reset-zero",
+        "last-before",
+        "last-after"
+      ],
+      "parameters": {
+        "cycles": "256"
+      },
+      "generator": {
+        "id": "counter-clock",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "startup-X",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "XXXXXXXX"
+          }
+        },
+        {
+          "id": "reset-zero",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "last-before",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "512",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "11111111"
+          }
+        },
+        {
+          "id": "last-after",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "512",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.counter.hold.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Counter",
+      "modelId": "d59a7e2d664a595c5f72d298708a78fe7137a0537c559d52a312c15ed3a99049",
+      "contentHash": "259d54331406b0ce2abad1feb47422141b15f4d8c92302bcd5c1738185dd95bc",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "295c2543d907f93343047eef07e26ca6808cab53d4626bb28bf7391c3d1949f0",
+      "checkSpecHash": "41a7323b16f897f283e193705a99ce391fa042611b88490d9a774a86c16abe17",
+      "goalHash": "21c9097b0a5862668c7182b52d7bfe0f23b9fd2892f3a5f81fc1c52f9399adb3",
+      "requiredAssertionIds": [
+        "reset-zero",
+        "hold-before",
+        "hold-after"
+      ],
+      "parameters": {
+        "cycles": "1",
+        "enable": "0"
+      },
+      "generator": {
+        "id": "counter-clock",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "reset-zero",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "hold-before",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "hold-after",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.counter.seeded.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Counter",
+      "modelId": "d59a7e2d664a595c5f72d298708a78fe7137a0537c559d52a312c15ed3a99049",
+      "contentHash": "259d54331406b0ce2abad1feb47422141b15f4d8c92302bcd5c1738185dd95bc",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "69cbb8a1a273c1d0e5ae03f8caf0f6ae886f40ec80b2c3456e8a1dc0c52610fa",
+      "checkSpecHash": "eb4232608090a5f6e476f4af94bb013058f8309416725c5daea314b686d17798",
+      "goalHash": "d381f83007c5ec0b09e45b3382240ee83601a23acbb1451139c299de46b094ed",
+      "requiredAssertionIds": [
+        "seeded-start",
+        "seeded-before",
+        "seeded-after"
+      ],
+      "parameters": {
+        "cycles": "4"
+      },
+      "generator": {
+        "id": "chdl-lcg64",
+        "version": "1",
+        "seed": "1"
+      },
+      "nativeOverrides": {},
+      "variableSeed": true,
+      "variableCycles": true,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "seeded-start",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "seeded-before",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "8",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000010"
+          }
+        },
+        {
+          "id": "seeded-after",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "8",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000010"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.swap.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Swap",
+      "modelId": "61ccbedb6b30d4dbd3c40c16ecf2867c4800ffcbfedf2c896bd34fb34a7b909c",
+      "contentHash": "2db5c7724b6237fbbee1f7529248c9c5ad1a47edcb4265fbf599fcddf96b0670",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "6bfe069d3ed9e96f375000acde76c44bbe0b44f4fbed42a5970c457ac7375567",
+      "checkSpecHash": "037b6ec32e69d5b59e4d34b38f462d98ca3cb435669de4035047d634aaa4e024",
+      "goalHash": "fdf7fbbcb934e6b53e462dce22a2d56d1e28b107d12e8b12d556d6c862c291e5",
+      "requiredAssertionIds": [
+        "old-A",
+        "old-B",
+        "new-A",
+        "new-B"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "old-A",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "A",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "0011"
+          }
+        },
+        {
+          "id": "old-B",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "B",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "0111"
+          }
+        },
+        {
+          "id": "new-A",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "A",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "0111"
+          }
+        },
+        {
+          "id": "new-B",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "B",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "0011"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.mux.x.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.UnknownMux",
+      "modelId": "eac105866b3779663396518a82284fe72329d42bbcc6e05584b5da1940b45cb2",
+      "contentHash": "275bbbc0c1790eb4a6af9b3579aee11a2565fb5127f7634fe76a1b53da378524",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "d87d06e0195572ff038a141e6ffbd20857b9bf5ea4d3efa8f7146492bc3f6a1c",
+      "checkSpecHash": "50c7f668557c13be36b4d5db0513bee076cfc546154edfe4452aa044511bb333",
+      "goalHash": "c8f5d158d6452f880943a7048342c085066d7c60f3cd028d079a847ed5f457ea",
+      "requiredAssertionIds": [
+        "x-consensus"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "x-consensus",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Y",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "10X0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.chain.startup.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Chain",
+      "modelId": "e0747dc28efa374a782edaa2a15a5d33ffaf9e34a20847ecad9c02fcfce208ab",
+      "contentHash": "bd7e314e8fd1c1eaacb937829e0a4b6d243aecea30c1db18d304bb87453e5483",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "346ae6291007141db48303735a3302a3cfcb5bb1310a1890a2f82d49c7e147e1",
+      "checkSpecHash": "74cfd160bcb49adce4c8485c33f98d29a828e71f4011a102727c0c9da3595614",
+      "goalHash": "c16fb807c7159b02e52701ca4e362d0708e6a520d9c71f03c3fb6fd4c7650233",
+      "requiredAssertionIds": [
+        "round-1-A",
+        "round-1-B",
+        "round-1-C",
+        "round-2-A",
+        "round-2-B",
+        "round-2-C",
+        "round-3-A",
+        "round-3-B",
+        "round-3-C",
+        "round-4-A",
+        "round-4-B",
+        "round-4-C",
+        "settled-C"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "round-1-A",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 1,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "A",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "round-1-B",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 1,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "B",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "X"
+          }
+        },
+        {
+          "id": "round-1-C",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 1,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "C",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "X"
+          }
+        },
+        {
+          "id": "round-2-A",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "A",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "round-2-B",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "B",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "round-2-C",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "C",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "X"
+          }
+        },
+        {
+          "id": "round-3-A",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 3,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "A",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "round-3-B",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 3,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "B",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "round-3-C",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 3,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "C",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "round-4-A",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 4,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "A",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "round-4-B",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 4,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "B",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "round-4-C",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 4,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "C",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "settled-C",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 4,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "C",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.intake.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Runtime.Specimens.IntakeChain",
+      "modelId": "f535974a7e9d288b2f4cf95e039068cdfdbf9b9b81102ebb381db842aa563ac3",
+      "contentHash": "852efc0db3385dbc122ac1194800bef09b32dc5cc4ccbc683080c00d252c931d",
+      "sources": [
+        {
+          "path": "specs/runtime/sources/RuntimeCases.cs",
+          "hash": "776be896526f8a84355df2fc3ce7f6a6aeb0adf83fd106e17c8dfb9c30d01cbc",
+          "utf16Length": 2505
+        }
+      ],
+      "sourceCatalogHash": "ba0d0db6d8b55352892d879999b0840cc1de9f0408f6c38baf8e5af56a033e24",
+      "caseTemplateHash": "256cd1ed4c5d358f40d6aaa9b92733087321521ae24910d8c6f23c437cce9920",
+      "checkSpecHash": "f55a01c483bebc758d63c9181ffd6a74233e8c76d55031f9049e22a4494b0ec3",
+      "goalHash": "02585fdc541b4b410f6ece7fd20e8bd9815c09d7eb5b1190582b796ba00beec9",
+      "requiredAssertionIds": [
+        "intake-old-B",
+        "intake-new-B",
+        "old-Q",
+        "commit-Q",
+        "propagate-Q",
+        "settled-Q"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "intake-old-B",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "1",
+            "delta": 1,
+            "phase": "IntakeSettle",
+            "instance": "top",
+            "storage": "B",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "0"
+          }
+        },
+        {
+          "id": "intake-new-B",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "1",
+            "delta": 2,
+            "phase": "IntakeSettle",
+            "instance": "top",
+            "storage": "B",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "old-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "1",
+            "delta": 3,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Q",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "0"
+          }
+        },
+        {
+          "id": "commit-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "1",
+            "delta": 3,
+            "phase": "Commit",
+            "instance": "top",
+            "storage": "Q",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "propagate-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "1",
+            "delta": 4,
+            "phase": "Propagate",
+            "instance": "top",
+            "storage": "Q",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        },
+        {
+          "id": "settled-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "1",
+            "delta": 4,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Q",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.pair.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Runtime.Specimens.SharedClockPair",
+      "modelId": "35fe3b9de35dd2d6994300646aef9c794b2a130ce52ca72c70be012f382dca58",
+      "contentHash": "239ffe5273736a1d18add477f4dcc04539f70a11514b30860ea3e332c3c62f25",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        },
+        {
+          "path": "specs/runtime/sources/RuntimeCases.cs",
+          "hash": "776be896526f8a84355df2fc3ce7f6a6aeb0adf83fd106e17c8dfb9c30d01cbc",
+          "utf16Length": 2505
+        }
+      ],
+      "sourceCatalogHash": "3fb7bd263647e7569ac681e789668435c3c2d6724292f0949650137fe53d9d49",
+      "caseTemplateHash": "addf0518aa91467bb92416e22046d2345295a923fe31e7e111df804367c7bad8",
+      "checkSpecHash": "6763590c6a84ac6111fef3c65483938637f8d3dce5c43f3d1ba1600352db3bfd",
+      "goalHash": "54be8cb21851dabbba632b242e73f75dab6baf38b9cef10957ddb061a56f4e0e",
+      "requiredAssertionIds": [
+        "left-reset",
+        "right-reset",
+        "left-step",
+        "right-step"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "left-reset",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top/left",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "right-reset",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top/right",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "left-step",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top/left",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000001"
+          }
+        },
+        {
+          "id": "right-step",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top/right",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000001"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.hierarchy.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Runtime.Demo.WidthHierarchy",
+      "modelId": "be61ce379bddabbd205ca8e1825dec4783355979b7594cabdfec13ef079e0487",
+      "contentHash": "2be19001e62d512b91f8c549026b7a5672dd9cdbae7e6e20fd10a10b067db2cf",
+      "sources": [
+        {
+          "path": "examples/RuntimeConsumer/Hierarchy.cs",
+          "hash": "a5c58ca3c221883c86328eb55beb37d25de2772d83956b86e47d5cc20563a5ad",
+          "utf16Length": 656
+        }
+      ],
+      "sourceCatalogHash": "810cafaf26944765f9e82dab844f61bbbd70a4c9c8de1c009ce96b776e52813b",
+      "caseTemplateHash": "e4c44e3a6ea0e1d9771bc44d06c9bd7f2231899fb8591fc78c42d67496909792",
+      "checkSpecHash": "0ae36635366214fcf633e8e91ea64f802dcdf4a556c1abdbe38d172a644285ef",
+      "goalHash": "52e8bd996f616a3c938a7bf1dcf4fa16eaa6f71ef020b595aedfb53d5f63bed2",
+      "requiredAssertionIds": [
+        "narrow-output",
+        "wide-output",
+        "narrow-instance",
+        "wide-instance"
+      ],
+      "parameters": {
+        "narrowWidth": "4",
+        "wideWidth": "8"
+      },
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "narrow-output",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Y4",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "10XZ"
+          }
+        },
+        {
+          "id": "wide-output",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Y8",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "1Z0X0011"
+          }
+        },
+        {
+          "id": "narrow-instance",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top/narrow",
+            "storage": "Y",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "10XZ"
+          }
+        },
+        {
+          "id": "wide-instance",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top/wide",
+            "storage": "Y",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "1Z0X0011"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.swap.large-time.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Swap",
+      "modelId": "61ccbedb6b30d4dbd3c40c16ecf2867c4800ffcbfedf2c896bd34fb34a7b909c",
+      "contentHash": "2db5c7724b6237fbbee1f7529248c9c5ad1a47edcb4265fbf599fcddf96b0670",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "dd8381a378dbbcdd8b2c2d44864aaa764126fd5c2b627ecf3d3dada43e34f5cd",
+      "checkSpecHash": "f715c6a519dbcd71c53d7a7890dc28eb03ac50d9ebb89b710fe5dd399ff284ed",
+      "goalHash": "1129c0426429974bfa19d8360dbd7ec3e153a44835a187a85d65aeb4300373e3",
+      "requiredAssertionIds": [
+        "exact-old",
+        "exact-new",
+        "exact-swap"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "exact-old",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "9007199254740993",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "A",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "0011"
+          }
+        },
+        {
+          "id": "exact-new",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "9007199254740993",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "A",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "0111"
+          }
+        },
+        {
+          "id": "exact-swap",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "9007199254740993",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "B",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "0011"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.counter.future-intake.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Counter",
+      "modelId": "d59a7e2d664a595c5f72d298708a78fe7137a0537c559d52a312c15ed3a99049",
+      "contentHash": "259d54331406b0ce2abad1feb47422141b15f4d8c92302bcd5c1738185dd95bc",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "a020591973c7c085bcd28c76f94a09f5e632311376aae9ee5bfb23bb687c50cb",
+      "checkSpecHash": "1b3f40e3662414c80ad58b6c7de3b1c8cdea86ce24e228e50ad731a5918121d6",
+      "goalHash": "f8f2ebcb04f87687daa1a10a8a771c33f71b316252433489fca9039056045332",
+      "requiredAssertionIds": [
+        "future-reset",
+        "future-old",
+        "future-new"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "future-reset",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "1",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "future-old",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "3",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "future-new",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "3",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000001"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.known-true.one.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Runtime.Specimens.Constant",
+      "modelId": "8d2b5e35b06be56517acbaecaf1b68094e11b42427193784fbb843042ea3e042",
+      "contentHash": "242f598ebc354a80cd9d03d8a499017871f009e1bfa82ae69ea9c00bb5f046f8",
+      "sources": [
+        {
+          "path": "specs/runtime/sources/RuntimeCases.cs",
+          "hash": "776be896526f8a84355df2fc3ce7f6a6aeb0adf83fd106e17c8dfb9c30d01cbc",
+          "utf16Length": 2505
+        }
+      ],
+      "sourceCatalogHash": "ba0d0db6d8b55352892d879999b0840cc1de9f0408f6c38baf8e5af56a033e24",
+      "caseTemplateHash": "e620a0e901f5a9f1ba128bfde789d6fcf3e632ce98d26e97864cb556396a30ce",
+      "checkSpecHash": "f1905a30f114fc2963d17e715f63c6baa34db522bf198f1dc61d20bb3e7a6cc9",
+      "goalHash": "4f36687d9cdd31848e5f18c1876f9b581067f47fbb20968030e3ec207e6624be",
+      "requiredAssertionIds": [
+        "known-one"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "known-one",
+          "required": true,
+          "kind": "KnownTrue",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Y",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Logic4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.known-true.x.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Runtime.Specimens.Feedback",
+      "modelId": "1347da431faeec57bbba179540283cd8cf51cc651aee5de108330b7dfaa5e560",
+      "contentHash": "daa41279e5f25a21bb6f85d721cfd2569c9fa476b673b326718da4d3cb56b4e7",
+      "sources": [
+        {
+          "path": "specs/runtime/sources/RuntimeCases.cs",
+          "hash": "776be896526f8a84355df2fc3ce7f6a6aeb0adf83fd106e17c8dfb9c30d01cbc",
+          "utf16Length": 2505
+        }
+      ],
+      "sourceCatalogHash": "ba0d0db6d8b55352892d879999b0840cc1de9f0408f6c38baf8e5af56a033e24",
+      "caseTemplateHash": "b8a3fb12a7c0dea5fe0339f65266913eeda385c2bbd8f580d873dd353f1e194f",
+      "checkSpecHash": "8c406ea5ae7e8799ecd9bf82195294457e231f36e81315173afd75dc2e639c92",
+      "goalHash": "8efb3fa92961e0d3d5a182fc33e2ed3cbbf9161d7acf97a1c40546951db842b2",
+      "requiredAssertionIds": [
+        "unknown-is-not-true"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "unknown-is-not-true",
+          "required": true,
+          "kind": "KnownTrue",
+          "selector": {
+            "time": "0",
+            "delta": 1,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "S",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Logic4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.known-true.zero.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Runtime.Specimens.Feedback",
+      "modelId": "1347da431faeec57bbba179540283cd8cf51cc651aee5de108330b7dfaa5e560",
+      "contentHash": "daa41279e5f25a21bb6f85d721cfd2569c9fa476b673b326718da4d3cb56b4e7",
+      "sources": [
+        {
+          "path": "specs/runtime/sources/RuntimeCases.cs",
+          "hash": "776be896526f8a84355df2fc3ce7f6a6aeb0adf83fd106e17c8dfb9c30d01cbc",
+          "utf16Length": 2505
+        }
+      ],
+      "sourceCatalogHash": "ba0d0db6d8b55352892d879999b0840cc1de9f0408f6c38baf8e5af56a033e24",
+      "caseTemplateHash": "36eec4ca6858d9f4193387d03069de5483baf1233bb57296ded94367b7340379",
+      "checkSpecHash": "404c89acc3af7c1ee36d4cb559f3c3548deb8ad23a13aa9ae15b4f71c3455485",
+      "goalHash": "11a391927c077aa9919208c275437028e5b501f49aea4e4165f2b7f755c59e0d",
+      "requiredAssertionIds": [
+        "zero-is-not-true"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "zero-is-not-true",
+          "required": true,
+          "kind": "KnownTrue",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "S",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Logic4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.counter.assertion-failure.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Counter",
+      "modelId": "d59a7e2d664a595c5f72d298708a78fe7137a0537c559d52a312c15ed3a99049",
+      "contentHash": "259d54331406b0ce2abad1feb47422141b15f4d8c92302bcd5c1738185dd95bc",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "6b126b6c68965b60354b57f748c676bd89854116490965a366ddd650fa035f27",
+      "checkSpecHash": "c3062acbb00d099bbe098e72af094d1d09f24478306fa5d6e4a6c51179e85efe",
+      "goalHash": "ddc6823c5dbfb7eaafb0d7b7444b7c92a4d7caca3b419e053121508b729a6cdc",
+      "requiredAssertionIds": [
+        "startup-X",
+        "reset-old-Q",
+        "reset-new-Q",
+        "step-old-Q",
+        "step-new-Q"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "startup-X",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "XXXXXXXX"
+          }
+        },
+        {
+          "id": "reset-old-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "XXXXXXXX"
+          }
+        },
+        {
+          "id": "reset-new-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "step-old-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "step-new-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000010"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.counter.missing-observation.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Counter",
+      "modelId": "d59a7e2d664a595c5f72d298708a78fe7137a0537c559d52a312c15ed3a99049",
+      "contentHash": "259d54331406b0ce2abad1feb47422141b15f4d8c92302bcd5c1738185dd95bc",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "de850b705ab2ac9a542ffafdb24ed7dab78dfa9ea04e6bce6cc973e13eb57d1a",
+      "checkSpecHash": "6f1a13c246aee86ac45581da0a3033551b7bbcaf88cf5365f2020c105282acfd",
+      "goalHash": "30934c7b11b6823995faf8e9af2e98e3743447bb20ece3f179f64a0165562374",
+      "requiredAssertionIds": [
+        "startup-X",
+        "reset-old-Q",
+        "reset-new-Q",
+        "step-old-Q",
+        "step-new-Q",
+        "missing-required-phase"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "startup-X",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "XXXXXXXX"
+          }
+        },
+        {
+          "id": "reset-old-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "XXXXXXXX"
+          }
+        },
+        {
+          "id": "reset-new-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "step-old-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "step-new-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000001"
+          }
+        },
+        {
+          "id": "missing-required-phase",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "3",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000010"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.feedback.nonconvergence.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Runtime.Specimens.Feedback",
+      "modelId": "1347da431faeec57bbba179540283cd8cf51cc651aee5de108330b7dfaa5e560",
+      "contentHash": "daa41279e5f25a21bb6f85d721cfd2569c9fa476b673b326718da4d3cb56b4e7",
+      "sources": [
+        {
+          "path": "specs/runtime/sources/RuntimeCases.cs",
+          "hash": "776be896526f8a84355df2fc3ce7f6a6aeb0adf83fd106e17c8dfb9c30d01cbc",
+          "utf16Length": 2505
+        }
+      ],
+      "sourceCatalogHash": "ba0d0db6d8b55352892d879999b0840cc1de9f0408f6c38baf8e5af56a033e24",
+      "caseTemplateHash": "90df0d963e212830d17c9bb5fe4485e782d57b7ae0a5310a0d55246ef4194e9e",
+      "checkSpecHash": "f9bb2e1ce941dace4f436aee23ceed95646e07b34345038094548e5f7edd5630",
+      "goalHash": "7df8dbb0c833147e7cbea8900866b25077c093ee932a7c22348edcfcd2fbe5f9",
+      "requiredAssertionIds": [
+        "known-start"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {
+        "deltaBudget": 4
+      },
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "known-start",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "S",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Logic4",
+            "width": 1,
+            "signed": false,
+            "bits": "0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.counter.resource.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Counter",
+      "modelId": "d59a7e2d664a595c5f72d298708a78fe7137a0537c559d52a312c15ed3a99049",
+      "contentHash": "259d54331406b0ce2abad1feb47422141b15f4d8c92302bcd5c1738185dd95bc",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "29a766590c5fee2fb2a72d7f82f594db1cfa02524c0890dec75c07128b207d96",
+      "checkSpecHash": "8466ebc9338843fb43f508d83f9a70e6bd4e8ed969356a192c2454c31ad902f6",
+      "goalHash": "6f2c95bb37baf384a3e4e351aa9c9462e178ccde45606b2447bd1b90f67dee0d",
+      "requiredAssertionIds": [
+        "startup-X",
+        "reset-old-Q",
+        "reset-new-Q",
+        "step-old-Q",
+        "step-new-Q"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {
+        "maxObservations": 1
+      },
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "startup-X",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "XXXXXXXX"
+          }
+        },
+        {
+          "id": "reset-old-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "XXXXXXXX"
+          }
+        },
+        {
+          "id": "reset-new-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "step-old-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "PreCommit",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000000"
+          }
+        },
+        {
+          "id": "step-new-Q",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "2",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "Count",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "00000001"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.mux.x-is-not-zero.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.UnknownMux",
+      "modelId": "eac105866b3779663396518a82284fe72329d42bbcc6e05584b5da1940b45cb2",
+      "contentHash": "275bbbc0c1790eb4a6af9b3579aee11a2565fb5127f7634fe76a1b53da378524",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "56bedca2bb2a6c97bd7032fdaae50a14614fc8895bc61a8a83b8470609b12230",
+      "checkSpecHash": "371defad7ecfdb6a649d6f241839c175d62c8ddf6d01a9fb05cfb9c2313af527",
+      "goalHash": "b73638bae68e77009751789cf08a2c572a3992867f25da907d3622cb259af79c",
+      "requiredAssertionIds": [
+        "x-is-not-zero"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "x-is-not-zero",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Y",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "1000"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.hierarchy.z-is-not-zero.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Runtime.Demo.WidthHierarchy",
+      "modelId": "be61ce379bddabbd205ca8e1825dec4783355979b7594cabdfec13ef079e0487",
+      "contentHash": "2be19001e62d512b91f8c549026b7a5672dd9cdbae7e6e20fd10a10b067db2cf",
+      "sources": [
+        {
+          "path": "examples/RuntimeConsumer/Hierarchy.cs",
+          "hash": "a5c58ca3c221883c86328eb55beb37d25de2772d83956b86e47d5cc20563a5ad",
+          "utf16Length": 656
+        }
+      ],
+      "sourceCatalogHash": "810cafaf26944765f9e82dab844f61bbbd70a4c9c8de1c009ce96b776e52813b",
+      "caseTemplateHash": "59c64c10d3fd1cadf98d8c719a74cc0d4559599dc50892474b3abbe85fa4abd1",
+      "checkSpecHash": "b59ea8e8d5ec980be6f18eea61f65a7a1ff4f55bd1be6d6da7c4a945c9682a19",
+      "goalHash": "3cab1de1f36d1d6f7ded580bb2d551bdabc08f6ef2dba6292ecd984156328537",
+      "requiredAssertionIds": [
+        "z-is-not-zero"
+      ],
+      "parameters": {
+        "narrowWidth": "4",
+        "wideWidth": "8"
+      },
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "z-is-not-zero",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Y8",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 8,
+            "signed": false,
+            "bits": "100X0011"
+          }
+        }
+      ]
+    },
+    {
+      "id": "r0.known-true.z.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.UnknownMux",
+      "modelId": "eac105866b3779663396518a82284fe72329d42bbcc6e05584b5da1940b45cb2",
+      "contentHash": "275bbbc0c1790eb4a6af9b3579aee11a2565fb5127f7634fe76a1b53da378524",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "ea4532494a45e6f5dd9ec308b469a3d7478a49df73551b8e3e95f6dff8424597",
+      "checkSpecHash": "26dfbb01d93d9d1c828b7f756bd59fb36c899bbcda692a64e1f25c84c981af9b",
+      "goalHash": "b5e8bb1c09ad3ba3e8b33c59df295c71e5b70c577346203f6ac6d167c618d115",
+      "requiredAssertionIds": [
+        "z-is-not-true"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "z-is-not-true",
+          "required": true,
+          "kind": "KnownTrue",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Select",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Logic4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        }
+      ]
+    }
+  ]
+}

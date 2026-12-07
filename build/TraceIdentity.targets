@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <TraceRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</TraceRepositoryRoot>
+    <TraceIdentityTargetsPath>$(MSBuildThisFileFullPath)</TraceIdentityTargetsPath>
+  </PropertyGroup>
+  <!-- Pure local build fingerprint. No factory, runtime session or artifact access. -->
+  <Target Name="GenerateTraceInputIdentity" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_TraceInput Include="$(TraceRepositoryRoot)src/CSharpHDL.Traces/*.cs;$(TraceRepositoryRoot)src/CSharpHDL.Traces/*.csproj;$(TraceRepositoryRoot)src/CSharpHDL.Traces/packages.lock.json;$(TraceRepositoryRoot)src/CSharpHDL.Protocol/*.cs;$(TraceRepositoryRoot)src/CSharpHDL.Protocol/*.csproj;$(TraceRepositoryRoot)src/CSharpHDL.Protocol/packages.lock.json;$(TraceRepositoryRoot)specs/traces/schemas/*.json;$(TraceRepositoryRoot)specs/traces/limits.json;$(TraceRepositoryRoot)specs/traces/vcd-profile.json;$(TraceIdentityTargetsPath);$(TraceRepositoryRoot)build/Compiler.props;$(TraceRepositoryRoot)build/Distribution.props;$(TraceRepositoryRoot)global.json" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_TraceInput)"><Output TaskParameter="Filtered" ItemName="_TraceUniqueInput" /></RemoveDuplicates>
+    <ItemGroup>
+      <_TraceUniqueInput><LogicalPath>$([MSBuild]::MakeRelative('$(TraceRepositoryRoot)', '%(Identity)'))</LogicalPath></_TraceUniqueInput>
+    </ItemGroup>
+    <GetFileHash Files="@(_TraceUniqueInput)" Algorithm="SHA256" HashEncoding="hex"><Output TaskParameter="Items" ItemName="_TraceHash" /></GetFileHash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)trace-inputs.identity" Encoding="UTF-8" Lines="@(_TraceHash->'%(LogicalPath)=%(FileHash)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <GetFileHash Files="$(IntermediateOutputPath)trace-inputs.identity" Algorithm="SHA256" HashEncoding="hex"><Output TaskParameter="Items" ItemName="_TraceAggregate" /></GetFileHash>
+    <ItemGroup>
+      <_TraceAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CSharpHDL.Traces.InputFingerprint.v1</_Parameter1><_Parameter2>@(_TraceAggregate->'%(FileHash)')</_Parameter2>
+      </_TraceAttribute>
+    </ItemGroup>
+    <WriteCodeFragment AssemblyAttributes="@(_TraceAttribute)" Language="C#" OutputFile="$(IntermediateOutputPath)TraceInputIdentity.g.cs"><Output TaskParameter="OutputFile" ItemName="Compile" /></WriteCodeFragment>
+  </Target>
+</Project>

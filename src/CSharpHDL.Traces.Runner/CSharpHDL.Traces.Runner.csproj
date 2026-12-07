@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Traces/CSharpHDL.Traces.csproj" />
+    <ProjectReference Include="../CSharpHDL.Runner.Worker/CSharpHDL.Runner.Worker.csproj" />
+    <ProjectReference Include="../CSharpHDL.Traces.Capture/CSharpHDL.Traces.Capture.csproj" />
+    <RunnerIdentityAdditionalInput Include="../CSharpHDL.Runner.Worker/*.cs;../CSharpHDL.Runner.Worker/*.csproj;../CSharpHDL.Runner.Worker/packages.lock.json" />
+  </ItemGroup>
+  <Import Project="../../build/RunnerIdentity.targets" />
+</Project>

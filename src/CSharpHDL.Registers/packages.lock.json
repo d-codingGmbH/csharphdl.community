@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "csharphdl.abstractions": {
+        "type": "Project"
+      },
+      "csharphdl.model": {
+        "type": "Project"
+      },
+      "csharphdl.runtime": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Abstractions": "[0.10.1, )",
+          "CSharpHDL.Model": "[0.10.1, )"
+        }
+      }
+    }
+  }
+}

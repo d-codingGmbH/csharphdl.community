@@ -1,0 +1,383 @@
+{
+  "schema": "chdl.native.m17.board-profile.v1",
+  "profileId": "m17-colorlight-i9-v71-r1-logic-v1",
+  "status": "DesignContract_NotProductQualification",
+  "qualified": false,
+  "milestoneAccepted": false,
+  "executionResults": "NotEvaluated",
+  "sdkInvocations": 0,
+  "hdlInvocations": 0,
+  "edaInvocations": 0,
+  "deviceActions": 0,
+  "logicalProfile": {
+    "id": "m17-v1",
+    "schema": 4,
+    "specification": "specs/native/m17/profile-v1.json"
+  },
+  "documentation": "docs/native/m17-installation-and-board.md",
+  "installationProfile": "specs/native/m17/installation-profile-v1.json",
+  "scope": "First source-bound full R1 synthesis/mapping, route, applicable complete timing and local bitstream; no programming, flash or new physical observation.",
+  "target": {
+    "board": "Colorlight i9",
+    "boardRevision": "V7.1",
+    "device": "LFE5U-45F",
+    "package": "CABGA381",
+    "speedGrade": "6",
+    "part": "LFE5U-45F-6BG381C",
+    "carrier": "UnmarkedBreakoutUnverified",
+    "host": {
+      "os": "macOS",
+      "architecture": "arm64",
+      "historicalQualifiedOsVersion": "27.0.1"
+    },
+    "ioStandard": "LVCMOS33",
+    "declaredVccioMv": 3300,
+    "nominalRootHz": 25000000,
+    "rootPeriodPs": "40000",
+    "rootClockPort": "clk",
+    "topPorts": [
+      {
+        "name": "clk",
+        "direction": "Input",
+        "width": 1,
+        "role": "RootClock",
+        "site": "P3",
+        "bank": 6
+      },
+      {
+        "name": "uart_tx",
+        "direction": "Output",
+        "width": 1,
+        "role": "AsyncObservation",
+        "site": "J17",
+        "bank": 2
+      },
+      {
+        "name": "pwm",
+        "direction": "Output",
+        "width": 1,
+        "role": "AsyncObservation",
+        "site": "L2",
+        "bank": 6
+      }
+    ]
+  },
+  "authorityPins": [
+    {
+      "path": "specs/eda/m12/selection-decision.json",
+      "sha256": "1e134874f01839e1c6ccf53d793157a330215d2fac6fb1261c8566ec6159ec07",
+      "role": "available selected target/tool-path identity and explicit physical limits"
+    },
+    {
+      "path": "specs/eda/board-binding/declaration.json",
+      "sha256": "bc4fafa787b82202fb088d7f5b81fabec9e0ec17144375613dfbdac341293470",
+      "role": "accepted source-declared pin/package/board evidence; new R1 declaration must bind new top roles"
+    },
+    {
+      "path": "specs/eda/board-binding/tool-profile.json",
+      "sha256": "7970735c399502f1b0e675779c5a66f5d40aa83538972147087e0e17739fc9b0",
+      "role": "OSS/Yosys/nextpnr/OpenSTA/database identities"
+    },
+    {
+      "path": "specs/eda/board-binding/clock-assumptions.json",
+      "sha256": "99214c9b45a3550dc4408a81da499246810bd5bcfd6a36bfb3549da5a92475df",
+      "role": "unchanged nominal clock and setup/hold uncertainty requirement"
+    },
+    {
+      "path": "specs/native/m16/synthesis-profile-v1.json",
+      "sha256": "08e00401e9d915cbb0012a5ba29e819eba50267162d3d41a271fe933a361d90c",
+      "role": "immutable complete OSS archive/install closure and explicit resource pins; M16 one-DP16KD goal remains separate"
+    },
+    {
+      "path": "specs/eda/sta/toolchain.json",
+      "sha256": "644aa32e83386522d91834eb1bea179e42b5821bf5077d3fbaec942149be3dbc",
+      "role": "qualified OpenSTA build prerequisites and dependency origins"
+    },
+    {
+      "path": "docs/eda/m14-acceptance.md",
+      "sha256": "8b58a7354567de2a90c4465ec5b79a8ef26b17099d0ac0ba93b0d9b1e20e3073",
+      "role": "historical target/observation limits; not R1 execution or observation authority"
+    }
+  ],
+  "toolchain": {
+    "ossCadSuiteRelease": "2026-11-01",
+    "archiveBytes": 525260512,
+    "archiveSha256": "bb0be778d91691bec8406bd7c090db3ebbdbc05d09e52cf8f01a7f560808e1d9",
+    "archiveMembers": 22663,
+    "regularFiles": 20015,
+    "symbolicLinks": 403,
+    "expandedBytes": 1908932427,
+    "payloadManifestSha256": "31c5638e4446bee4b69408929b73affb2385a446a3572046e02edffc8d23a4c7",
+    "yosysSource": "63eecf3dd",
+    "nextpnrSource": "a2c6479977d64d312686d853a93941744fdbeacf",
+    "openStaSource": "f2e10f1da1d6c790dabc9f8bd7cc6e4b78b6198e",
+    "openStaClosureSha256": "ec2f45dffacfc68e4569c3c88bdcd77e1268d562449c45439daa65c068d8afdf",
+    "pinDatabaseSha256": "1035ba65087d49d84351898398a4c621a1b098e38486229cd698db6c4ccd0977",
+    "timingDatabaseSha256": "adb7b2617eb3d3d214752b042e29caef504de70ea290221a4498d89a596bd3d1",
+    "validation": "Exact archive-derived complete file/type/mode/link set and bytes, installed native/dependency/resource/database closures and actual executor identities before and after execution; explicit pins supplement, not replace, closure validation.",
+    "externalSystemLibraries": "Recorded qualified-host assumptions; no universal host/OS guarantee."
+  },
+  "sourceBoundDesign": {
+    "family": "New additive R1 physical plan/registration/job/report family; frozen CounterUart and M16 memory plans are not relaxed or relabeled.",
+    "input": "Actual installed ordinary R1 sources -> current generated schema4 descriptor -> full verified native model -> regenerated expanded export and exact map/manifest; wrapper and all generated source inputs retained.",
+    "physicalLowering": "Bind the actual expanded Verilog SYNTHESIS branch with ordinary posedge to explicit binary physical admission; do not handreplace the R1 DUT algorithm.",
+    "define": "SYNTHESIS",
+    "singleClock": "All register/FIFO/UART/PWM and deterministic wrapper state use the one root clock; no generated clocks or asynchronous external data inputs.",
+    "initialization": "Known binary control/register initialization plus explicit synchronous reset/startup program; FIFO uninitialized memory/readQ data are unobserved until valid accepted writes/read transactions. Do not invent zero initialization or claim physical startup from X simulation.",
+    "logicalChecksBeforeEda": "Actual native, Verilog and VHDL independent R1 goals, plus actual binary SYNTHESIS-branch comparison against the same defined observations before a physical success claim.",
+    "wrapper": "Source-declared deterministic internal register-bus and acquisition program, not a replacement behavior model. Its exact program, input schedule and independent expected observations bind the request/goal/configuration.",
+    "observableComponents": {
+      "registerBank": "Actual decoded CONTROL/PWM configuration and request/response sequencing causally drive acquisition/UART/PWM behavior. STATUS/LEVEL read values and complete bank semantics are qualified in separate whole-core native/both-HDL transactions; the fixed GPIO board projection does not require those unused read-value cones to survive optimization. Host native transport uses actual bus handshake separately, not direct state injection.",
+      "fifo": "Exactly4x8 actual memory-backed entries, nonempty accepted pushes/pops and held/stalled/full behavior; order affects UART bytes.",
+      "uart": "TX-only8N1, LSB first,217 root cycles per bit; idle-only acceptance of the next frame after stop completion gives10*CPB+1=2171 cycles between back-to-back start edges. Source-bound independent complete frame goals are mandatory.",
+      "pwm": "Period256,9-bit duty0..256; reset shadow0, active0, counter255 and output0. At wrap, active duty loads OLD shadow; a same-edge software shadow write applies at the following wrap. Real bus updates produce independently expected observable PWM intervals."
+    },
+    "meaningfulMapping": "The causal register-bank CONTROL/PWM decode and request/response sequencing, actual FIFO-to-UART datapath and PWM must survive with nonconstant observable behavior. Check source/native identity and actual mapped dependencies; an entirely dead or constfolded-away required component fails. STATUS/LEVEL read-value cones may optimize away in this fixed GPIO projection; their complete whole-core transaction qualification remains mandatory, and this is not full bank physical-I/O qualification.",
+    "hostTransportScope": "Typed usable host read/write access is qualified through the actual native register bus. UART TX observation is not a physical register-host input transport; no RX or board register-access claim is implied.",
+    "boardProgram": {
+      "version": "m17-r1-board-program-v1",
+      "reset": "Assert synchronous reset on the first4 rising edges; subsequent program execution uses the same one root clock.",
+      "master": {
+        "responseReady": "1",
+        "request": "Assert ReqValid and hold request payload/strobes unchanged until ReqReady acceptance; then wait for the actual held response.",
+        "advance": "Advance each bus command only on RspValid && RspReady acceptance; no direct register writes or hidden state injection."
+      },
+      "bootstrap": [
+        {
+          "operation": "Write",
+          "register": "CONTROL",
+          "value": 0,
+          "byteStrobes": 1
+        },
+        {
+          "operation": "Write",
+          "register": "PWM_SHADOW",
+          "value": 128,
+          "byteStrobes": 3
+        },
+        {
+          "operation": "Read",
+          "register": "PWM_SHADOW"
+        },
+        {
+          "operation": "Write",
+          "register": "CONTROL",
+          "value": 3,
+          "byteStrobes": 1
+        }
+      ],
+      "repeat": [
+        {
+          "operation": "Delay",
+          "rootRisingEdges": 512
+        },
+        {
+          "operation": "Write",
+          "register": "PWM_SHADOW",
+          "value": 64,
+          "byteStrobes": 3
+        },
+        {
+          "operation": "Read",
+          "register": "STATUS"
+        },
+        {
+          "operation": "Write",
+          "register": "STATUS",
+          "value": 7,
+          "byteStrobes": 1
+        },
+        {
+          "operation": "Delay",
+          "rootRisingEdges": 512
+        },
+        {
+          "operation": "Write",
+          "register": "PWM_SHADOW",
+          "value": 192,
+          "byteStrobes": 3
+        },
+        {
+          "operation": "Read",
+          "register": "LEVEL"
+        },
+        {
+          "operation": "Write",
+          "register": "STATUS",
+          "value": 7,
+          "byteStrobes": 1
+        }
+      ],
+      "goals": "The separate independently authored main/reference goals define exact command timing, response checks, acquisition/UART/PWM histories and source/configuration identity; expectations are not learned from the DUT."
+    },
+    "binaryWrapperQualification": {
+      "risingEdgesPerConfiguration": 8192,
+      "uartCyclesPerBitConfigurations": [
+        4,
+        217
+      ],
+      "requiredObservations": [
+        "actual bootstrap/repeating bus request-response transfers",
+        "FIFO-dependent complete UART frames and boundary symbols",
+        "PWM transition intervals under the actual shadow-register program"
+      ],
+      "expectedSource": "Independent fixed main/reference goals; no DUT-derived expected values.",
+      "coreBusAndComponents": "Separate complete native/two-HDL core/bus/component tests remain required; this projection is not their substitute.",
+      "result": "NotEvaluated",
+      "scope": "The fixed physical output projection compares post-edge UART/PWM. CONTROL/PWM writes and request/response sequencing establish observable bank causality; STATUS/LEVEL read values remain separately qualified through whole-core transactions, not claimed to survive as physical value cones."
+    },
+    "pwmReset": {
+      "shadow": 0,
+      "active": 0,
+      "counter": 255,
+      "output": 0
+    }
+  },
+  "memoryImplementation": {
+    "selection": "LogicMemoryRequired",
+    "sourceMemory": "The actual R1 FIFO4x8 memory ID/instance/type/depth/image/port/collision facts are bound to the plan and unchanged goal.",
+    "loweredIntent": "Explicit logic implementation on the exact selected FIFO memory, with no block/distributed memory or DSP/PLL fallback.",
+    "yosysMemoryOptions": [
+      "-nobram",
+      "-nolutram"
+    ],
+    "proof": "Inspect actual reachable mapped cells, reconcile raw statistics and retained complete source/RTL associations; logical array syntax, attributes or a reported count alone are insufficient.",
+    "m16Dp16kdGoalChanged": false,
+    "bramTimingOrBehaviorClaimed": false
+  },
+  "resourceBudget": {
+    "basis": "Fixed finite pre-execution R1 logic-memory goal, not measured utilization.",
+    "stage": "MappedSynthesis",
+    "maximum": {
+      "LUT4": 2048,
+      "TRELLIS_FF": 1024,
+      "CCU2C": 256,
+      "PFUMX": 512,
+      "L6MUX21": 256,
+      "VLO": 1,
+      "VHI": 1
+    },
+    "maximumReachableCells": 4096,
+    "zero": [
+      "DP16KD",
+      "PDPW16KD",
+      "TRELLIS_RAMW",
+      "DPR16X4C",
+      "SPR16X4C",
+      "MULT18X18D",
+      "ALU54B",
+      "EHXPLLL",
+      "residual generic or unresolved memory/cell modules"
+    ],
+    "unknownReachableKinds": "Reject",
+    "allPrimitivePortsAndParameters": "Validate actual supported shapes/directions/constants and clock/control/data connections; reject behavioral primitive shadows.",
+    "routedResourceReport": "Retain actual packed/routed counts and stage/units. Mapping limits are checked at mapping; packed slice/IO/clock-buffer metrics are reported separately, never substituted estimates.",
+    "estimateMaySatisfyBudget": false,
+    "goalMayChangeAfterFailureWithoutNewProfile": false
+  },
+  "constraints": {
+    "rootClock": {
+      "name": "root",
+      "port": "clk",
+      "periodPs": "40000",
+      "setupUncertaintyPs": "600",
+      "holdUncertaintyPs": "600",
+      "source": "SourceDeclaredNominal; clock component conditions unavailable"
+    },
+    "pins": "All three new exported scalar top ports bind exactly once to the declared sites, directions, roles and LVCMOS33/declared3300mV; retain raw LPF, device/package/database and exported-top identities.",
+    "generatedClocks": [],
+    "externalSynchronousDataPorts": [],
+    "outputs": "UART and PWM are asynchronous observations with no synchronous external receiver budget. Preserve explicit applicability/rationale; do not apply broad false paths to internal functional paths.",
+    "reset": "Source-bound synchronous internal startup/reset; no new external reset pin, asynchronous reset or recovery/removal waiver is inferred.",
+    "exceptions": "None unless expressly declared by this profile; unsupported or unresolved mandatory constraints reject.",
+    "nativeNextpnrTimingEstimate": "Ancillary only; does not replace qualified all-endpoint min/max setup/hold and coverage.",
+    "completeChecks": "Derive all actual register data/control endpoints and applicable min/max arcs from the new mapped/routed design; use actual routed annotation and independently reconcile setup/hold/clock/port coverage. Every applicable check must pass; missing, unconstrained or negative checks fail.",
+    "minimumSetupSlackPs": "0",
+    "minimumHoldSlackPs": "0",
+    "physicalGuarantee": "Conditional on declared source/tool/clock/model assumptions; no oscillator calibration, named complete PVT characterization or physical operating-margin guarantee."
+  },
+  "stages": [
+    {
+      "id": "plan",
+      "result": "NotEvaluated",
+      "effect": "Passive current-source/configuration/goal/tool/constraint closure; no implicit EDA."
+    },
+    {
+      "id": "binary-function",
+      "result": "NotEvaluated",
+      "effect": "Actual SYNTHESIS-branch simulation against independent defined R1 goals and native history."
+    },
+    {
+      "id": "synthesis-map",
+      "result": "NotEvaluated",
+      "effect": "Actual selected Yosys synth_ecp5 with explicit logic memory, check -assert, full mapped JSON/Verilog and statistics; inspect reachability/resource/source closure."
+    },
+    {
+      "id": "place-route",
+      "result": "NotEvaluated",
+      "effect": "Actual nextpnr-ecp5 --45k --package CABGA381 --speed 6 and exact new R1 pins/root clock, fixed seed1; complete owned raw route outputs retained."
+    },
+    {
+      "id": "timing",
+      "result": "NotEvaluated",
+      "effect": "Complete actual applicable routed setup/hold, annotation, endpoint/constraint coverage and independent reconciliation at the original25MHz/600ps goal."
+    },
+    {
+      "id": "bitstream",
+      "result": "NotEvaluated",
+      "effect": "Actual selected ecppack only after all mandatory function/resource/coverage/timing gates pass; retain full bitstream hash/bytes and current plan lineage."
+    }
+  ],
+  "executionLimits": {
+    "status": "FixedDesignBoundsBeforeExecution",
+    "candidates": 1,
+    "routeSeeds": [
+      1
+    ],
+    "maximumAttempts": 1,
+    "automaticRetries": 0,
+    "automaticCandidateExploration": false,
+    "binaryFunctionalSeconds": 240,
+    "synthesisSeconds": 120,
+    "placeRouteSeconds": 180,
+    "timingSeconds": 120,
+    "bitstreamSeconds": 60,
+    "completeEdaSeconds": 600,
+    "completeBuildSeconds": 1200,
+    "terminationConfirmationSeconds": 5,
+    "aggregateStdoutAndStderrBytesPerStage": 16777216,
+    "aggregateMappedArtifactsBytesPerStage": 134217728,
+    "allNewOwnedBuildBytes": 536870912,
+    "maximumProcesses": 16,
+    "processRssBytes": 2147483648,
+    "workAccounting": "Charge input/materialized copies, generated outputs, raw logs, temporary work and retained owned copies; immutable preregistered SDK/EDA/HDL resources remain read-only external inputs.",
+    "lowerStageLimitsAlsoApply": true,
+    "unconfirmedTermination": "NonSuccess_PreserveRecoveryEvidence",
+    "raiseAfterFailureWithoutNewGoal": false,
+    "implicitBuildDiscoveryOrPlanningExecution": false
+  },
+  "requiredEvidence": [
+    "source/checkpoint/profile/configuration/IR/register map and independent goal identities",
+    "installed package/template/dependency and actual source/declaration hashes",
+    "actual native/two-logical-HDL and binary-SYNTHESIS-branch comparisons with complete declared observations",
+    "fresh actual owned tool registration/process/command/environment/budget/termination receipts",
+    "new R1 exported top/pin/clock/constraint/application coverage inputs and exact consumed databases",
+    "raw mapped/routed JSON/Verilog/statistics and all relevant primitive/dependency associations",
+    "complete actual setup/hold/annotation/constraint coverage with original goal, conditional assumptions and raw reports",
+    "actual local packed bitstream raw bytes/hash and source-to-build lineage",
+    "actual failure/cancel/resource/stale/foreign/changed-goal/negative-timing controls; failed attempts retained"
+  ],
+  "limitsAndHandoff": {
+    "publicPublicationRequired": false,
+    "newWindowsOrIdeCampaignRequired": false,
+    "programmingAuthority": false,
+    "flashAuthority": false,
+    "newPhysicalObservationRequiredByThisBuildProfile": false,
+    "physicalStartup": "NotEvaluated",
+    "physicalClockCalibration": "NotEvaluated",
+    "railMeasurements": "NotEvaluated",
+    "exactCarrierRoutingRevision": "Unverified",
+    "oldResultsAsR1Authority": "Forbidden; historical CounterUart/M16 records are prerequisite/reference inputs only.",
+    "laterPhysicalActions": "Any future explicit programming/observation must bind the actual R1 bitstream and available target through its separately selected action contract; this design record grants none."
+  }
+}

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion><OutputType>Exe</OutputType><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Ams/CSharpHDL.Ams.csproj" />
+    <ProjectReference Include="../CSharpHDL.Eda/CSharpHDL.Eda.csproj" />
+    <ProjectReference Include="../CSharpHDL.Traces.Mixed/CSharpHDL.Traces.Mixed.csproj" />
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Ams.Tests</_Parameter1></AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../specs/ams/solver-bridge/coupling-profile-v1.json" LogicalName="Solver.CouplingProfile.v1.json" />
+    <EmbeddedResource Include="../../tools/eda/fpga-resource-jobs.py;../../tools/eda/verify-resource-contract.py;../../tools/eda/verify-resource-ram.py;../../tools/eda/verify-resource-dsp.py;../../tools/eda/verify-resource-timing.py;../../tools/eda/verify-routed-timing.py;../../tools/eda/verify-opensta.py;../../tools/migration/verilog/migration/process.py;../../tools/migration/verilog/migration/_process_guardian.py;../../specs/eda/m35/resource-jobs-v1.json"
+                      LogicalName="FpgaResource.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../tools/native/m16-independent-mapping.py" LogicalName="FpgaResource.memory-independent-mapping.py" />
+  </ItemGroup>
+</Project>

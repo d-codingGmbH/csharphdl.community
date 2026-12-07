@@ -1,0 +1,19 @@
+<Project>
+  <!-- Use the evaluated reference output, including SDK artifact-output builds. -->
+  <Target Name="CopyWorkerHostConfiguration" AfterTargets="Build">
+    <ItemGroup>
+      <_WorkerAssembly Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)%(Extension)' == 'CSharpHDL.Runner.Worker.dll'" />
+      <WorkerHostFiles Include="@(_WorkerAssembly->'%(RootDir)%(Directory)CSharpHDL.Runner.Worker.runtimeconfig.json');@(_WorkerAssembly->'%(RootDir)%(Directory)CSharpHDL.Runner.Worker.deps.json')" />
+    </ItemGroup>
+    <Error Condition="'@(_WorkerAssembly->Count())' != '1' or '@(WorkerHostFiles->Count())' != '2'" Text="One evaluated runner worker and both host configuration files are required." />
+    <Copy SourceFiles="@(WorkerHostFiles)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="PublishWorkerHostConfiguration" BeforeTargets="ComputeFilesToPublish" DependsOnTargets="CopyWorkerHostConfiguration">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(WorkerHostFiles)">
+        <RelativePath>%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+</Project>

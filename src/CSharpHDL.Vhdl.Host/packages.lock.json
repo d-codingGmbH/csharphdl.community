@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "csharphdl.model": {
+        "type": "Project"
+      },
+      "csharphdl.protocol": {
+        "type": "Project"
+      },
+      "csharphdl.vhdl": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Model": "[0.10.1, )",
+          "CSharpHDL.Protocol": "[0.10.1, )"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "Microsoft.CodeAnalysis.CSharp": {
+        "type": "Direct",
+        "requested": "[5.0.0, 5.0.0]",
+        "resolved": "5.0.0",
+        "contentHash": "5DSyJ9bk+ATuDy7fp2Zt0mJStDVKbBoiz1DyfAwSa+k4H4IwykAUcV3URelw5b8/iVbfSaOwkwmPUZH6opZKCw==",
+        "dependencies": {
+          "Microsoft.CodeAnalysis.Analyzers": "3.11.0",
+          "Microsoft.CodeAnalysis.Common": "[5.0.0]"
+        }
+      },
+      "Microsoft.CodeAnalysis.Analyzers": {
+        "type": "Transitive",
+        "resolved": "3.11.0",
+        "contentHash": "v/EW3UE8/lbEYHoC2Qq7AR/DnmvpgdtAMndfQNmpuIMx/Mto8L5JnuCfdBYtgvalQOtfNCnxFejxuRrryvUTsg=="
+      },
+      "Microsoft.CodeAnalysis.Common": {
+        "type": "Transitive",
+        "resolved": "5.0.0",
+        "contentHash": "ZXRAdvH6GiDeHRyd3q/km8Z44RoM6FBWHd+gen/la81mVnAdHTEsEkO5J0TCNXBymAcx5UYKt5TvgKBhaLJEow==",
+        "dependencies": {
+          "Microsoft.CodeAnalysis.Analyzers": "3.11.0"
+        }
+      },
+      "csharphdl.abstractions": {
+        "type": "Project"
+      },
+      "csharphdl.clocks": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Abstractions": "[0.10.1, )",
+          "CSharpHDL.Model": "[0.10.1, )",
+          "CSharpHDL.Protocol": "[0.10.1, )"
+        }
+      },
+      "csharphdl.compiler": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Abstractions": "[0.10.1, )",
+          "CSharpHDL.Model": "[0.10.1, )"
+        }
+      },
+      "csharphdl.eda": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Protocol": "[0.10.1, )",
+          "CSharpHDL.Verilog": "[0.10.1, )",
+          "CSharpHDL.Verilog.Physical": "[0.10.1, )"
+        }
+      },
+      "csharphdl.managedkernels": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Model": "[0.10.1, )",
+          "CSharpHDL.Runtime": "[0.10.1, )"
+        }
+      },
+      "csharphdl.model": {
+        "type": "Project"
+      },
+      "csharphdl.protocol": {
+        "type": "Project"
+      },
+      "csharphdl.referenceworkflows": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Eda": "[0.10.1, )",
+          "CSharpHDL.Runner.Native": "[0.10.1, )",
+          "CSharpHDL.Verilog": "[0.10.1, )",
+          "CSharpHDL.Verilog.Tools": "[0.10.1, )",
+          "CSharpHDL.Vhdl": "[0.10.1, )",
+          "CSharpHDL.Vhdl.Tools": "[0.10.1, )"
+        }
+      },
+      "csharphdl.runner.native": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.ManagedKernels": "[0.10.1, )",
+          "CSharpHDL.Runtime": "[0.10.1, )",
+          "CSharpHDL.Traces": "[0.10.1, )"
+        }
+      },
+      "csharphdl.runtime": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Abstractions": "[0.10.1, )",
+          "CSharpHDL.Model": "[0.10.1, )"
+        }
+      },
+      "csharphdl.services": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Protocol": "[0.10.1, )",
+          "CSharpHDL.Traces": "[0.10.1, )"
+        }
+      },
+      "csharphdl.services.current": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Compiler": "[0.10.1, )",
+          "CSharpHDL.Runner.Native": "[0.10.1, )",
+          "CSharpHDL.Services": "[0.10.1, )",
+          "Microsoft.CodeAnalysis.CSharp": "[5.0.0, 5.0.0]"
+        }
+      },
+      "csharphdl.traces": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Protocol": "[0.10.1, )"
+        }
+      },
+      "csharphdl.verilog": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Model": "[0.10.1, )",
+          "CSharpHDL.Protocol": "[0.10.1, )"
+        }
+      },
+      "csharphdl.verilog.artifacts": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Verilog.Source": "[0.10.1, )"
+        }
+      },
+      "csharphdl.verilog.models": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Abstractions": "[0.10.1, )"
+        }
+      },
+      "csharphdl.verilog.physical": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Abstractions": "[0.10.1, )",
+          "CSharpHDL.Model": "[0.10.1, )"
+        }
+      },
+      "csharphdl.verilog.source": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Verilog": "[0.10.1, )",
+          "CSharpHDL.Verilog.Models": "[0.10.1, )"
+        }
+      },
+      "csharphdl.verilog.tools": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Verilog.Artifacts": "[0.10.1, )"
+        }
+      },
+      "csharphdl.vhdl": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Model": "[0.10.1, )",
+          "CSharpHDL.Protocol": "[0.10.1, )"
+        }
+      },
+      "csharphdl.vhdl.artifacts": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Vhdl.Source": "[0.10.1, )"
+        }
+      },
+      "csharphdl.vhdl.models": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Abstractions": "[0.10.1, )"
+        }
+      },
+      "csharphdl.vhdl.source": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Vhdl": "[0.10.1, )",
+          "CSharpHDL.Vhdl.Models": "[0.10.1, )"
+        }
+      },
+      "csharphdl.vhdl.tools": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Vhdl.Artifacts": "[0.10.1, )"
+        }
+      }
+    }
+  }
+}

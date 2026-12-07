@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "csharphdl.abstractions": {
+        "type": "Project"
+      },
+      "csharphdl.model": {
+        "type": "Project"
+      },
+      "csharphdl.protocol": {
+        "type": "Project"
+      },
+      "csharphdl.verilog": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Model": "[0.10.1, )",
+          "CSharpHDL.Protocol": "[0.10.1, )"
+        }
+      },
+      "csharphdl.verilog.artifacts": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Verilog.Source": "[0.10.1, )"
+        }
+      },
+      "csharphdl.verilog.models": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Abstractions": "[0.10.1, )"
+        }
+      },
+      "csharphdl.verilog.source": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Verilog": "[0.10.1, )",
+          "CSharpHDL.Verilog.Models": "[0.10.1, )"
+        }
+      }
+    }
+  }
+}

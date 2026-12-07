@@ -1,0 +1,14 @@
+{
+  "schema": "chdl.native.m17.contract-inputs.v1",
+  "status": "FrozenDesignAndIndependentReference_NotProductQualification",
+  "files": {
+    "specs/native/m17/board-profile-v1.json": "4de328c5271e85e4c93141093007c1ae0a2d19f1dcc878c487ae0e3d0b335b6a",
+    "specs/native/m17/design-decision-v1.json": "7fd6b97eb3cf6a06aa65da875b9bc0227df8d2b029bb67430e6b2076ce4edcd8",
+    "specs/native/m17/profile-v1.json": "1e79d5665a0f05dc1e3fe64d5cce7239405dca4cf43121828c3b32bf617b5298",
+    "specs/native/m17/reference-v1.json": "dfd5831fb7b3b8425b9508599cd2613bae8dec1344722b8cb67337e6f8db26bc"
+  },
+  "fileCount": 4,
+  "digest": "5fa9094966078e34b16de825e6a9caa3c6d553780abe020f06a6fe3c705e3d4e",
+  "changesRequireNewContractContext": true,
+  "qualificationResultsRemainSeparate": true
+}

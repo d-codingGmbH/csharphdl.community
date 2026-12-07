@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>annotations</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WarningsAsErrors>$(WarningsAsErrors);CS8032;CS8784;CS8785;AD0001</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Runner/CSharpHDL.Runner.csproj" />
+    <ProjectReference Include="../CSharpHDL.Runner.Models/CSharpHDL.Runner.Models.csproj" />
+  </ItemGroup>
+  <Import Project="../../build/RunnerIdentity.targets" />
+</Project>

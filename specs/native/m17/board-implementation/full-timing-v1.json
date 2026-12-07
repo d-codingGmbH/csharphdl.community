@@ -1,0 +1,38 @@
+{
+  "schema": "chdl.r1.full-timing-policy.v1",
+  "profile": "m17-r1-full-routed-timing-v1",
+  "frozenBeforeFirstEdaAttempt": true,
+  "schemas": {
+    "input": "chdl.eda.r1-full-timing-input.v1",
+    "model": "chdl.eda.r1-full-timing-model.v1",
+    "manifest": "chdl.eda.r1-full-constraint-manifest.v1",
+    "certificate": "chdl.eda.r1-full-constraint-coverage.v1"
+  },
+  "limits": {
+    "maximumNativeInputBytes": 4194304,
+    "maximumModelBytes": 16777216,
+    "maximumConstraintManifestBytes": 16777216,
+    "maximumCoverageCertificateBytes": 16777216,
+    "maximumCells": 4096,
+    "maximumGraphItems": 65536,
+    "prechargedPreparationWorkBytes": 268435456,
+    "allOwnedBuildBytes": 536870912,
+    "aggregateMappedArtifactsBytesPerStage": 134217728
+  },
+  "timing": {
+    "periodPs": "40000",
+    "setupUncertaintyPs": "600",
+    "holdUncertaintyPs": "600",
+    "minimumSetupSlackPs": "0",
+    "minimumHoldSlackPs": "0",
+    "coverage": "All actual routed DI/CE/LSR and supported M endpoints, complete applicable min/max cell/net arcs, common-root clock and top-port constraints; exact full OpenSTA query and annotation reconciliation."
+  },
+  "boundaries": {
+    "legacyV2ReadersCapsAndOutputs": "Unchanged; legacy readers reject this separate R1 schema and profile.",
+    "representation": "Complete model and coverage; no endpoint partition, sampling, goal change or omitted controls.",
+    "preparation": "Charge the fixed working reserve and actual raw/material copies before parsing; fail if the remaining original owned-work budget cannot accommodate them.",
+    "execution": "Original M17 stage, build, log, process, candidate and artifact limits remain binding.",
+    "deviceActions": 0
+  },
+  "reason": "Pre-execution representation choice for the additive R1 family. The original M17 board contract does not pin the legacy v2 model representation; all original timing/resource/coverage goals are preserved."
+}

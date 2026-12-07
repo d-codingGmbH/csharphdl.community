@@ -1,0 +1,44 @@
+<Project>
+  <PropertyGroup>
+    <VerilogRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</VerilogRepositoryRoot>
+    <VerilogIdentityTargetsPath>$(MSBuildThisFileFullPath)</VerilogIdentityTargetsPath>
+  </PropertyGroup>
+  <!-- Passive build provenance only. No model factory, EDA, native execution or artifact access. -->
+  <Target Name="GenerateVerilogInputIdentity" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_VerilogInput Include="$(VerilogRepositoryRoot)src/CSharpHDL.Verilog/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog/packages.lock.json;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Host/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Host/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Host/packages.lock.json;$(VerilogRepositoryRoot)specs/export/verilog/schemas/invoke.v1.json;$(VerilogRepositoryRoot)src/CSharpHDL.Model/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Model/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Model/packages.lock.json;$(VerilogRepositoryRoot)src/CSharpHDL.Protocol/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Protocol/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Protocol/packages.lock.json;$(VerilogRepositoryRoot)specs/export/verilog/schemas/contracts.v1.json;$(VerilogRepositoryRoot)specs/export/verilog/limits.json;$(VerilogIdentityTargetsPath);$(VerilogRepositoryRoot)build/Compiler.props;$(VerilogRepositoryRoot)build/Distribution.props;$(VerilogRepositoryRoot)global.json" />
+    </ItemGroup>
+    <ItemGroup>
+      <_VerilogInput Include="$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Tools/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Tools/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Tools/packages.lock.json;$(VerilogRepositoryRoot)specs/export/verilog/dialect-profile.json;$(VerilogRepositoryRoot)specs/export/verilog/dialect-tool-pins.json;$(VerilogRepositoryRoot)specs/export/verilog/simulator-profile.json;$(VerilogRepositoryRoot)specs/frontend-probes/reference-tool-pins.json;$(VerilogRepositoryRoot)tools/export/verilog/check-dialect.py" />
+    </ItemGroup>
+    <ItemGroup>
+      <_VerilogInput Include="$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Artifacts/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Artifacts/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Artifacts/packages.lock.json" />
+    </ItemGroup>
+    <ItemGroup>
+      <_VerilogInput Include="$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Source/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Source/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Source/packages.lock.json;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Models/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Models/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Models/packages.lock.json;$(VerilogRepositoryRoot)build/VerilogModelsIdentity.targets" />
+    </ItemGroup>
+    <ItemGroup>
+      <_VerilogInput Include="$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Comparison/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Comparison/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Comparison/packages.lock.json;$(VerilogRepositoryRoot)src/CSharpHDL.Runtime/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Runtime/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Runtime/packages.lock.json;$(VerilogRepositoryRoot)specs/export/verilog/cases.json;$(VerilogRepositoryRoot)specs/export/verilog/models.json;$(VerilogRepositoryRoot)specs/export/verilog/observation.json" />
+    </ItemGroup>
+    <ItemGroup>
+      <_VerilogInput Include="$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Application/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Application/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Application/packages.lock.json" />
+    </ItemGroup>
+    <ItemGroup>
+      <_VerilogInput Include="$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Cli/*.cs;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Cli/*.csproj;$(VerilogRepositoryRoot)src/CSharpHDL.Verilog.Cli/packages.lock.json;$(VerilogRepositoryRoot)specs/export/verilog/schemas/application-reports.v1.json" />
+    </ItemGroup>
+    <ItemGroup>
+      <_VerilogInput Include="@(VerilogIdentityAdditionalInput->'%(FullPath)')" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_VerilogInput)"><Output TaskParameter="Filtered" ItemName="_VerilogUniqueInput" /></RemoveDuplicates>
+    <ItemGroup>
+      <_VerilogUniqueInput><LogicalPath>$([MSBuild]::MakeRelative('$(VerilogRepositoryRoot)', '%(Identity)'))</LogicalPath></_VerilogUniqueInput>
+    </ItemGroup>
+    <GetFileHash Files="@(_VerilogUniqueInput)" Algorithm="SHA256" HashEncoding="hex"><Output TaskParameter="Items" ItemName="_VerilogHash" /></GetFileHash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)verilog-inputs.identity" Encoding="UTF-8" Lines="@(_VerilogHash->'%(LogicalPath)=%(FileHash)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <GetFileHash Files="$(IntermediateOutputPath)verilog-inputs.identity" Algorithm="SHA256" HashEncoding="hex"><Output TaskParameter="Items" ItemName="_VerilogAggregate" /></GetFileHash>
+    <ItemGroup>
+      <_VerilogAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>CSharpHDL.Verilog.InputFingerprint.v1</_Parameter1><_Parameter2>@(_VerilogAggregate->'%(FileHash)')</_Parameter2></_VerilogAttribute>
+    </ItemGroup>
+    <WriteCodeFragment AssemblyAttributes="@(_VerilogAttribute)" Language="C#" OutputFile="$(IntermediateOutputPath)VerilogInputIdentity.g.cs"><Output TaskParameter="OutputFile" ItemName="Compile" /></WriteCodeFragment>
+  </Target>
+</Project>

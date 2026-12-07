@@ -1,0 +1,105 @@
+{
+  "schema": "chdl.native.verilog-wire.v2",
+  "profile": "m15-expanded-verilog-v2",
+  "dialect": "IEEE1364-2001",
+  "implementation": "src/CSharpHDL.Verilog/VerilogM15Wire.cs",
+  "nativeProfile": {
+    "schemaVersion": 2,
+    "profile": "m15-v1",
+    "semantics": "m15-semantics-v1",
+    "frontendVersion": "m15-frontend-v1",
+    "contractHash": "7c20236002a3b185e746dc687d121adaba610399855187db9e5562d16571bc79"
+  },
+  "policy": {
+    "closedObjects": true,
+    "requests": "Unsealed explicit expanded export intent; fixed compiled native specialization; no serialized activation or elaborator execution",
+    "records": "Canonical JSON SHA-256 recordIntegrity, never model/tool/publication authority",
+    "legacy": "Known chdl.verilog.*.v1 dispatched through unchanged VerilogWire; legacy generate origin remains Unavailable",
+    "mixedSchemas": "VerilogEmission admits (map.v1,manifest.v1) or (map.v2,manifest.v2), rejects mixed pairs",
+    "hierarchy": "Expanded concrete closed native hierarchy, no compact HDL generate or editable parameter preservation claim",
+    "mapValidation": "Verify nativeCanonicalIr, complete native tuple/content/config/source identity and exact rederived nativeCatalog/instances/native mapping facts",
+    "mapping": "Generated UTF-8 byte intervals and line/byte-column coordinates bind actual emitted file hashes and exact native IDs/source/origin addresses",
+    "report": "Emission is Exported; tool/comparison NotEvaluated. Actual external qualification is separately bound evidence, never inferred from schema admission",
+    "coreDependencies": "Model and Protocol only; no Runtime/compiler/runner/tool dependency added"
+  },
+  "identityFields": ["model", "exporterImplementationHash", "configurationHash", "parametersHash"],
+  "modelIdentityFields": ["modelId", "contentHash", "sourceCatalogHash", "nativeConfigurationHash", "schemaVersion", "profile", "semantics", "nativeRules", "contractHash", "frontendVersion", "rootMetadataName", "catalogVersions"],
+  "catalogVersions": {
+    "metadata": "chdl.native.metadata.v1",
+    "types": "chdl.native.types.v1",
+    "aggregates": "chdl.native.aggregates.v1",
+    "configuration": "chdl.native.configuration.v1",
+    "origins": "chdl.native.origins.v1"
+  },
+  "configuration": {
+    "requiredFields": ["profile", "dialect", "clockStrategy", "layout", "sourceComments", "initialization", "limits"],
+    "clockStrategy": "exact-history-case-equality-v1",
+    "layout": "ReadableFlattened",
+    "initialization": "SourceOrUnknown",
+    "parameters": "Closed empty object; actual native width/source constants and specialization remain in nativeCatalog configuration",
+    "limits": "Exact existing VerilogWire.Limits field inventory. Caller may only reduce every compiled cap; cross-field constraints remain enforced"
+  },
+  "documents": [
+    {
+      "schema": "chdl.verilog.request.v2",
+      "sealed": false,
+      "operation": "export",
+      "requiredFields": ["schema", "operation", "resourceId", "model", "exporterImplementationHash", "configuration", "parameters", "artifactId", "toolProfileHash", "comparison"],
+      "artifactId": null,
+      "toolProfileHash": null,
+      "comparison": null
+    },
+    {
+      "schema": "chdl.verilog.map.v2",
+      "sealed": true,
+      "requiredFields": ["schema", "identity", "configuration", "parameters", "nativeCanonicalIr", "originAvailability", "nativeCatalog", "sources", "files", "instances", "mappings", "recordIntegrity"],
+      "originAvailability": "Available",
+      "nativeCatalog": "Exact camelCase immutable M15ModelMetadata projection, enums by exact names, including types, aggregates, complete configuration/bindings/evaluations/streams/latencies/resources and construct/context/element origins",
+      "instanceFields": ["instanceId", "path", "declaration", "originId", "contextIds", "bindingIds", "source"],
+      "mappingFields": ["elementId", "instanceId", "kind", "nativeKey", "type", "nativeTypeId", "canonicalCellId", "source", "aggregateId", "memberPath", "index", "originId", "contextIds", "bindingIds", "key", "generated"],
+      "generatedFields": ["file", "hash", "fileByteLength", "startByte", "lengthBytes", "line", "column"],
+      "index": "Actual storage-array index where applicable; structural Repeat index/Select branch remain exact referenced nativeCatalog context facts",
+      "key": "Actual generated symbol; nativeKey and elementId independently retain actual native declaration identity"
+    },
+    {
+      "schema": "chdl.verilog.manifest.v2",
+      "sealed": true,
+      "requiredFields": ["schema", "identity", "configuration", "parameters", "originAvailability", "sources", "files", "map", "artifactSetHash", "recordIntegrity"],
+      "artifactSetHash": "Canonical SHA-256 of identity/sources/files/map closure",
+      "map": "Exact kind/id/sha256/byteLength map reference binding full verified native source/configuration/origin closure"
+    },
+    {
+      "schema": "chdl.verilog.report.v2",
+      "sealed": true,
+      "requiredFields": ["schema", "identity", "status", "exportStage", "toolStage", "comparisonStage", "mapIdentity", "manifestIdentity", "files", "diagnostic", "recordIntegrity"],
+      "status": "Exported",
+      "exportStage": "Exported",
+      "toolStage": "NotEvaluated",
+      "comparisonStage": "NotEvaluated",
+      "diagnostic": null
+    }
+  ],
+  "sourceCatalogFields": ["path", "hash", "utf16Length"],
+  "sourceSpanFields": ["path", "hash", "sourceUtf16Length", "start", "length", "declaration"],
+  "generatedFileFields": ["path", "sha256", "byteLength"],
+  "limits": {
+    "requestBytes": 65536,
+    "generatedBytes": 1048576,
+    "mapBytes": 1048576,
+    "manifestBytes": 65536,
+    "reportBytes": 131072,
+    "modelBytes": 1048576,
+    "modelElements": 8192,
+    "mappingEntries": 8192,
+    "instances": 64,
+    "instanceDepth": 16,
+    "storage": 256,
+    "processes": 128,
+    "valueWidthBits": 4096,
+    "expressionDepth": 64,
+    "loweringWork": 2000000,
+    "loweringMilliseconds": 5000,
+    "jsonDepth": 32
+  },
+  "implementationFingerprint": "VerilogWire.ImplementationHash from actual compiled CSharpHDL.Verilog.InputFingerprint.v1 metadata; v1 resources remain frozen"
+}

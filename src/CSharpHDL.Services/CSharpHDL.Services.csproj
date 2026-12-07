@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Protocol/CSharpHDL.Protocol.csproj" />
+    <ProjectReference Include="../CSharpHDL.Traces/CSharpHDL.Traces.csproj" />
+    <EmbeddedResource Include="../../specs/services/m24/schemas/contracts.v1.json" LogicalName="CSharpHDL.Services.Schemas.contracts.v1.json" />
+  </ItemGroup>
+</Project>

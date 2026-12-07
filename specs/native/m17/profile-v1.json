@@ -1,0 +1,129 @@
+{
+  "schema": "chdl.native.m17.profile.v1",
+  "status": "DesignContract_NotProductQualification",
+  "publicCapabilityClaimedByThisContract": false,
+  "nativeSchema": 4,
+  "nativeProfile": "m17-v1",
+  "semantics": "m17-semantics-v1",
+  "frontend": "m17-frontend-v1",
+  "nativeRules": "clock=exact-0-to-1;init=X;comb=startup;read=old-snapshot;write=staged-last;commit=simultaneous;phase=intake,pre-commit,commit,propagate,settled;time=uint128-fs;delta=32-final-no-change;reset=sync-active-high-mux-priority;extension=m17-v1",
+  "contractHashRule": "SHA256 of exact checked-in UTF8/LF profile-v1.json bytes; no self-hash field",
+  "scalarInheritance": {"profile": "m16-v1", "operationCount": 28, "newScalarOperations": 0, "memoryAndFifoSemantics": "Exact M16 semantics"},
+  "companions": {
+    "designDecision": "specs/native/m17/design-decision-v1.json",
+    "installation": "specs/native/m17/installation-profile-v1.json",
+    "board": "specs/native/m17/board-profile-v1.json",
+    "documentation": "docs/native/m17-profile.md"
+  },
+  "compatibility": {
+    "frozenProfiles": ["m02-v1", "m15-v1", "m16-v1"],
+    "oldBytesBudgetsAndAdmissionUnchanged": true,
+    "newApiUnderOldProfile": "Located Unsupported; merely referencing the updated API assembly remains valid",
+    "newNativeAndConsumerAdmission": "Explicit exact schema4/profile/semantics/contract/frontend tuple only; old closed readers reject it",
+    "discoveryAndBuild": "No hardware constructors, CLR attribute execution, simulation, HDL tools, synthesis, installation or device activity"
+  },
+  "bus": {
+    "name": "R1Reg32", "version": "r1-reg32-v1", "clockDomains": 1,
+    "dataBits": 32, "addressBits": 8, "addressUnits": "Bytes", "alignmentBytes": 4,
+    "writeStrobes": 4, "byteLaneOrder": "Strobe i controls bits 8*i+7:8*i; little endian",
+    "maximumWords": 32, "pendingResponses": 1, "initiationIntervalCycles": 2,
+    "requestReady": "!pending outside reset; no same-edge response/request turnover",
+    "requestAcceptance": "old RequestValid=1 and old RequestReady=1 at exact 0-to-1 edge",
+    "response": "Acceptance at edge e publishes pending/payload POST e; earliest response acceptance e+1. Pending response value/error held until ResponseReady; no request replacement at e+1, next request earliest e+2. Side effects happen once at request acceptance.",
+    "reads": "Snapshot pre-edge state; simultaneous hardware updates are not bypassed into read data",
+    "reset": "Highest priority; combinationally forces RequestReady=ResponseValid=0; sampled reset clears bank/pending and cancels an outstanding response; no request is accepted",
+    "domainOrder": ["Validate Reset", "If Reset=1 ignore lower inputs", "Validate RequestValid and ResponseReady as binary every nonreset edge", "If request accepted validate Write and all address bits", "For accepted write validate all strobe bits then all bits in every asserted byte"],
+    "inactiveInputs": "Unaccepted address/write/strobes/data and unstrobed write bytes are ignored",
+    "domainFailure": "Relevant X/Z causes located atomic non-success, no response and no state/side-effect publication in any connected component",
+    "guardComposition": "Validate selected register banks in stable-ID order before inherited FIFO/memory guards; every guard finishes before any scalar/memory proposals or publication",
+    "responseErrors": ["Unmapped", "Misaligned", "ReadOnlyWrite", "EmptyDataRead", "FullDataWrite", "ValueOutOfRange"],
+    "errorResponse": "Error=1, ReadData=0, no software side effect; ordinary hardware updates including STATUS.BusError still apply",
+    "successResponse": "Error=0; writes return ReadData=0",
+    "zeroStrobes": "RW/W1C write is successful no-op; a read-only write remains an access error",
+    "rw": "Merge enabled bytes into old value, apply WriteMask, then validate Maximum; rejected range writes leave old value",
+    "w1c": "next=(old & ~(acceptedWriteData & enabledByteMask & WriteMask)) | hardwareSet; hardware-set wins",
+    "requestAssumption": "Producer holds request and relevant payload stable while Valid and !Ready; assumption violations are reported separately from DUT mismatches"
+  },
+  "registers": [
+    {"offset": 0, "name": "CONTRACT_ID0", "access": "ReadOnlyContractId", "words": 8, "lastOffset": 28},
+    {"offset": 32, "name": "CONTROL", "access": "ReadWrite", "reset": 0, "writeMask": 3, "bits": {"0": "AcquisitionEnable", "1": "UartEnable"}},
+    {"offset": 36, "name": "STATUS", "access": "WriteOneToClear", "reset": 0, "writeMask": 7, "bits": {"0": "AcquisitionStalled", "1": "TxDone", "2": "BusError"}},
+    {"offset": 40, "name": "DATA", "access": "FifoData", "read": "old head zero-extended; pop once if old queue nonempty", "write": "After common accepted-write binary domain validation of all asserted bytes, low byte pushes once; strobe0=0 is a successful no-op regardless of other lanes"},
+    {"offset": 44, "name": "LEVEL", "access": "ReadOnly", "value": "Old queue occupancy 0..4"},
+    {"offset": 48, "name": "PWM_SHADOW", "access": "ReadWrite", "reset": 0, "writeMask": 511, "maximum": 256},
+    {"offset": 52, "name": "PWM_ACTIVE", "access": "ReadOnly", "value": "Old active duty 0..256"},
+    {"offset": 56, "name": "ACQ_COUNT", "access": "ReadOnly", "value": "Old next acquisition sample, modulo 256", "reset": 0},
+    {"offset": 60, "name": "TX_COUNT", "access": "ReadOnly", "value": "Completed UART bytes, modulo 2^32", "reset": 0}
+  ],
+  "r1": {
+    "composition": "One-clock ordinary acquisition counter -> ordinary FIFO4x8 -> ordinary UART TX, with the same generated bank controlling acquisition/UART and PWM duty/status",
+    "fifo": {"depth": 4, "wordBits": 8, "implementation": "Ordinary M16 WriteFirst RAM/scalar source; no runtime queue algorithm", "capacityIncludesCachedHead": true},
+    "acquisition": "Valid while old CONTROL.bit0=1, data=old ACQ_COUNT; advance modulo256 only on its accepted push, hold while blocked",
+    "pushArbitration": "Accepted effective bus DATA write has priority over acquisition; acquisition is backpressured, never silently dropped",
+    "popArbitration": "Accepted successful bus DATA read has priority over a new UART start; UART does not also consume that head",
+    "queueReadiness": "Old occupancy; empty read errors despite simultaneous push; full write may succeed with a simultaneous successful UART pop, preserving M16 full turnover",
+    "statusHardwareSet": "bit0 when acquisition enabled but not granted/ready; bit1 at UART completion; bit2 on a bus error response; all OR with surviving W1C bits",
+    "uart": {"direction": "TransmitOnly", "format": "8N1 LSB-first", "testClocksPerBit": 4, "boardClocksPerBit": 217,
+      "reset": "Idle=1, busy=0, completed count=0", "start": "Only when old idle, old CONTROL.bit1=1 and FIFO head granted; pop and load at this edge, output start0",
+      "symbolTiming": "Each start/data/stop symbol lasts CPB sampled clock intervals; stop completion at start+10*CPB clears busy and increments TX_COUNT",
+      "nextStart": "Earliest following edge, start spacing at least 10*CPB+1; disabling new starts never truncates an in-flight byte"},
+    "pwm": {"period": 256, "dutyBits": 9, "dutyRange": [0, 256], "shadowReset": 0, "activeReset": 0, "counterReset": 255, "outputReset": 0,
+      "edge": "nextCounter=(oldCounter+1) mod256; on wrap nextActive=OLD shadow, otherwise old active; nextOutput=(nextCounter<nextActive), using existing scalar operations",
+      "simultaneousWriteWrap": "New shadow is retained for a later wrap; it is not bypassed into active duty at this edge"},
+    "startup": "Bank/pending/counters declared at reset values, FIFO declared empty, invalid FIFO read data may be X; no invented valid zero sample",
+    "connectedEvidenceRequired": true,
+    "boardWrapper": "Ordinary source BoardTop: first4risingedges reset, then actual bus bootstrap and repeating program frozen in board-profile-v1.json; 8192 sampled edges at CPB4 and CPB217. Full execution is separate from bounded trace retention."
+  },
+  "sourceApi": {
+    "status": "Proposed_NotImplemented",
+    "registerAccess": {"ReadOnly": 0, "ReadWrite": 1, "WriteOneToClear": 2, "FifoData": 3},
+    "token": "readonly struct RegisterWord<W> where W:struct,IWidth; empty declaration handle, not IHardwareValue; first profile requires W32",
+    "bankAttribute": "[RegisterBank(string profile,string clock,string reset)] on a partial Module class; named string properties RequestValid,RequestReady,RequestWrite,Address,WriteData,WriteStrobes,ResponseValid,ResponseReady,ReadData,Error",
+    "wordAttribute": "[RegisterWord(int byteOffset,RegisterAccess access)] on RegisterWord<W32> field; named uint Reset=0,WriteMask=UInt32.MaxValue,Maximum=UInt32.MaxValue and string Value,HardwareSet,ReadData,ReadValid,ReadPop,WriteReady,WritePush,WriteData",
+    "binding": "Value is Output<Bits<W32>> for generated RW/W1C backing values, Input<Bits<W32>> for source-driven RO values. HardwareSet is Input<Bits<W32>>. FifoData uses Input<Bits<W8>> ReadData, Input<Logic4> ReadValid/WriteReady, Output<Logic4> ReadPop/WritePush, Output<Bits<W8>> WriteData. All endpoints same bank instance; bus widths/types/directions exact.",
+    "hashWords": "Automatically generated at offsets0..28; no user overlap, ordinary declared constant wires/read decode",
+    "admission": "Genuine API assembly/symbol/signature and Roslyn-bound constants only; reject overlaps, duplicate owners/endpoints, unsupported attributes/types/expressions, invalid reset/mask/range, constructor/user execution"
+  },
+  "generation": {
+    "pipeline": "One integrated pure compiler stage binds original declarations, constructs decoder/host C# syntax trees, adds them to an analysis compilation BEFORE diagnostics/hardware lowering, verifies actual scalar/M16 IR, then emits those exact C# bytes plus four-field schema4 descriptors",
+    "noSiblingGeneratorAssumption": true,
+    "librarySources": "Pinned package hardware source materialized under project-local deterministic paths; compiler sees actual syntax, never compiled description execution or absolute package-cache source identities",
+    "generatedProvenance": "Every generated storage/process/expression/word has declaration-source and generated-artifact role/span/hash links; primary navigation resolves the real register declaration; generated documents are current derived artifacts",
+    "host": "Generated typed accessors use IRegisterTransport.TransactAsync(request,token); native-bus adapter is usable, editable transport/application source remains separate; no physical UART receive/register-write service is claimed",
+    "documentation": "Explicit command emits address/access/reset/byte/side-effect table and identity from the same catalog; editable explanatory prose does not alter normative fields"
+  },
+  "identity": {
+    "catalogVersion": "chdl.native.registers.v1", "configurationVersion": "chdl.native.configuration.v3", "originsVersion": "chdl.native.origins.v3",
+    "inheritedCatalogVersions": "M15 types/aggregates/metadata.v1 and M16 memories/fifo-contracts.v1 retain their formats; selected M17 composition is explicitly versioned",
+    "nativeTuple": "Exact schema4,m17-v1,m17-semantics-v1,contractHash,m17-frontend-v1; four-field ModelDescriptor shape retained",
+    "catalogRows": ["RegisterBank(instance/key/source/origin,busProfile,clock/reset/request/response endpoint IDs,generatedArtifact IDs)", "RegisterWord(instance/key/source/origin,bankId,byteOffset,width32,access,reset,writeMask,maximum,value/backing/HWset/FIFO endpoint IDs)", "GeneratedArtifact(stable role/path,UTF8 bytes/hash,source declarations,generated span associations)", "RegisterContractId(bankId,canonical projection hash,word addresses/order)"],
+    "stableIds": "Length-prefixed kind/instance/declaration/word-role components; exclude source hash, byte offset, encounter ordinal, package-cache path and current parameter values",
+    "configurationHash": "One canonical wrapper binds scalar+memory+register facts, generated artifacts, bus/contract profile, resolved parameters and every selected limit; no stale scalar-only hash",
+    "contractId": "SHA256 canonical RegisterContractProjection-v1 (design-decision-v1.json); excludes generated IR/artifact/export hashes and the eight ID words, preventing self-reference",
+    "wordEncoding": "Digest bytes0..3 become little-endian UInt32 at0x00, bytes4..7 at0x04, through bytes28..31 at0x1c",
+    "freshness": "Host reads all8 ID words before side effects; mismatch rejects stale host metadata. Run/query/navigation/comparison contexts additionally bind complete current source/IR/configuration/catalog/producer identities; parsing or matching checksums grant no owned authority",
+    "consumerVersions": {"localProfile": "m17-local-headless-v1", "localSchemas": "New closed chdl.runner/trace.*.v4 family selected only by M17; M16 local-v3 remains unchanged", "verilogProfile": "m17-expanded-verilog-v4", "verilogSchemas": "chdl.verilog.request/map/manifest/report.v4", "vhdlProfile": "m17-expanded-vhdl-v4", "vhdlSchemas": "chdl.vhdl.request/map/manifest/report/plan.v4", "legacy": "Actual M16 export/local families are v3; all old closed v1-v3 readers remain exact and reject new schema4"}
+  },
+  "limits": {
+    "scope": "M17 only; caller may reduce; composed checks may reject below individual maxima; no old profile cap changes",
+    "source": {"files": 64, "fileBytes": 1048576, "totalCharacters": 16777216, "generatedFiles": 32, "generatedFileBytes": 1048576, "generatedTotalBytes": 4194304, "composition": "Installation may inventory up to256sourcefiles; actual frontend admission takes min(installation256,source64)=64, including materialized/generated hardware sources"},
+    "native": {"maxWidth": 1048576, "maxInstances": 256, "maxHierarchyDepth": 32, "maxArrayLength": 256, "maxExpansionWork": 1000000, "maxElements": 100000, "maxDepth": 128, "maxCanonicalCharacters": 67108864, "maxRuntimeWork": 1000000000, "maxStoredBits": 4194304},
+    "metadata": {"maxCatalogItems": 1000000, "maxProducerWork": 1000000, "maxDecodedWork": 67108864, "maxTextCharacters": 67108864, "registerBanks": 4, "wordsPerBank": 32},
+    "memoryGeometry": {"maxWordWidth": 32, "maxMemoryDepth": 1024, "maxFifoDepth": 64, "maxMemories": 16, "maxPorts": 32, "maxWordSlots": 16384, "maxMemoryBits": 262144, "maxImageWords": 16384, "maxImageBits": 262144},
+    "runtime": {"maxModelElements": 100000, "maxEvents": 262144, "maxTimestamps": 65536, "maxObservations": 262144, "maxObservationBits": 268435456, "maxWork": 1000000000, "maxStoredBits": 4194304, "deltaBudget": 32, "maxDiagnostics": 256, "maxQueuedBits": 4194304, "maxEventIdChars": 128, "maxDiagnosticChars": 4096, "workScope": "Cumulative whole session/FixedClockStream, not renewed per Advance/Step; 8192edge execution includes initial/setup events; trace2048frames is separately bounded partial retention"},
+    "backendAndConsumer": {"nativeArtifactBytes": 16777216, "mapBytes": 16777216, "generatedHdlBytes": 4194304, "combinedElements": 65536, "expressionDepth": 64, "width": 4096, "instances": 64, "hierarchyDepth": 16, "scalarStorage": 8192, "processes": 256, "loweringWork": 10000000, "loweringMilliseconds": 5000, "compileMilliseconds": 10000, "simulateMilliseconds": 10000, "operationMilliseconds": 30000, "ownedWorkBytes": 67108864},
+    "trace": {"requestBytes": 65536, "responseBytes": 131072, "contextBytes": 65536, "receiptBytes": 32768, "archiveBytes": 1048576, "frames": 2048, "samples": 32768, "signals": 512, "querySignals": 32, "queryRecords": 256, "retainedRuns": 16, "storeBytes": 67108864, "sourceExcerptUtf16": 512},
+    "accounting": "Check cumulative records/references/text/copies/expansion before allocation; charge old/new scalar and memory banks, retained images, generated artifacts, proposals, observation scratch and rollback snapshots. Cancellation/failure publishes no partial model, response, side effect or successful artifact. New M17 counters must not weaken old constructors/readers."
+  },
+  "diagnostics": {
+    "declaration": ["InvalidRegisterDeclaration", "RegisterOverlap", "RegisterEndpointMismatch", "UnsupportedRegisterProfile", "MultipleOwners"],
+    "edge": ["RegisterResetUnknown", "RegisterControlUnknown", "RegisterAddressUnknown", "RegisterStrobeUnknown", "RegisterDataUnknown"],
+    "software": ["RegisterContractMismatch", "RegisterResponseError", "RegisterProtocolViolation", "StaleSource", "ForeignContext"],
+    "location": "Actual declaration/endpoint source, stable instance/element and generated role; oracle locations name actual reference input fields"
+  },
+  "qualification": {
+    "status": "NotEvaluated", "milestoneAccepted": false,
+    "required": ["Independent partial-write sentinel0x11B233D4", "Reachable W1C old5/clear1/HWset3 ->7", "Reset-in-flight/no duplicate side effects", "Held response and request protocol controls", "Empty/full/no-op DATA and simultaneous arbitration", "Connected acquisition/FIFO/UART/PWM histories in native and both actual HDL tools", "UART CPB4 and boardCPB217 exact frame/gap", "PWM0/1/255/256 and old-shadow wrap", "Generated host/docs/decode same declaration and stale rejection", "Fresh installed-package/template tests and failure-trace source navigation", "Actual source-bound first board build", "Independent coherent semantic faults and clean acceptance"],
+    "boundaries": "No UART RX, general AXI/APB/Wishbone, new general arithmetic, implicit FIFO host behavior, physical programming/measurement, timing or milestone acceptance is granted by this design contract"
+  }
+}

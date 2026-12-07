@@ -1,0 +1,208 @@
+{
+  "schema": "chdl.trace.cases.v1",
+  "cases": [
+    {
+      "id": "trace.mux-xz.v1",
+      "version": 1,
+      "model": "UnknownMux",
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "inputSeeds": {
+        "top.Select": {
+          "domain": "Logic4",
+          "width": 1,
+          "signed": false,
+          "bits": "X"
+        },
+        "top.A": {
+          "domain": "Bits4",
+          "width": 4,
+          "signed": false,
+          "bits": "10XZ"
+        },
+        "top.B": {
+          "domain": "Bits4",
+          "width": 4,
+          "signed": false,
+          "bits": "10ZZ"
+        }
+      },
+      "events": [],
+      "intakeActions": [],
+      "assertions": [
+        {
+          "id": "mixed-xz",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Y",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "10XZ"
+          }
+        }
+      ],
+      "requiredAssertions": 1,
+      "assumptions": [],
+      "completion": "explicit-Complete-after-all-declared-events-and-intakes",
+      "expectedOutcome": "Passed",
+      "runtimeLimits": {},
+      "oracle": "Fixed accepted-model M07 recipe; capture observations independently qualified against frozen scope."
+    },
+    {
+      "id": "trace.maximum-time.v1",
+      "version": 1,
+      "model": "Swap",
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "inputSeeds": {
+        "top.Clock": {
+          "domain": "Logic4",
+          "width": 1,
+          "signed": false,
+          "bits": "0"
+        }
+      },
+      "events": [
+        {
+          "id": "max-edge",
+          "time": "340282366920938463463374607431768211455",
+          "target": "top.Clock",
+          "value": {
+            "domain": "Logic4",
+            "width": 1,
+            "signed": false,
+            "bits": "1"
+          }
+        }
+      ],
+      "intakeActions": [],
+      "assertions": [
+        {
+          "id": "max-swap",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "340282366920938463463374607431768211455",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "A",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "0111"
+          }
+        }
+      ],
+      "requiredAssertions": 1,
+      "assumptions": [],
+      "completion": "explicit-Complete-after-all-declared-events-and-intakes",
+      "expectedOutcome": "Passed",
+      "runtimeLimits": {},
+      "oracle": "Fixed accepted-model M07 recipe; capture observations independently qualified against frozen scope."
+    },
+    {
+      "id": "trace.signed-wide.v1",
+      "version": 1,
+      "model": "ExplicitWidths",
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "inputSeeds": {
+        "top.A": {
+          "domain": "Bits4",
+          "width": 8,
+          "signed": false,
+          "bits": "11111111"
+        },
+        "top.B": {
+          "domain": "Bits4",
+          "width": 8,
+          "signed": false,
+          "bits": "00000001"
+        },
+        "top.Signed": {
+          "domain": "Bits4",
+          "width": 8,
+          "signed": true,
+          "bits": "11111110"
+        }
+      },
+      "events": [],
+      "intakeActions": [],
+      "assertions": [
+        {
+          "id": "carry",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Carry",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 9,
+            "signed": false,
+            "bits": "100000000"
+          }
+        },
+        {
+          "id": "extended",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Extended",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 17,
+            "signed": true,
+            "bits": "11111111111111110"
+          }
+        }
+      ],
+      "requiredAssertions": 2,
+      "assumptions": [],
+      "completion": "explicit-Complete-after-all-declared-events-and-intakes",
+      "expectedOutcome": "Passed",
+      "runtimeLimits": {},
+      "oracle": "Fixed accepted-model M07 recipe; capture observations independently qualified against frozen scope."
+    }
+  ]
+}

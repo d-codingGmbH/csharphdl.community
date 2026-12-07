@@ -1,0 +1,28 @@
+{
+  "schema": "chdl-m08-dialect-tool-pins-v1",
+  "python": "3.14.6",
+  "pyslang": "12.1.0",
+  "hostPrerequisites": "Qualified CPython standard library and macOS system libraries; no implicit installation or redistribution.",
+  "files": [
+    {
+      "path": "python/lib/python3.14/site-packages/pyslang/pyslang.abi3.so",
+      "sha256": "27945bc0ff10d9d6c69e87eac48e9056714b780b3b58bd7dea22c188d32c4725"
+    },
+    {
+      "path": "python/lib/python3.14/site-packages/nanobind_backend/_nb_backend_v1.cpython-314-darwin.so",
+      "sha256": "fafedf3c02c1d3afdc46636ad2954c8bcf5680bb792350b0782f28d6ca41d45c"
+    },
+    {
+      "path": "python/lib/python3.14/site-packages/pyslang/__init__.py",
+      "sha256": "2a8d8fe23db276d6d67c8eda1a46af63e681acb2cd0947cc872ad8d416cf1bea"
+    },
+    {
+      "path": "python/lib/python3.14/site-packages/nanobind_backend/__init__.py",
+      "sha256": "681996cd8415d7b35108f45ccd7cf15c5b7ad92ead1fdc685f33abd1c96d891c"
+    },
+    {
+      "path": "python/bin/python",
+      "sha256": "07919b0fbf82742c24420d7dcadbd459f61bc1feb638eca02b81dccab2daf4d5"
+    }
+  ]
+}

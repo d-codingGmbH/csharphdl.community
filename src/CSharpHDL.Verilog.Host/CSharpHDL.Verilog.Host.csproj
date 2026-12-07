@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Verilog/CSharpHDL.Verilog.csproj" />
+    <EmbeddedResource Include="../../specs/export/verilog/schemas/invoke.v1.json" LogicalName="CSharpHDL.Verilog.Host.Invoke.v1.json" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,53 @@
+<Project>
+  <PropertyGroup>
+    <RunnerRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</RunnerRepositoryRoot>
+    <RunnerIdentityTargetsPath>$(MSBuildThisFileFullPath)</RunnerIdentityTargetsPath>
+  </PropertyGroup>
+  <!-- Pure build metadata over declared local inputs. No testbench/factory/simulation activation. -->
+  <Target Name="GenerateRunnerInputIdentity" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_RunnerIdentityInput Include="$(MSBuildProjectDirectory)/**/*.cs"
+          Exclude="$(MSBuildProjectDirectory)/obj/**;$(MSBuildProjectDirectory)/bin/**" />
+      <_RunnerIdentityInput Include="$(RunnerRepositoryRoot)src/CSharpHDL.Runner/**/*.cs"
+          Exclude="$(RunnerRepositoryRoot)src/CSharpHDL.Runner/obj/**;$(RunnerRepositoryRoot)src/CSharpHDL.Runner/bin/**" />
+      <_RunnerIdentityInput Include="$(RunnerRepositoryRoot)src/CSharpHDL.Runtime/*.cs;$(RunnerRepositoryRoot)src/CSharpHDL.Model/*.cs;$(RunnerRepositoryRoot)src/CSharpHDL.Abstractions/*.cs" />
+      <_RunnerIdentityInput Include="$(RunnerRepositoryRoot)src/CSharpHDL.ManagedKernels/*.cs;$(RunnerRepositoryRoot)src/CSharpHDL.ManagedKernels/*.csproj;$(RunnerRepositoryRoot)src/CSharpHDL.ManagedKernels/packages.lock.json;$(RunnerRepositoryRoot)build/ManagedKernelIdentity.targets;$(RunnerRepositoryRoot)specs/kernels/m21/profile-v1.json" />
+      <_RunnerIdentityInput Include="$(RunnerRepositoryRoot)src/CSharpHDL.Protocol/*.cs;$(RunnerRepositoryRoot)src/CSharpHDL.Protocol/*.csproj;$(RunnerRepositoryRoot)src/CSharpHDL.Protocol/packages.lock.json" />
+      <_RunnerIdentityInput Include="$(RunnerRepositoryRoot)src/CSharpHDL.Runtime/*.csproj;$(RunnerRepositoryRoot)src/CSharpHDL.Runtime/packages.lock.json;$(RunnerRepositoryRoot)src/CSharpHDL.Model/*.csproj;$(RunnerRepositoryRoot)src/CSharpHDL.Model/packages.lock.json;$(RunnerRepositoryRoot)src/CSharpHDL.Abstractions/*.csproj;$(RunnerRepositoryRoot)src/CSharpHDL.Abstractions/packages.lock.json" />
+      <_RunnerIdentityInput Include="$(MSBuildProjectFullPath);$(MSBuildProjectDirectory)/packages.lock.json;$(RunnerIdentityTargetsPath);$(RunnerRepositoryRoot)build/Compiler.props;$(RunnerRepositoryRoot)build/Distribution.props;$(RunnerRepositoryRoot)global.json" />
+      <_RunnerIdentityInput Include="$(RunnerRepositoryRoot)specs/runner/catalog.json;$(RunnerRepositoryRoot)specs/runner/cases.json;$(RunnerRepositoryRoot)specs/runner/models.json;$(RunnerRepositoryRoot)specs/runner/generators.json;$(RunnerRepositoryRoot)specs/runner/limits.json;$(RunnerRepositoryRoot)specs/runner/test-platform-profile.json;$(RunnerRepositoryRoot)specs/runner/schemas/*.json" />
+      <_RunnerIdentityInput Include="@(RunnerIdentityAdditionalInput->'%(FullPath)')"
+          Exclude="$(RunnerRepositoryRoot)**/obj/**;$(RunnerRepositoryRoot)**/bin/**" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_RunnerIdentityInput)">
+      <Output TaskParameter="Filtered" ItemName="_RunnerUniqueIdentityInput" />
+    </RemoveDuplicates>
+    <ItemGroup>
+      <_RunnerUniqueIdentityInput>
+        <LogicalPath>$([MSBuild]::MakeRelative('$(RunnerRepositoryRoot)', '%(Identity)'))</LogicalPath>
+      </_RunnerUniqueIdentityInput>
+    </ItemGroup>
+    <GetFileHash Files="@(_RunnerUniqueIdentityInput)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_RunnerIdentityHash" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)runner-inputs.identity" Encoding="UTF-8"
+        Lines="@(_RunnerIdentityHash->'%(LogicalPath)=%(FileHash)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <GetFileHash Files="$(IntermediateOutputPath)runner-inputs.identity" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_RunnerAggregateIdentity" />
+    </GetFileHash>
+    <ItemGroup>
+      <_RunnerIdentityAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CSharpHDL.Runner.InputFingerprint.v1</_Parameter1>
+        <_Parameter2>@(_RunnerAggregateIdentity->'%(FileHash)')</_Parameter2>
+      </_RunnerIdentityAttribute>
+      <_RunnerIdentityAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CSharpHDL.Build.SdkVersion.v1</_Parameter1>
+        <_Parameter2>$(NETCoreSdkVersion)</_Parameter2>
+      </_RunnerIdentityAttribute>
+    </ItemGroup>
+    <WriteCodeFragment AssemblyAttributes="@(_RunnerIdentityAttribute)" Language="C#"
+        OutputFile="$(IntermediateOutputPath)RunnerInputIdentity.g.cs">
+      <Output TaskParameter="OutputFile" ItemName="Compile" />
+    </WriteCodeFragment>
+  </Target>
+</Project>

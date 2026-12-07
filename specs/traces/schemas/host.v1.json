@@ -1,0 +1,408 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "chdl.trace.host-schema.v1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.invoke.v1"
+        },
+        "operation": {
+          "const": "capabilities"
+        }
+      },
+      "required": [
+        "schema",
+        "operation"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.invoke.v1"
+        },
+        "operation": {
+          "const": "cases"
+        }
+      },
+      "required": [
+        "schema",
+        "operation"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.invoke.v1"
+        },
+        "operation": {
+          "const": "describe"
+        }
+      },
+      "required": [
+        "schema",
+        "operation"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.invoke.v1"
+        },
+        "operation": {
+          "const": "run"
+        },
+        "runner": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "capture": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "required": {
+                  "type": "boolean"
+                },
+                "phases": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/phase"
+                  },
+                  "minItems": 0,
+                  "maxItems": 9,
+                  "uniqueItems": true
+                },
+                "maxFrames": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2048
+                },
+                "maxSamples": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "maxArchiveBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                },
+                "maxWork": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2000000
+                },
+                "maxMilliseconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000
+                },
+                "selection": {
+                  "const": "AllAdmitted"
+                }
+              },
+              "required": [
+                "required",
+                "phases",
+                "maxFrames",
+                "maxSamples",
+                "maxArchiveBytes",
+                "maxWork",
+                "maxMilliseconds",
+                "selection"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "runner",
+        "capture"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.invoke.v1"
+        },
+        "operation": {
+          "const": "start"
+        },
+        "runner": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "capture": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "required": {
+                  "type": "boolean"
+                },
+                "phases": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/phase"
+                  },
+                  "minItems": 0,
+                  "maxItems": 9,
+                  "uniqueItems": true
+                },
+                "maxFrames": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2048
+                },
+                "maxSamples": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "maxArchiveBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                },
+                "maxWork": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2000000
+                },
+                "maxMilliseconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000
+                },
+                "selection": {
+                  "const": "AllAdmitted"
+                }
+              },
+              "required": [
+                "required",
+                "phases",
+                "maxFrames",
+                "maxSamples",
+                "maxArchiveBytes",
+                "maxWork",
+                "maxMilliseconds",
+                "selection"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "runner",
+        "capture"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.invoke.v1"
+        },
+        "operation": {
+          "const": "replay"
+        },
+        "runner": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "capture": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "required": {
+                  "type": "boolean"
+                },
+                "phases": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/phase"
+                  },
+                  "minItems": 0,
+                  "maxItems": 9,
+                  "uniqueItems": true
+                },
+                "maxFrames": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2048
+                },
+                "maxSamples": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "maxArchiveBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                },
+                "maxWork": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2000000
+                },
+                "maxMilliseconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000
+                },
+                "selection": {
+                  "const": "AllAdmitted"
+                }
+              },
+              "required": [
+                "required",
+                "phases",
+                "maxFrames",
+                "maxSamples",
+                "maxArchiveBytes",
+                "maxWork",
+                "maxMilliseconds",
+                "selection"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "runner",
+        "capture"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.invoke.v1"
+        },
+        "operation": {
+          "const": "status"
+        },
+        "runner": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "runner"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.invoke.v1"
+        },
+        "operation": {
+          "const": "cancel"
+        },
+        "runner": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "runner"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.invoke.v1"
+        },
+        "operation": {
+          "const": "result"
+        },
+        "runner": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "runner"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.invoke.v1"
+        },
+        "operation": {
+          "const": "cleanup"
+        },
+        "runner": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "runner"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "phase": {
+      "enum": [
+        "Before",
+        "Stimulus",
+        "IntakeSettle",
+        "PreCommit",
+        "Evaluate",
+        "Commit",
+        "Propagate",
+        "Settled",
+        "StartupSettled"
+      ]
+    }
+  }
+}

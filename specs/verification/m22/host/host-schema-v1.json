@@ -1,0 +1,916 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "chdl.verification.host.schema.v1",
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,128}$",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "hash": {
+          "$ref": "#/$defs/hash"
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "declaration": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4096
+        }
+      },
+      "required": [
+        "path",
+        "hash",
+        "start",
+        "length",
+        "declaration"
+      ],
+      "additionalProperties": false
+    },
+    "type": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "signed": {
+          "type": "boolean"
+        },
+        "domain": {
+          "enum": [
+            "Logic4",
+            "Bits4",
+            "Predicate"
+          ]
+        }
+      },
+      "required": [
+        "width",
+        "signed",
+        "domain"
+      ],
+      "additionalProperties": false
+    },
+    "value": {
+      "type": "object",
+      "properties": {
+        "signalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "bits": {
+          "type": "string",
+          "pattern": "^[01XZ]+$",
+          "maxLength": 4096,
+          "minLength": 1
+        },
+        "type": {
+          "$ref": "#/$defs/type"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        }
+      },
+      "required": [
+        "signalId",
+        "bits",
+        "type",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "row": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "kind": {
+          "enum": [
+            "Property",
+            "Assumption",
+            "Coverage",
+            "Counterexample"
+          ]
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "outcome": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "source": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/source"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "phase": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "time": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]{1,40}$",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delta": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/value"
+          },
+          "minItems": 0,
+          "maxItems": 16
+        },
+        "availability": {
+          "enum": [
+            "Available",
+            "Unavailable"
+          ]
+        },
+        "rationale": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 1024
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "witnessHash": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "index",
+        "outcome",
+        "source",
+        "phase",
+        "time",
+        "delta",
+        "values",
+        "availability",
+        "rationale",
+        "witnessHash"
+      ],
+      "additionalProperties": false
+    },
+    "selector": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "Property",
+            "Assumption",
+            "Coverage",
+            "Counterexample"
+          ]
+        },
+        "id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "signalIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 262144
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "offset",
+        "limit",
+        "signalIds",
+        "maxBytes"
+      ],
+      "additionalProperties": false
+    },
+    "request": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "chdl.verification.host.request.v1"
+            },
+            "operation": {
+              "enum": [
+                "capabilities",
+                "describe"
+              ]
+            }
+          },
+          "required": [
+            "schema",
+            "operation"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "chdl.verification.host.request.v1"
+            },
+            "operation": {
+              "const": "check"
+            },
+            "resourceId": {
+              "$ref": "#/$defs/id"
+            },
+            "contextId": {
+              "$ref": "#/$defs/hash"
+            },
+            "clientKey": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "schema",
+            "operation",
+            "resourceId",
+            "contextId",
+            "clientKey"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "chdl.verification.host.request.v1"
+            },
+            "operation": {
+              "enum": [
+                "status",
+                "cancel"
+              ]
+            },
+            "resourceId": {
+              "$ref": "#/$defs/id"
+            },
+            "contextId": {
+              "$ref": "#/$defs/hash"
+            },
+            "runId": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$",
+              "minLength": 32,
+              "maxLength": 32
+            },
+            "requestIdentity": {
+              "$ref": "#/$defs/hash"
+            }
+          },
+          "required": [
+            "schema",
+            "operation",
+            "resourceId",
+            "contextId",
+            "runId",
+            "requestIdentity"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "chdl.verification.host.request.v1"
+            },
+            "operation": {
+              "const": "query"
+            },
+            "resourceId": {
+              "$ref": "#/$defs/id"
+            },
+            "contextId": {
+              "$ref": "#/$defs/hash"
+            },
+            "runId": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$",
+              "minLength": 32,
+              "maxLength": 32
+            },
+            "requestIdentity": {
+              "$ref": "#/$defs/hash"
+            },
+            "executionIdentity": {
+              "$ref": "#/$defs/hash"
+            },
+            "selector": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "schema",
+            "operation",
+            "resourceId",
+            "contextId",
+            "runId",
+            "requestIdentity",
+            "executionIdentity",
+            "selector"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "maxRows": {
+          "const": 64
+        },
+        "maxSignals": {
+          "const": 16
+        },
+        "maxBytes": {
+          "const": 262144
+        },
+        "maxRuns": {
+          "const": 64
+        },
+        "maxResources": {
+          "const": 16
+        },
+        "maxRetainedRows": {
+          "const": 512
+        },
+        "maxRetainedBytes": {
+          "const": 4194304
+        }
+      },
+      "required": [
+        "maxRows",
+        "maxSignals",
+        "maxBytes",
+        "maxRuns",
+        "maxResources",
+        "maxRetainedRows",
+        "maxRetainedBytes"
+      ],
+      "additionalProperties": false
+    },
+    "capability": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "Capabilities"
+        },
+        "profileId": {
+          "const": "m22-fifo-w8-d2-v1"
+        },
+        "schemaIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "capabilities",
+              "describe",
+              "check",
+              "status",
+              "cancel",
+              "query"
+            ]
+          },
+          "minItems": 6,
+          "maxItems": 6,
+          "uniqueItems": true
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "resourceId": {
+                "$ref": "#/$defs/id"
+              },
+              "contextId": {
+                "$ref": "#/$defs/hash"
+              },
+              "availability": {
+                "enum": [
+                  "Available",
+                  "Unavailable"
+                ]
+              },
+              "modelId": {
+                "$ref": "#/$defs/hash"
+              },
+              "contentHash": {
+                "$ref": "#/$defs/hash"
+              }
+            },
+            "required": [
+              "resourceId",
+              "contextId",
+              "availability",
+              "modelId",
+              "contentHash"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 16
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        },
+        "persistence": {
+          "const": "HostLifetimeOnly"
+        }
+      },
+      "required": [
+        "kind",
+        "profileId",
+        "schemaIds",
+        "operations",
+        "resources",
+        "limits",
+        "persistence"
+      ],
+      "additionalProperties": false
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "Window"
+        },
+        "selector": {
+          "$ref": "#/$defs/selector"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/row"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "totalRows": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 512
+        },
+        "returnedRows": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "nextOffset": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "selectedSignalIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "availableSignalIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "minItems": 0,
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "evidenceRetained": {
+          "type": "boolean"
+        },
+        "evidenceIdentity": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "kind",
+        "selector",
+        "rows",
+        "offset",
+        "totalRows",
+        "returnedRows",
+        "nextOffset",
+        "complete",
+        "selectedSignalIds",
+        "availableSignalIds",
+        "evidenceRetained",
+        "evidenceIdentity"
+      ],
+      "additionalProperties": false
+    },
+    "reply": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.verification.host.reply.v1"
+        },
+        "operation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "operationResult": {
+          "enum": [
+            "Succeeded",
+            "Accepted",
+            "Incomplete",
+            "InvalidRequest",
+            "Unsupported",
+            "Stale",
+            "ForeignContext",
+            "NotFound",
+            "NotRetained",
+            "Unavailable",
+            "ResourceLimit",
+            "Canceled"
+          ]
+        },
+        "transportAccepted": {
+          "type": "boolean"
+        },
+        "resourceId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contextId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$",
+              "minLength": 32,
+              "maxLength": 32
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "requestIdentity": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "executionIdentity": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lifecycle": {
+          "oneOf": [
+            {
+              "enum": [
+                "Queued",
+                "Running",
+                "CancelRequested",
+                "Terminal"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cancelRequested": {
+          "type": "boolean"
+        },
+        "originalRunOutcome": {
+          "oneOf": [
+            {
+              "enum": [
+                "Passed",
+                "Failed",
+                "Canceled",
+                "TimedOut",
+                "Incomplete",
+                "Unavailable",
+                "Unknown",
+                "ResourceLimit"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "safetyOutcome": {
+          "oneOf": [
+            {
+              "enum": [
+                "Proved",
+                "BoundedPass",
+                "Failed",
+                "Unknown",
+                "Timeout",
+                "Unavailable"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "health": {
+          "oneOf": [
+            {
+              "enum": [
+                "Healthy",
+                "Unhealthy",
+                "Unknown",
+                "Timeout"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "applicability": {
+          "oneOf": [
+            {
+              "enum": [
+                "Applicable",
+                "Inactive"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "availability": {
+          "oneOf": [
+            {
+              "enum": [
+                "Available",
+                "Unavailable"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "isQualified": {
+          "type": "boolean"
+        },
+        "ownedWorkStopped": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "data": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/capability"
+            },
+            {
+              "$ref": "#/$defs/window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "code": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "message": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recordIntegrity": {
+          "type": "object",
+          "properties": {
+            "algorithm": {
+              "const": "sha256"
+            },
+            "payloadHash": {
+              "$ref": "#/$defs/hash"
+            }
+          },
+          "required": [
+            "algorithm",
+            "payloadHash"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "operationResult",
+        "transportAccepted",
+        "resourceId",
+        "contextId",
+        "runId",
+        "requestIdentity",
+        "executionIdentity",
+        "lifecycle",
+        "cancelRequested",
+        "originalRunOutcome",
+        "safetyOutcome",
+        "health",
+        "applicability",
+        "availability",
+        "isQualified",
+        "ownedWorkStopped",
+        "data",
+        "code",
+        "message",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

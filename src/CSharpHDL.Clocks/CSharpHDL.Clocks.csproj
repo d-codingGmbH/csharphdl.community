@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Model/CSharpHDL.Model.csproj" />
+    <ProjectReference Include="../CSharpHDL.Abstractions/CSharpHDL.Abstractions.csproj" />
+    <ProjectReference Include="../CSharpHDL.Protocol/CSharpHDL.Protocol.csproj" />
+  </ItemGroup>
+</Project>

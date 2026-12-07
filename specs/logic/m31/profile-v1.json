@@ -1,0 +1,158 @@
+{
+  "schema": "chdl.logic.m31.design-profile.v1",
+  "status": "FrozenDesignContract_NotProductQualification",
+  "profile": "m31-v1",
+  "irSchema": 6,
+  "semantics": "m31-semantics-v1",
+  "frontend": "m31-frontend-v1",
+  "preservedProfiles": [
+    "m02-v1",
+    "m15-v1",
+    "m16-v1",
+    "m17-v1",
+    "m30-v1"
+  ],
+  "domains": {
+    "Binary2": {
+      "alphabet": "01",
+      "internalPredicate": false,
+      "ordinaryUninitialized": "RejectUntilExplicitValidInitialOrSeed",
+      "implicitZero": false
+    },
+    "Logic4": {
+      "alphabet": "01XZ",
+      "ordinaryDefaults": "ExistingUnchanged"
+    },
+    "StdLogic9": {
+      "alphabet": "UX01ZWLH-",
+      "ordinaryUninitialized": "U"
+    }
+  },
+  "limits": {
+    "widthMinimum": 1,
+    "widthMaximum": 8,
+    "driversPerNetMinimum": 0,
+    "driversPerNetMaximum": 4,
+    "netsMaximum": 32,
+    "slotsMaximum": 128,
+    "rootClockMinimum": 0,
+    "rootClockMaximum": 2
+  },
+  "source": {
+    "roles": [
+      "Resolved<T>",
+      "Driver<T>",
+      "DriverFor",
+      "Drive",
+      "Release",
+      "Read"
+    ],
+    "status": "ProposedSourceRoles_ActualGeneratorAdmissionRequired",
+    "slotOwner": "Exactly one actual source-bound combinational process per stable declared slot; only resolver owns net",
+    "initialSlots": "Every declared slot has an explicit typed initial value; startup net derives from all declared initialized slots",
+    "driverExpressions": "Inputs and old register Q only; no resolved-net reads, feedback, callbacks, custom resolvers or dynamic membership",
+    "clockedModels": "M30 clock/reset/process-domain metadata and known Logic4 controls required; pure combinational models may have zero roots",
+    "proof": "Genuine current original-source generation, content/profile/IR/owner verification and current source proof"
+  },
+  "resolution": {
+    "Logic4": "Equal-default-strength 01XZ tri-state; emptyZ/singletonidentity/all declared slots",
+    "StdLogic9": "IEEE1164 exact table; emptyZ/singletonidentity including dash; 2..4 fold fromZ over all declared slots",
+    "Binary2": "Partial known-equal initialized01 resolver for1..4 slots; empty/release/conflict are non-success",
+    "release": "Write typedZ while retaining stable declared slot ID/order/count; Binary2 release rejects atomically",
+    "publication": "Evaluate all driver proposals from one old bank; resolve/validate all affected nets before one atomic publication, then evaluate sinks"
+  },
+  "conversions": {
+    "directions": [
+      "Binary2->Logic4",
+      "Binary2->StdLogic9",
+      "Logic4->Binary2",
+      "Logic4->StdLogic9",
+      "StdLogic9->Binary2",
+      "StdLogic9->Logic4"
+    ],
+    "intent": "Every crossing is an explicit named width-preserving boundary; no implicit coercion or collapse of contributions before resolution",
+    "strict": "Only exactly representable symbols; widening embeds without loss",
+    "lossyNineToFour": "To_X01Z",
+    "lossyToBinary": "Caller must select xmap0 or xmap1 explicitly; L/H become0/1, remaining nonbinary values use xmap",
+    "indexOrder": "MSB-first string index; logical bitIndex=width-1-stringIndex",
+    "failure": "First invalid string index and bit index; no partial result or published loss list",
+    "losses": "Every successful information-losing symbol has stringIndex, bitIndex, original symbol and mapped symbol"
+  },
+  "operations": {
+    "bitwise": [
+      "Not",
+      "And",
+      "Or",
+      "Xor"
+    ],
+    "truth": "Exact independently retained per-symbol tables; no arithmetic normalization",
+    "exactEquality": "Explicit exact per-symbol equality",
+    "muxControl": "Known0/1 only; no implicit Predicate conversion"
+  },
+  "corpus": {
+    "scalarDrivers": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "scalarStdLogic9": 7381,
+    "scalarLogic4": 341,
+    "scalarBinary2": 31,
+    "vectorWidths": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "vectorLift": "Per-bit fixed permutation preserving Binary2 and Logic4 subsets; full Std9 lift contains their lifted inputs",
+    "maximumDistinctLiftedInputs": 59048,
+    "exhaustiveWideCartesianProduct": false
+  },
+  "sampling": {
+    "common": [
+      "BeforeChange",
+      "ImmediatelyAfterDeferredScheduling_Old",
+      "PostResolution_SamePhysicalTime"
+    ],
+    "sourceSpecific": "VHDL source-new/net-old delta may be retained separately; never equated to Verilog #0 before NBA",
+    "timeShift": "No physical time shift to manufacture phase equivalence"
+  },
+  "backend": {
+    "native": "Pending the associated contract qualification; exact Std9 electrical abstraction only",
+    "vhdl": "Selected existing OSS-GHDL7 IEEE2008; exact separately admitted2/4/9 route pending the associated contract",
+    "verilog": "Selected existing Icarus13 plain equal-strength tri supports01XZ only; whole-model rawStd9 unsupported",
+    "namedNineToFourBoundary": "Resolve exact9 first, then explicitly convert; preserve separate raw/resolved/converted observations",
+    "directBinaryHdl": "At most one Binary2 driver; multiple require separately checked carrier qualification, otherwise Unsupported"
+  },
+  "witnessLimits": {
+    "rowsPerEngine": 8192,
+    "benchSourceBytes": 65536,
+    "commandSeconds": 120,
+    "streamBytes": 1048576,
+    "simultaneousOwnedProcesses": 2
+  },
+  "unsupported": [
+    "arbitrary Verilog strengths/pulls/charge/trireg",
+    "force/release language operations",
+    "switched transistors or analog modeling",
+    "transport/inertial/delays",
+    "resolved feedback",
+    "user resolution functions",
+    "unknown mux/control",
+    "unsupported arithmetic",
+    "unbounded nets/drivers/widths",
+    "automatic profile widening",
+    "GHDL6 minimum-OS workaround"
+  ],
+  "physicalStatus": "NotEvaluated",
+  "ideQualified": false,
+  "deviceQualified": false,
+  "independentTables": "tables-v1.json",
+  "primarySourceProvenance": "source-provenance-v1.json"
+}

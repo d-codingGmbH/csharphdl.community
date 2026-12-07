@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Protocol/CSharpHDL.Protocol.csproj" />
+    <EmbeddedResource Include="../../specs/ams/sampled-converters/profile-v1.json" LogicalName="Ams.SampledConverterProfile.v1.json" />
+    <EmbeddedResource Include="../../specs/ams/sampled-converters/model-wire-v1.json" LogicalName="Ams.SampledConverterWire.v1.json" />
+  </ItemGroup>
+</Project>

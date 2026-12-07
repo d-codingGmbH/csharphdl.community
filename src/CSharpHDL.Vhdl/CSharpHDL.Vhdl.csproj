@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Model/CSharpHDL.Model.csproj" />
+    <ProjectReference Include="../CSharpHDL.Protocol/CSharpHDL.Protocol.csproj" />
+    <EmbeddedResource Include="../../specs/export/vhdl/schemas/contracts.v1.json" LogicalName="CSharpHDL.Vhdl.Contracts.v1.json" />
+    <EmbeddedResource Include="../../specs/export/vhdl/limits.json" LogicalName="CSharpHDL.Vhdl.Limits.v1.json" />
+    <EmbeddedResource Include="Resources/chdl_rules.vhd" LogicalName="CSharpHDL.Vhdl.Rules.v1.vhd" />
+    <EmbeddedResource Include="Resources/chdl_structured_rules.vhd" LogicalName="CSharpHDL.Vhdl.Structured.Rules.v1.vhd" />
+    <VhdlIdentityAdditionalInput Include="../../specs/native/m15/profile-v1.json;../../specs/native/m15/vhdl-wire-v2.json;../../specs/native/m15/vhdl-helper-v1.json" />
+    <VhdlIdentityAdditionalInput Include="../../specs/native/m16/profile-v1.json;../../specs/native/m16/reference-v1.json;../../specs/native/m16/contract-inputs-v1.json" />
+    <VhdlIdentityAdditionalInput Include="../../specs/native/m17/profile-v1.json;../../specs/native/m17/design-decision-v1.json;../../specs/native/m17/contract-inputs-v1.json" />
+    <VhdlIdentityAdditionalInput Include="../../specs/clocks/m30/profile-v1.json" />
+    <VhdlIdentityAdditionalInput Include="../../specs/logic/m31/profile-v1.json" />
+  </ItemGroup>
+  <Import Project="../../build/VhdlIdentity.targets" />
+</Project>

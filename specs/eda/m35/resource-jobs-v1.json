@@ -1,0 +1,91 @@
+{
+  "availableAt": "ExactLocalQualificationCheckout",
+  "catalogSchema": "chdl.eda.fpga-resource-catalog.v1",
+  "host": {
+    "architecture": "arm64",
+    "os": "Darwin",
+    "pythonLaunchSha256": "07919b0fbf82742c24420d7dcadbd459f61bc1feb638eca02b81dccab2daf4d5",
+    "pythonVersion": "3.14.6"
+  },
+  "jobWallMs": 240000,
+  "licenseNoticeFiles": {
+    "license/LICENSE.nextpnr": "e68bedbd7c26194a419246b54aa3d8472f91fc67739e5e70e4ac0c052d3bb442",
+    "license/LICENSE.prjtrellis": "b3f2d156ffaa422ec2c3585a33a219136e58e3be865883de9e8df0a048e103b7",
+    "license/LICENSE.yosys": "3efce87fd4856e1ef0620475e9f92d7cd69c0b402c67dd561267112752e7697b"
+  },
+  "lifecycle": [
+    "Running",
+    "Completed",
+    "Cancelled",
+    "Failed",
+    "Interrupted"
+  ],
+  "maxAttempts": 16,
+  "metrics": {
+    "estimate": {
+      "stageCeiling": "ms",
+      "wall": "ms",
+      "workspaceReservation": "bytes"
+    },
+    "observedQualification": {
+      "holdSlack": "ps",
+      "resources": "count",
+      "setupSlack": "ps",
+      "traceRows": "count"
+    },
+    "observedStage": {
+      "elapsed": "ms",
+      "exitCode": "count",
+      "stderr": "bytes",
+      "stdout": "bytes"
+    }
+  },
+  "operations": [
+    "catalog",
+    "plan",
+    "run",
+    "status",
+    "cancel",
+    "resume"
+  ],
+  "parallelJobs": 1,
+  "physicalEffects": [],
+  "planSchema": "chdl.eda.fpga-resource-job-plan.v1",
+  "requestSchema": "chdl.eda.fpga-resource-job-request.v1",
+  "resume": "Unsupported",
+  "retry": "SamePlanNewKeyAfterTerminal",
+  "schema": "chdl.eda.fpga-resource-job-policy.v1",
+  "slotCapacity": 1,
+  "slotKey": "open-ecp5-local",
+  "statusSchema": "chdl.eda.fpga-resource-job-status.v1",
+  "storeBytes": 1073741824,
+  "workloads": {
+    "dsp-logic-clock": {
+      "bindingId": "ecp5-dsp-logic-clock",
+      "estimatedWallMs": 15000,
+      "minimumWorkBytes": 100663296,
+      "nativeStages": 12,
+      "runner": "tools/eda/verify-resource-dsp.py",
+      "simulationInputs": [
+        "tools/eda/verify-resource-contract.py",
+        "specs/eda/m35/oracle-v1.json",
+        "specs/eda/m35/workloads/dsp-combinational-model.v"
+      ],
+      "witness": "dsp",
+      "workloadFile": "specs/eda/m35/workloads/dsp-logic-board.v"
+    },
+    "ram-read-first": {
+      "bindingId": "ecp5-ram",
+      "estimatedWallMs": 30000,
+      "minimumWorkBytes": 100663296,
+      "nativeStages": 8,
+      "runner": "tools/eda/verify-resource-ram.py",
+      "simulationInputs": [
+        "tools/eda/verify-resource-contract.py",
+        "specs/eda/m35/oracle-v1.json"
+      ],
+      "witness": "ram",
+      "workloadFile": "specs/eda/m35/workloads/read-first-board.v"
+    }
+  }
+}

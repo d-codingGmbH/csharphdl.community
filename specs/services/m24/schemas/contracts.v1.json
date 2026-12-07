@@ -1,0 +1,774 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "chdl.services.contract-schemas.v1",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 192,
+      "pattern": "^[^\\u0000-\\u0020\\\\:]+$"
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "decimal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 39,
+      "pattern": "^(0|[1-9][0-9]{0,38})$"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "hash": {
+          "$ref": "#/$defs/hash"
+        },
+        "sourceUtf16Length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        }
+      },
+      "required": [
+        "path",
+        "hash",
+        "sourceUtf16Length",
+        "start",
+        "length"
+      ],
+      "additionalProperties": false
+    },
+    "value": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "signed": {
+          "type": "boolean"
+        },
+        "valueDomain": {
+          "enum": [
+            "Bits4",
+            "Logic4",
+            "Predicate"
+          ]
+        },
+        "bits": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[01XZ]+$"
+        }
+      },
+      "required": [
+        "width",
+        "signed",
+        "valueDomain",
+        "bits"
+      ],
+      "additionalProperties": false
+    },
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "capabilities": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "project.list": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "project.resolve": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "trace.open": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "trace.validate": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "source.resolve": {
+          "type": "object",
+          "properties": {
+            "sourceId": {
+              "$ref": "#/$defs/id"
+            },
+            "sourceHash": {
+              "$ref": "#/$defs/hash"
+            },
+            "sourceGeneration": {
+              "$ref": "#/$defs/decimal"
+            },
+            "mode": {
+              "enum": [
+                "current",
+                "historical"
+              ]
+            },
+            "instanceId": {
+              "$ref": "#/$defs/id"
+            },
+            "signalId": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "sourceId",
+            "sourceHash",
+            "sourceGeneration",
+            "mode",
+            "instanceId",
+            "signalId"
+          ],
+          "additionalProperties": false
+        },
+        "trace.window": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/decimal"
+            },
+            "to": {
+              "$ref": "#/$defs/decimal"
+            },
+            "signalIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "cursor": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              ]
+            },
+            "instanceId": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/id"
+                }
+              ]
+            },
+            "clockDomainId": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/id"
+                }
+              ]
+            },
+            "phase": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "enum": [
+                    "Before",
+                    "Stimulus",
+                    "IntakeSettle",
+                    "PreCommit",
+                    "Evaluate",
+                    "Commit",
+                    "Propagate",
+                    "Settled",
+                    "StartupSettled"
+                  ]
+                }
+              ]
+            },
+            "carryIn": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "from",
+            "to",
+            "signalIds",
+            "limit",
+            "cursor",
+            "instanceId",
+            "clockDomainId",
+            "phase"
+          ],
+          "additionalProperties": false
+        },
+        "trace.status": {
+          "type": "object",
+          "properties": {
+            "jobId": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "jobId"
+          ],
+          "additionalProperties": false
+        },
+        "trace.cancel": {
+          "type": "object",
+          "properties": {
+            "jobId": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "jobId"
+          ],
+          "additionalProperties": false
+        },
+        "trace.exchange": {
+          "type": "object",
+          "properties": {
+            "direction": {
+              "enum": [
+                "native-window-to-vcd",
+                "vcd-to-imported-recording",
+                "native-window-to-fst-via-vcd",
+                "fst-to-imported-recording-via-vcd"
+              ]
+            },
+            "from": {
+              "$ref": "#/$defs/decimal"
+            },
+            "to": {
+              "$ref": "#/$defs/decimal"
+            },
+            "signalIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            },
+            "originTime": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/decimal"
+                }
+              ]
+            },
+            "acknowledgeLoss": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "direction",
+            "from",
+            "to",
+            "signalIds",
+            "originTime",
+            "acknowledgeLoss"
+          ],
+          "additionalProperties": false
+        },
+        "debug.open": {
+          "type": "object",
+          "properties": {
+            "instanceId": {
+              "$ref": "#/$defs/id"
+            },
+            "clockDomainId": {
+              "$ref": "#/$defs/id"
+            },
+            "clockId": {
+              "$ref": "#/$defs/id"
+            },
+            "ordinal": {
+              "$ref": "#/$defs/decimal"
+            }
+          },
+          "required": [
+            "instanceId",
+            "clockDomainId",
+            "clockId",
+            "ordinal"
+          ],
+          "additionalProperties": false
+        },
+        "debug.select": {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "$ref": "#/$defs/id"
+            },
+            "instanceId": {
+              "$ref": "#/$defs/id"
+            },
+            "clockDomainId": {
+              "$ref": "#/$defs/id"
+            },
+            "clockId": {
+              "$ref": "#/$defs/id"
+            },
+            "ordinal": {
+              "$ref": "#/$defs/decimal"
+            }
+          },
+          "required": [
+            "sessionId",
+            "instanceId",
+            "clockDomainId",
+            "clockId",
+            "ordinal"
+          ],
+          "additionalProperties": false
+        },
+        "debug.inspect": {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "$ref": "#/$defs/id"
+            },
+            "signalIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "sessionId",
+            "signalIds"
+          ],
+          "additionalProperties": false
+        },
+        "debug.close": {
+          "type": "object",
+          "properties": {
+            "sessionId": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "sessionId"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.services.request.v1"
+        },
+        "requestId": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "$ref": "#/$defs/id"
+        },
+        "resourceId": {
+          "$ref": "#/$defs/id"
+        },
+        "expectedContextId": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/hash"
+            }
+          ]
+        },
+        "parameters": {
+          "type": "object",
+          "maxProperties": 16
+        }
+      },
+      "required": [
+        "schema",
+        "requestId",
+        "operation",
+        "resourceId",
+        "expectedContextId",
+        "parameters"
+      ],
+      "additionalProperties": false
+    },
+    "sample": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.services.sample.v1"
+        },
+        "ordinal": {
+          "$ref": "#/$defs/decimal"
+        },
+        "time": {
+          "$ref": "#/$defs/decimal"
+        },
+        "clockDomainId": {
+          "$ref": "#/$defs/id"
+        },
+        "clockId": {
+          "$ref": "#/$defs/id"
+        },
+        "delta": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "phase": {
+          "enum": [
+            "Before",
+            "Stimulus",
+            "IntakeSettle",
+            "PreCommit",
+            "Evaluate",
+            "Commit",
+            "Propagate",
+            "Settled",
+            "StartupSettled"
+          ]
+        },
+        "instanceId": {
+          "$ref": "#/$defs/id"
+        },
+        "signalId": {
+          "$ref": "#/$defs/id"
+        },
+        "typeId": {
+          "$ref": "#/$defs/id"
+        },
+        "value": {
+          "$ref": "#/$defs/value"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        }
+      },
+      "required": [
+        "schema",
+        "ordinal",
+        "time",
+        "clockDomainId",
+        "clockId",
+        "delta",
+        "phase",
+        "instanceId",
+        "signalId",
+        "typeId",
+        "value",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "identity": {
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "$ref": "#/$defs/id"
+        },
+        "resourceId": {
+          "$ref": "#/$defs/id"
+        },
+        "configurationHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "modelId": {
+          "$ref": "#/$defs/id"
+        },
+        "contentHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "sourceCatalogHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "sourceHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "sourceGeneration": {
+          "$ref": "#/$defs/decimal"
+        },
+        "runId": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/id"
+            }
+          ]
+        },
+        "attemptId": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/id"
+            }
+          ]
+        },
+        "traceHash": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/hash"
+            }
+          ]
+        },
+        "mapHash": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/hash"
+            }
+          ]
+        },
+        "geometryHash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "projectId",
+        "resourceId",
+        "configurationHash",
+        "modelId",
+        "contentHash",
+        "sourceCatalogHash",
+        "sourceHash",
+        "sourceGeneration",
+        "runId",
+        "attemptId",
+        "traceHash",
+        "mapHash",
+        "geometryHash"
+      ],
+      "additionalProperties": false
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "maxRequestBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "maxResponseBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144
+        },
+        "maxRecords": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "maxSignals": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "maxCursorBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "maxReadBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        },
+        "maxCacheBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 33554432
+        }
+      },
+      "required": [
+        "maxRequestBytes",
+        "maxResponseBytes",
+        "maxRecords",
+        "maxSignals",
+        "maxCursorBytes",
+        "maxReadBytes",
+        "maxCacheBytes"
+      ],
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.services.context.v1"
+        },
+        "profileId": {
+          "$ref": "#/$defs/id"
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "sourceMode": {
+          "enum": [
+            "current",
+            "historical"
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "capabilities",
+              "project.list",
+              "project.resolve",
+              "source.resolve",
+              "trace.open",
+              "trace.window",
+              "trace.status",
+              "trace.cancel",
+              "trace.validate",
+              "trace.exchange",
+              "debug.open",
+              "debug.select",
+              "debug.inspect",
+              "debug.close"
+            ]
+          },
+          "maxItems": 14,
+          "uniqueItems": true
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        }
+      },
+      "required": [
+        "schema",
+        "profileId",
+        "identity",
+        "sourceMode",
+        "capabilities",
+        "limits"
+      ],
+      "additionalProperties": false
+    },
+    "enum": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.services.enum.v1"
+        },
+        "typeId": {
+          "$ref": "#/$defs/id"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "signed": {
+          "type": "boolean"
+        },
+        "declaration": {
+          "$ref": "#/$defs/source"
+        },
+        "members": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/id"
+              },
+              "encoding": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096,
+                "pattern": "^[01]+$"
+              },
+              "source": {
+                "$ref": "#/$defs/source"
+              }
+            },
+            "required": [
+              "name",
+              "encoding",
+              "source"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "typeId",
+        "width",
+        "signed",
+        "declaration",
+        "members"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

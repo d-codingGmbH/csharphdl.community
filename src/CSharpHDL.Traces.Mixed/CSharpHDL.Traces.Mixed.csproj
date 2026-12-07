@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Traces/CSharpHDL.Traces.csproj" />
+    <EmbeddedResource Include="../../specs/ams/mixed-traces/solver-originals-v1.json" LogicalName="Mixed.SolverOriginals.v1.json" />
+  </ItemGroup>
+</Project>

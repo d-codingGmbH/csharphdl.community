@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Verilog.Artifacts/CSharpHDL.Verilog.Artifacts.csproj" />
+    <EmbeddedResource Include="../../specs/export/verilog/dialect-profile.json" LogicalName="DialectProfile.json" />
+    <EmbeddedResource Include="../../specs/export/verilog/dialect-tool-pins.json" LogicalName="DialectPins.json" />
+    <EmbeddedResource Include="../../specs/export/verilog/simulator-profile.json" LogicalName="SimulatorProfile.json" />
+    <EmbeddedResource Include="../../specs/frontend-probes/reference-tool-pins.json" LogicalName="ReferencePins.json" />
+    <EmbeddedResource Include="../../tools/export/verilog/check-dialect.py" LogicalName="DialectHelper.py" />
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Verilog.Dialect.Tests</_Parameter1></AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Verilog.Comparison</_Parameter1></AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Verilog.Comparison.Tests</_Parameter1></AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Verilog.BoundaryProbe</_Parameter1></AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Native.M15.Verilog.Tests</_Parameter1></AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Native.M16.Verilog.Tests</_Parameter1></AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Native.M16.Synthesis.Tests</_Parameter1></AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Native.M16.Qualification.Tests</_Parameter1></AssemblyAttribute></ItemGroup>
+<ItemGroup><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Native.M17.Qualification.Tests</_Parameter1></AssemblyAttribute></ItemGroup>
+<ItemGroup><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.ReferenceWorkflows</_Parameter1></AssemblyAttribute></ItemGroup>
+<ItemGroup><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.ReferenceWorkflows.Tests</_Parameter1></AssemblyAttribute></ItemGroup>
+</Project>

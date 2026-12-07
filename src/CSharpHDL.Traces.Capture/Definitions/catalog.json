@@ -1,0 +1,185 @@
+{
+  "schema": "chdl.runner.catalog.v1",
+  "cases": [
+    {
+      "id": "trace.mux-xz.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.UnknownMux",
+      "modelId": "eac105866b3779663396518a82284fe72329d42bbcc6e05584b5da1940b45cb2",
+      "contentHash": "275bbbc0c1790eb4a6af9b3579aee11a2565fb5127f7634fe76a1b53da378524",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "0e76aa79f9da8f24ca733c7d8c161f492b97d58fb93953845f36254a5ba915a6",
+      "checkSpecHash": "aa6e916b957bac4a7d0a1d97cbf93adc972b92f1d54d0ee007150ceaf73dbd73",
+      "goalHash": "5d151b7d4ebe851adcac7d464d9d1d8aa42c0dab86a7f371df72f68a75fe346d",
+      "requiredAssertionIds": [
+        "mixed-xz"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "mixed-xz",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Y",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "10XZ"
+          }
+        }
+      ]
+    },
+    {
+      "id": "trace.maximum-time.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.Swap",
+      "modelId": "61ccbedb6b30d4dbd3c40c16ecf2867c4800ffcbfedf2c896bd34fb34a7b909c",
+      "contentHash": "2db5c7724b6237fbbee1f7529248c9c5ad1a47edcb4265fbf599fcddf96b0670",
+      "sources": [
+        {
+          "path": "examples/M02/R0.cs",
+          "hash": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+          "utf16Length": 1583
+        }
+      ],
+      "sourceCatalogHash": "afd9f69a1a38e049b5dcf64ca5ce316a3e3b0cbc0357788dcc8ecfe7b928f4bd",
+      "caseTemplateHash": "927c667a637304308a841839be825d4d1b614d33f800917d549b62dacfaec706",
+      "checkSpecHash": "7ef713871e217a9379e935bae61f915d6869f4794985ba1b1ee6f06aace07256",
+      "goalHash": "02d002f801b40bdd569070a70929932593e42892ff0a3d984cdab73897f311b8",
+      "requiredAssertionIds": [
+        "max-swap"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "max-swap",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "340282366920938463463374607431768211455",
+            "delta": 0,
+            "phase": "Settled",
+            "instance": "top",
+            "storage": "A",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 4,
+            "signed": false,
+            "bits": "0111"
+          }
+        }
+      ]
+    },
+    {
+      "id": "trace.signed-wide.v1",
+      "version": 1,
+      "modelName": "CSharpHDL.Examples.ExplicitWidths",
+      "modelId": "8e7e0f62063c037c33ee84d7e27f97f99f4a29dcb16cd1a022ff97d029384e60",
+      "contentHash": "f9e38557a97671d06fea9611230ff380ce607ee0e6125c7d52c9a54bd897f204",
+      "sources": [
+        {
+          "path": "examples/M02/ExplicitWidths.cs",
+          "hash": "dbf68ef1d9b317599a4532ea417bf5da8a6f661a881d4686c732d80731de370b",
+          "utf16Length": 1212
+        }
+      ],
+      "sourceCatalogHash": "ba4a6ff215bf1bddd7ef8416d5c2199eda82e1f78c71a8c2b7da17fb4f46d0b3",
+      "caseTemplateHash": "6998e371c83308a9f019659287d18568d7652667f68f89283adbf025eda8efdb",
+      "checkSpecHash": "6f0727d619d394bb72cb77ea4803b0d4cf82fcc1a4a6e1497e9384347c42e0f6",
+      "goalHash": "ae3d8b4a6705adce535870eda0bb2669f78b5e76b1e6f40cdcb387ea5ff6aed1",
+      "requiredAssertionIds": [
+        "carry",
+        "extended"
+      ],
+      "parameters": {},
+      "generator": {
+        "id": "literal",
+        "version": "1",
+        "seed": "0"
+      },
+      "nativeOverrides": {},
+      "variableSeed": false,
+      "variableCycles": false,
+      "resourceId": "repository",
+      "assertionMetadata": [
+        {
+          "id": "carry",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Carry",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 9,
+            "signed": false,
+            "bits": "100000000"
+          }
+        },
+        {
+          "id": "extended",
+          "required": true,
+          "kind": "ExactState",
+          "selector": {
+            "time": "0",
+            "delta": 2,
+            "phase": "StartupSettled",
+            "instance": "top",
+            "storage": "Extended",
+            "matches": 1,
+            "requireComplete": true
+          },
+          "expected": {
+            "domain": "Bits4",
+            "width": 17,
+            "signed": true,
+            "bits": "11111111111111110"
+          }
+        }
+      ]
+    }
+  ]
+}

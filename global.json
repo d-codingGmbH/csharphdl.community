@@ -1,0 +1,12 @@
+{
+  "sdk": {
+    "version": "10.0.403",
+    "rollForward": "disable",
+    "allowPrerelease": false,
+    "paths": [
+      "artifacts/toolchains/dotnet",
+      "$host$"
+    ],
+    "errorMessage": "Install .NET SDK 10.0.403."
+  }
+}

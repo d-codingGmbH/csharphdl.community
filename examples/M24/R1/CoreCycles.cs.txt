@@ -1,0 +1,3 @@
+using CSharpHDL;
+namespace R;
+[MemoryDepth(4)] public readonly struct Cp : IMemoryDepth { }

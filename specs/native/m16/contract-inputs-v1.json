@@ -1,0 +1,13 @@
+{
+  "schema": "chdl.native.m16.contract-inputs.v1",
+  "status": "FrozenDesignAndIndependentReference_NotProductQualification",
+  "files": {
+    "specs/native/m16/profile-v1.json": "f0c098cd1972e27d011b2b056399f03b638cce45ec852a53f564a68eca1a7b0b",
+    "specs/native/m16/reference-v1.json": "ed7f16ffce85c462f4297299f0a12b9b47d65265801b3b6707506539d5d1b671",
+    "specs/native/m16/synthesis-profile-v1.json": "08e00401e9d915cbb0012a5ba29e819eba50267162d3d41a271fe933a361d90c"
+  },
+  "fileCount": 3,
+  "digest": "25a8a1cd63f18570e409f13545253c3e4578161ce5bd854fb9cd463e8718c909",
+  "changesRequireExplicitNewContractContext": true,
+  "qualificationResultsRemainSeparate": true
+}

@@ -1,0 +1,53 @@
+{
+  "limits": {
+    "defaultQueryRecords": 128,
+    "defaultResponseBytes": 65536,
+    "maxArchiveBytes": 1048576,
+    "maxCaptureWork": 2000000,
+    "maxContextBytes": 32768,
+    "maxCursorBytes": 4096,
+    "maxDepth": 32,
+    "maxExportBytes": 2097152,
+    "maxExportWork": 2000000,
+    "maxFrames": 2048,
+    "maxManifestBytes": 65536,
+    "maxMapBytes": 262144,
+    "maxNativeTime": "340282366920938463463374607431768211455",
+    "maxOperationMilliseconds": 5000,
+    "maxPages": 256,
+    "maxQueryRecords": 256,
+    "maxQuerySignals": 32,
+    "maxQueryWork": 2000000,
+    "maxReceiptBytes": 32768,
+    "maxReferences": 8,
+    "maxRequestBytes": 65536,
+    "maxResponseBytes": 131072,
+    "maxRetainedTraces": 16,
+    "maxSamples": 32768,
+    "maxSignals": 256,
+    "maxSourceExcerptUtf16": 512,
+    "maxStoreBytes": 33554432,
+    "maxValueWidthBits": 4096,
+    "retentionHours": 24
+  },
+  "policy": [
+    "All count/byte/work/time policies are positive, finite and cross-field validated before expensive allocation/publication. No OS memory/realtime guarantee.",
+    "Native M05/M06 limits/checks remain unchanged; earlier composed byte/work caps may reject combinations of individual maxima.",
+    "Whole frames/values only; capture clipping retains exact prefix/cutoff and marks Partial. No padded/truncated vector or falsely complete required trace goal.",
+    "Response paging is distinct from missing capture; too-small first-record byte budget is ResourceLimit, not an endless empty continuation.",
+    "Retention is bounded by both original M06 record lifetime and trace policy; charges include maps/manifests/receipt/export/temporary publication reserve.",
+    "M06 run outcome, native operation completeness, retained-byte completeness, capture-history coverage and query/export result are distinct axes."
+  ],
+  "profile": "m07-native-trace-v1",
+  "schema": "chdl-m07-finite-limits-v1",
+  "vcdDecision": {
+    "availability": "unimplemented; proof required before the associated contract; no lossless native claim",
+    "maximumQualifiedTime": null,
+    "nameEscaping": "the associated contract must prove the selected bounded name/identifier encoding and rejection policy",
+    "owner": "the associated contract",
+    "reader": null,
+    "startupSameTimeProjection": null,
+    "timescale": null,
+    "version": null
+  }
+}

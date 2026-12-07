@@ -1,0 +1,29 @@
+{
+  "schema": "chdl.ams.solver-coupling.profile.v1",
+  "topology": "LinearResistiveSourceAndLoadWithShuntCapacitance",
+  "hdl": "ScheduledDriveWithOptionalRisingSenseLatchAndDelayedControl",
+  "temperatureC": 27,
+  "limits": {
+    "maximumDurationFs": 1000000000,
+    "maximumStepFs": 1000000,
+    "maximumNominalSteps": 3500,
+    "maximumOriginals": 4096,
+    "maximumStimuli": 32,
+    "maximumIterations": 5,
+    "maximumCapacitancePf": 1000,
+    "wallTimeMs": 45000
+  },
+  "rounding": {
+    "solverAxis": "DecimalSeconds",
+    "digitalAxis": "UInt64Femtoseconds",
+    "projection": "CeilingExceptNumericalStopTolerance",
+    "maximumAbsoluteProjectionErrorFs": 1,
+    "numericalStepAndStopToleranceMilliFs": 1
+  },
+  "order": ["Time", "SampleBeforeSettled", "Delta", "RawOrdinal"],
+  "crossingDelivery": "RightOriginalProjectedTime",
+  "crossingEstimate": "SeparateLinearInterpolationWithTwoOriginalOrdinals",
+  "iteration": "ReplayImmutablePrefixFromDeclaredInitialState",
+  "feedbackAdmission": "InitiallyLowAndLatencyAtLeastTwiceMaximumStep",
+  "solverOptions": {"reltol": "1e-8", "abstol": "1e-12", "vntol": "1e-9"}
+}

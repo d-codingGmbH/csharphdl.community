@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup><CSharpHdlSourceRoot Condition="'$(CSharpHdlSourceRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</CSharpHdlSourceRoot></PropertyGroup>
+  <!-- Source-tree consumer wiring; all paths are project outputs, never machine DLLs. -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="CSharpHdlSourceRoot" />
+    <CompilerVisibleProperty Include="CSharpHdlProfile" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/CSharpHDL.Abstractions/CSharpHDL.Abstractions.csproj" OutputItemType="Analyzer" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/CSharpHDL.Model/CSharpHDL.Model.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" Condition="'$(EnableCSharpHdl)' != 'false'" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/CSharpHDL.Compiler/CSharpHDL.Compiler.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" Condition="'$(EnableCSharpHdl)' != 'false'" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/CSharpHDL.Generators/CSharpHDL.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" Condition="'$(EnableCSharpHdl)' != 'false'" />
+  </ItemGroup>
+</Project>

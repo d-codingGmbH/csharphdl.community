@@ -1,0 +1,156 @@
+{
+  "schema": "chdl.clocks.m30.design-profile.v1",
+  "status": "FrozenDesignContract_NotProductQualification",
+  "profile": "m30-v1",
+  "irSchema": 5,
+  "semantics": "m30-semantics-v1",
+  "frontend": "m30-frontend-v1",
+  "inherits": "m17-v1",
+  "legacyProfilesUnchanged": [
+    "m02-v1",
+    "m15-v1",
+    "m16-v1",
+    "m17-v1"
+  ],
+  "rootClocks": {
+    "minimum": 1,
+    "maximum": 2,
+    "qualificationRequires": 2,
+    "type": "Logic4",
+    "acceptedValues": "01",
+    "edge": "exact-0-to-1",
+    "startupCreatesEdge": false
+  },
+  "domains": {
+    "identity": "realized-instance-id plus local-domain-key; canonical clock/reset/stage bindings are committed content",
+    "maximumInstances": 64,
+    "processOwnership": "exactly one declared domain per clocked process; declared Clocked clock must resolve to that domain clock",
+    "sourceDeclaration": "ClockDomainAttribute(string key, string clock, string resetRequest, string effectiveReset, int releaseStages, params string[] releaseRegisters)",
+    "processSelector": "ClockedAttribute.Domain named string property",
+    "binding": "genuine source symbols and verified IR IDs; no reflection, callbacks or string-only unchecked ownership"
+  },
+  "time": {
+    "representation": "UInt128 integer femtoseconds",
+    "inputBatch": "atomic by exact timestamp",
+    "coincidentEdges": "one common pre-commit bank; evaluate union of active-domain processes; one atomic commit",
+    "delta": "existing intake settle, pre-commit, evaluate, commit, propagate, settled; no per-domain serial pseudo-timestamp"
+  },
+  "resets": {
+    "polarity": "active-high",
+    "assertion": "synchronous on each destination rising edge",
+    "releaseStages": [
+      2,
+      3
+    ],
+    "stageRule": "request=1 sets every release register to 1; otherwise stage0 takes 0 and each later stage takes old preceding Q",
+    "effectiveReset": "request OR old Q(last release stage)",
+    "normalOperation": "first edge after N release edges, edge N+1; settled reset becomes low on edge N",
+    "execution": "explicit source Q/Next/Mux logic; metadata grants no implicit scheduler reset",
+    "unknownRequest": "reject before successful timestamp publication",
+    "fifoInitialization": "shared request must be observed high on both clocks before deassertion; interrupted reset or unilateral FIFO reset is unsupported",
+    "fifoReset": "discard all pending transactions as one declared reset epoch; no transfer until both sides are initialized and their local release is complete"
+  },
+  "synchronizers": {
+    "levelWidth": 1,
+    "stages": [
+      2,
+      3
+    ],
+    "dataValues": "01XZ retained exactly",
+    "topology": "registered source, direct destination chain, no first-stage fanout except next stage",
+    "transactionBoundary": "multi-bit payload only through the declared asynchronous FIFO; standalone bundled-data or toggle handshake is unsupported"
+  },
+  "fifo": {
+    "depths": [
+      4,
+      8
+    ],
+    "widths": [
+      5,
+      8
+    ],
+    "synchronizerStages": [
+      2,
+      3
+    ],
+    "storage": "ordinary statically unrolled scalar registers and read compare/mux tree; no dual-clock RAM claim",
+    "pointer": "local binary address plus wrap bit; registered Gray transfer pointer; only Gray pointer groups cross through approved chains",
+    "flags": "registered local full/empty from next local pointer and OLD final synchronized opposite pointer",
+    "acceptance": "old local ready and not-full/not-empty at the relevant rising edge; no empty bypass or full same-edge bypass",
+    "readOutput": "accepted read captures old addressed slot; otherwise holds; data while invalid has no transaction meaning",
+    "ordering": "FIFO order within reset epoch, no loss/duplication/overflow/underflow; simultaneous operations use common old state",
+    "physicalClaim": "NotEvaluated: no metastability, MTBF, placement, dual-clock BRAM or STA signoff"
+  },
+  "clockCases": [
+    {
+      "id": "a-faster",
+      "aPeriodFs": "10000000",
+      "aFirstRiseFs": "5000000",
+      "bPeriodFs": "14000000",
+      "bFirstRiseFs": "7000000",
+      "halfDuty": true
+    },
+    {
+      "id": "b-faster",
+      "aPeriodFs": "14000000",
+      "aFirstRiseFs": "7000000",
+      "bPeriodFs": "10000000",
+      "bFirstRiseFs": "5000000",
+      "halfDuty": true
+    },
+    {
+      "id": "phase-offset",
+      "aPeriodFs": "10000000",
+      "aFirstRiseFs": "5000000",
+      "bPeriodFs": "14000000",
+      "bFirstRiseFs": "9000000",
+      "halfDuty": true
+    }
+  ],
+  "workload": {
+    "maximumScenarios": 64,
+    "maximumRisingEdgesPerScenario": 256,
+    "maximumInputEventsPerScenario": 8192,
+    "maximumTimestampsPerScenario": 4096,
+    "deltaBudget": 32,
+    "resourceFailure": "explicit incomplete/non-success; never trim events or weaken goals",
+    "nativeModelAndValueBudgets": "existing finite M17 limits remain in force"
+  },
+  "observations": {
+    "domainIds": "sorted active domain IDs on global timestamp/phase records",
+    "clockIds": "exact canonical clock storage IDs",
+    "selection": "instance plus domain plus exact time/delta/phase; edge/pre-commit and settled are distinct",
+    "runner": "new explicit chdl.runner.m30 request/reply profile",
+    "trace": "new explicit chdl.trace.m30 profile; old closed schemas are not extended silently",
+    "fixedClockStream": "unsupported"
+  },
+  "constraints": {
+    "status": "structural design obligations, not a physical coverage certificate",
+    "clockPeriods": "both exact selected periods and root objects retained",
+    "exception": "only exact source Q to destination first-stage D objects, one directional approved pattern and nonempty rationale; no wildcards or clock-group blanket cut",
+    "grayRequirement": "retain explicit max-delay and bus-skew obligations bounded by the smaller source/destination period; stages after first remain normally timed",
+    "missingOrBroadenedException": "structural goal fails even if an unrelated timing report is favorable",
+    "physicalEvidence": "NotEvaluated until an exact device/tool/constraint profile supplies independent evidence"
+  },
+  "backendSelection": {
+    "native": ".NET SDK 10.0.403, C# 14, interpreter; new profile pending tool qualification",
+    "verilog": "Icarus Verilog 13.0, Verilog-2001 projection pending qualification",
+    "vhdl": "GHDL 6.0.0 LLVM, VHDL-2008 projection pending qualification",
+    "kernel": "unsupported until separately qualified",
+    "eda": "no mandatory FPGA/physical tool run in M30",
+    "ide": "outside M30"
+  },
+  "unsupported": [
+    "X/Z root clock or reset request",
+    "falling-edge process",
+    "derived or gated clock",
+    "asynchronous reset assertion",
+    "mixed reset polarity",
+    "unilateral FIFO reset",
+    "arbitrary multi-bit synchronizer",
+    "unregistered or combinational synchronizer source",
+    "unapproved reconvergence",
+    "implicit cross-kernel zero-time feedback",
+    "physical metastability simulation"
+  ]
+}

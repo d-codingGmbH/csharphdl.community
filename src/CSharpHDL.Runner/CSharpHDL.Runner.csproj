@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Protocol/CSharpHDL.Protocol.csproj" />
+    <ProjectReference Include="../CSharpHDL.Runtime/CSharpHDL.Runtime.csproj" />
+    <ProjectReference Include="../CSharpHDL.ManagedKernels/CSharpHDL.ManagedKernels.csproj" />
+    <EmbeddedResource Include="../../specs/runner/schemas/*.json" LogicalName="CSharpHDL.Runner.Schemas.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../specs/runner/catalog.json" LogicalName="CSharpHDL.Runner.Catalog.v1.json" />
+    <EmbeddedResource Include="../../specs/runner/cases.json" LogicalName="CSharpHDL.Runner.Cases.v1.json" />
+    <EmbeddedResource Include="../../specs/runner/test-platform-profile.json" LogicalName="CSharpHDL.Runner.TestPlatform.v1.json" />
+    <EmbeddedResource Include="../../specs/runner/limits.json" LogicalName="CSharpHDL.Runner.Limits.v1.json" />
+  </ItemGroup>
+  <Import Project="../../build/RunnerIdentity.targets" />
+</Project>

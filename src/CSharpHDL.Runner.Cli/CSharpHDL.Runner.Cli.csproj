@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Runner/CSharpHDL.Runner.csproj" />
+    <ProjectReference Include="../CSharpHDL.Runner.Worker/CSharpHDL.Runner.Worker.csproj" />
+  </ItemGroup>
+  <Import Project="../../build/WorkerHostConfiguration.targets" />
+</Project>

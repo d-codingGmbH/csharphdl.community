@@ -1,0 +1,27 @@
+{
+  "schema": "chdl-m08-observation-obligations-v1",
+  "status": "requirements-frozen-tool-proof-pending-the observation contract",
+  "profile": "m08-rtl-observation-v1",
+  "timeUnitFs": "1",
+  "maxTimeFs": "9223372036854775807",
+  "nativeMaxTimeFs": "340282366920938463463374607431768211455",
+  "nativeClockAlphabet": "01XZ",
+  "nativeRisingRows": [
+    "0100",
+    "0000",
+    "0000",
+    "0000"
+  ],
+  "requiredPhases": [
+    "StartupSettled",
+    "PreCommit",
+    "Settled"
+  ],
+  "physicalTimePolicy": "Exact integer shared femtoseconds; no extra physical tick, real/double conversion or hidden delay. Native absolute delta and foreign event-region iteration are not equated.",
+  "intakePolicy": "A complete concrete batch atomically changes declared inputs before native intake settling/precommit. The foreign mapping must prove intake-chain and simultaneous-reset-clock at this same physical time.",
+  "startupPolicy": "Explicit initial input/register installation is not an edge; all comb processes activate even without an input event, then an optional t=0 stimulus batch follows.",
+  "decisionQuestion": "the observation contract must prove an exact 16-pair generated edge strategy or an explicit enforced binary-clock/environment profile. Any restriction must be declared in model/config/assumption identity, reject out-of-profile comparison and retain all mandatory R0, intake and X/Z reset/enable cases.",
+  "checkPolicy": "Every required unique case/sample/check must complete exactly once under unchanged captured inputs, parameters, seed, check and assumption hashes. Missing/duplicate/truncated/extra/unparseable records never produce equivalence.",
+  "vcdPolicy": "M07 settled-final VCD alone omits required precommit/startup history and is not a comparison oracle.",
+  "requiredNativeOutcome": "Completed; original failed/canceled/timed-out/resource/incomplete runs remain non-success; do not claim equivalence from artifact success."
+}

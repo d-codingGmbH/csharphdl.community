@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Runner.Cases/CSharpHDL.Runner.Cases.csproj" />
+    <ProjectReference Include="../CSharpHDL.Traces.Capture/CSharpHDL.Traces.Capture.csproj" />
+    <RunnerIdentityAdditionalInput Include="../CSharpHDL.Traces.Host/*.cs;../CSharpHDL.Traces.Host/*.csproj;../CSharpHDL.Traces.Host/packages.lock.json;../CSharpHDL.Traces.Cli/*.cs;../CSharpHDL.Traces.Cli/*.csproj;../CSharpHDL.Traces.Cli/packages.lock.json;../CSharpHDL.Traces/*.cs;../CSharpHDL.Traces/*.csproj;../CSharpHDL.Traces/packages.lock.json;../CSharpHDL.Traces.Capture/*.cs;../CSharpHDL.Traces.Capture/*.csproj;../CSharpHDL.Traces.Capture/packages.lock.json;../CSharpHDL.Traces.Capture/Definitions/*.json;../CSharpHDL.Traces.Runner/*.cs;../CSharpHDL.Traces.Runner/*.csproj;../CSharpHDL.Traces.Runner/packages.lock.json;../../specs/traces/schemas/*.json;../../specs/traces/limits.json;../../specs/traces/vcd-profile.json" />
+  </ItemGroup>
+  <Import Project="../../build/RunnerIdentity.targets" />
+</Project>

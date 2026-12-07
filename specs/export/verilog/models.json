@@ -1,0 +1,169 @@
+{
+  "schema": "chdl-m08-source-models-v1",
+  "sources": [
+    {
+      "path": "examples/M02/R0.cs",
+      "sha256": "6b8da8f252504dda154a3d72831fef3ac65af5c187d51e24d6b9d59bcf2cc653",
+      "utf16Length": 1583
+    },
+    {
+      "path": "examples/M02/ExplicitWidths.cs",
+      "sha256": "dbf68ef1d9b317599a4532ea417bf5da8a6f661a881d4686c732d80731de370b",
+      "utf16Length": 1212
+    },
+    {
+      "path": "specs/runtime/sources/RuntimeCases.cs",
+      "sha256": "776be896526f8a84355df2fc3ce7f6a6aeb0adf83fd106e17c8dfb9c30d01cbc",
+      "utf16Length": 2505
+    },
+    {
+      "path": "examples/RuntimeConsumer/Hierarchy.cs",
+      "sha256": "a5c58ca3c221883c86328eb55beb37d25de2772d83956b86e47d5cc20563a5ad",
+      "utf16Length": 656
+    },
+    {
+      "path": "specs/runtime/Descriptors/InterpreterCases.cs",
+      "sha256": "9d74e86c480a7eb817d55066252673a0197f9a7eaa4a8b5b54342f9953e8b070",
+      "utf16Length": 2437
+    },
+    {
+      "path": "specs/runtime/Descriptors/PhaseCounter.cs",
+      "sha256": "f83cf4cab209def75e7d39c1901ff705de3ef937e57183f29bd7b3e51f5a1893",
+      "utf16Length": 697
+    },
+    {
+      "path": "specs/runtime/Descriptors/SettlingCases.cs",
+      "sha256": "6e6fcad202ef2d704da12e8bc0e967e9cfed3f918052423567cbd1e945aba1b7",
+      "utf16Length": 380
+    },
+    {
+      "path": "specs/export/verilog/sources/ExportCases.cs",
+      "sha256": "27e1e3db2940a9c0ceac6389afd8d2db9d976145f0a33fa9a0e0c0c8f881a525",
+      "utf16Length": 756
+    }
+  ],
+  "models": [
+    {
+      "id": "chain",
+      "root": "CSharpHDL.Examples.Chain",
+      "acceptedModelId": "e0747dc28efa374a782edaa2a15a5d33ffaf9e34a20847ecad9c02fcfce208ab",
+      "acceptedContentHash": "bd7e314e8fd1c1eaacb937829e0a4b6d243aecea30c1db18d304bb87453e5483",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "counter",
+      "root": "CSharpHDL.Examples.Counter",
+      "acceptedModelId": "d59a7e2d664a595c5f72d298708a78fe7137a0537c559d52a312c15ed3a99049",
+      "acceptedContentHash": "259d54331406b0ce2abad1feb47422141b15f4d8c92302bcd5c1738185dd95bc",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "widths",
+      "root": "CSharpHDL.Examples.ExplicitWidths",
+      "acceptedModelId": "8e7e0f62063c037c33ee84d7e27f97f99f4a29dcb16cd1a022ff97d029384e60",
+      "acceptedContentHash": "f9e38557a97671d06fea9611230ff380ce607ee0e6125c7d52c9a54bd897f204",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "swap",
+      "root": "CSharpHDL.Examples.Swap",
+      "acceptedModelId": "61ccbedb6b30d4dbd3c40c16ecf2867c4800ffcbfedf2c896bd34fb34a7b909c",
+      "acceptedContentHash": "2db5c7724b6237fbbee1f7529248c9c5ad1a47edcb4265fbf599fcddf96b0670",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "mux",
+      "root": "CSharpHDL.Examples.UnknownMux",
+      "acceptedModelId": "eac105866b3779663396518a82284fe72329d42bbcc6e05584b5da1940b45cb2",
+      "acceptedContentHash": "275bbbc0c1790eb4a6af9b3579aee11a2565fb5127f7634fe76a1b53da378524",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "hierarchy",
+      "root": "CSharpHDL.Runtime.Demo.WidthHierarchy",
+      "acceptedModelId": "be61ce379bddabbd205ca8e1825dec4783355979b7594cabdfec13ef079e0487",
+      "acceptedContentHash": "2be19001e62d512b91f8c549026b7a5672dd9cdbae7e6e20fd10a10b067db2cf",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "constant",
+      "root": "CSharpHDL.Runtime.Specimens.Constant",
+      "acceptedModelId": "8d2b5e35b06be56517acbaecaf1b68094e11b42427193784fbb843042ea3e042",
+      "acceptedContentHash": "242f598ebc354a80cd9d03d8a499017871f009e1bfa82ae69ea9c00bb5f046f8",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "feedback",
+      "root": "CSharpHDL.Runtime.Specimens.Feedback",
+      "acceptedModelId": "1347da431faeec57bbba179540283cd8cf51cc651aee5de108330b7dfaa5e560",
+      "acceptedContentHash": "daa41279e5f25a21bb6f85d721cfd2569c9fa476b673b326718da4d3cb56b4e7",
+      "disposition": "located-rejection"
+    },
+    {
+      "id": "hold",
+      "root": "CSharpHDL.Runtime.Specimens.Hold",
+      "acceptedModelId": "4e9c01c538f25ba7a47cf092e50df06daf19f0fcf885609b01ac7eb352a94cab",
+      "acceptedContentHash": "dd6fec82cebb80afd00e29f034a054e5a47b714485ca72d75a0ae239e64352d1",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "intake",
+      "root": "CSharpHDL.Runtime.Specimens.IntakeChain",
+      "acceptedModelId": "f535974a7e9d288b2f4cf95e039068cdfdbf9b9b81102ebb381db842aa563ac3",
+      "acceptedContentHash": "852efc0db3385dbc122ac1194800bef09b32dc5cc4ccbc683080c00d252c931d",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "priority",
+      "root": "CSharpHDL.Runtime.Specimens.LocalPriority",
+      "acceptedModelId": "ed8f89d9824bcd53522265c30110b5e2066eaba8b92ee5dca452f747524bbb33",
+      "acceptedContentHash": "9832cf84928a819d2925d8ac348637b1d003f14fe30e3b44d20ab3a149e5196b",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "read-after-next",
+      "root": "CSharpHDL.Runtime.Specimens.ReadAfterNext",
+      "acceptedModelId": "34434ad6b6839bcce566469b239e63b5f7321445454c538c2f6f29a63cf4aef2",
+      "acceptedContentHash": "a916660e9726599a560d43ea0774f0964319b653646514be2cbea4aff2b546c2",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "pair",
+      "root": "CSharpHDL.Runtime.Specimens.SharedClockPair",
+      "acceptedModelId": "35fe3b9de35dd2d6994300646aef9c794b2a130ce52ca72c70be012f382dca58",
+      "acceptedContentHash": "239ffe5273736a1d18add477f4dcc04539f70a11514b30860ea3e332c3c62f25",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "operations",
+      "root": "CSharpHDL.Runtime.Specimens.OperationCoverage",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "phase-counter",
+      "root": "CSharpHDL.Runtime.Specimens.PhaseCounter",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "branch-local",
+      "root": "CSharpHDL.Runtime.Specimens.BranchLocal",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "alias",
+      "root": "CSharpHDL.Runtime.Specimens.AliasRoot",
+      "disposition": "required-export-and-comparison"
+    },
+    {
+      "id": "empty",
+      "root": "CSharpHDL.Runtime.Specimens.EmptyModel",
+      "disposition": "located-rejection"
+    },
+    {
+      "id": "independent-pair",
+      "root": "CSharpHDL.Export.Specimens.IndependentPair",
+      "disposition": "required-export-and-comparison"
+    }
+  ],
+  "policy": "Actual current-source compiler admission; original hardware methods never execute. Additional already-existing specimen roots require fresh admission; accepted thirteen identities must remain exact."
+}

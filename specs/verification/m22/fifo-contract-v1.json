@@ -1,0 +1,421 @@
+{
+  "schema": "chdl.verification.m22.fifo-contract.v1",
+  "id": "m22-fifo-w8-d2-v1",
+  "status": "FrozenCandidate_NotExecuted",
+  "sourceFiles": {
+    "fifo": {
+      "path": "examples/M16/Fifo/Fifo.cs",
+      "bytes": 3698,
+      "sha256": "bf8827cde765af287ed49a2974d5f1247818657213abd0a30a4109600e6b7ca8",
+      "logicalAlias": "F.cs"
+    },
+    "wrapper": {
+      "path": "tests/CSharpHDL.Native.M16.Runtime.Tests/FifoFixture.cs",
+      "bytes": 1886,
+      "sha256": "ec114013172c23dcfba65f7925e664f4045c1f57bdd21573a7d9663bafd6dd27",
+      "logicalAlias": "D.cs",
+      "recipe": "FifoFixture.Wrapper(8,2)"
+    }
+  },
+  "sourceSpans": {
+    "inputs": {
+      "file": "fifo",
+      "startUtf16": 683,
+      "lengthUtf16": 67
+    },
+    "payload": {
+      "file": "fifo",
+      "startUtf16": 759,
+      "lengthUtf16": 29
+    },
+    "outputs": {
+      "file": "fifo",
+      "startUtf16": 797,
+      "lengthUtf16": 40
+    },
+    "out-data": {
+      "file": "fifo",
+      "startUtf16": 846,
+      "lengthUtf16": 31
+    },
+    "count": {
+      "file": "fifo",
+      "startUtf16": 1046,
+      "lengthUtf16": 53
+    },
+    "cache": {
+      "file": "fifo",
+      "startUtf16": 1175,
+      "lengthUtf16": 27
+    },
+    "memory": {
+      "file": "fifo",
+      "startUtf16": 1305,
+      "lengthUtf16": 251
+    },
+    "clear": {
+      "file": "fifo",
+      "startUtf16": 1862,
+      "lengthUtf16": 74
+    },
+    "valid": {
+      "file": "fifo",
+      "startUtf16": 1949,
+      "lengthUtf16": 114
+    },
+    "pop": {
+      "file": "fifo",
+      "startUtf16": 2076,
+      "lengthUtf16": 58
+    },
+    "ready": {
+      "file": "fifo",
+      "startUtf16": 2147,
+      "lengthUtf16": 132
+    },
+    "push": {
+      "file": "fifo",
+      "startUtf16": 2292,
+      "lengthUtf16": 56
+    },
+    "data-order": {
+      "file": "fifo",
+      "startUtf16": 2802,
+      "lengthUtf16": 27
+    },
+    "count-step": {
+      "file": "fifo",
+      "startUtf16": 3079,
+      "lengthUtf16": 260
+    },
+    "wrapper": {
+      "file": "wrapper",
+      "startUtf16": 872,
+      "lengthUtf16": 1011
+    }
+  },
+  "binding": {
+    "root": "M16.Dut",
+    "instance": "top/F",
+    "width": 8,
+    "depth": 2,
+    "count": {
+      "role": "F.n",
+      "width": 2,
+      "signed": false,
+      "domain": "Bits4"
+    },
+    "controls": "Clock Reset Flush Abort InValid OutReady InReady OutValid: unsigned Logic4 width1",
+    "payload": "InData OutData: unsigned Bits4 width8,MSB-left",
+    "roles": "M16 lowercase oracle roles inputReady/outputValid/outputData,inputValid/inputData/outputReady map to InReady/OutValid/OutData,InValid/InData/OutReady;clock/reset/flush/abort map by title case.",
+    "rule": "Original UTF16 anchors only:F.cs is exact FIFO,D.cs the pinned wrapper recipe. Bind actual generated source/IR/model/cell IDs and root aliases before execution."
+  },
+  "sampling": {
+    "id": "m22.sample.pre-post-rising-v1",
+    "risingTimeFs": "(2*k+1)*10",
+    "fallingTimeFs": "(2*k+2)*10",
+    "pre": "Native PreCommit after intake settling,OLD state/current inputs",
+    "post": "Native Settled after commit+propagation,NEW state/current inputs",
+    "forbidden": "Never sample new outputs at native Commit before propagation or equate native deltas to RTL cycles.",
+    "scope": "Complete converged samples only;retain native time/delta/phase.No falling transfers.Formal maps binary rising edges,not native four-state semantics."
+  },
+  "assumptions": [
+    {
+      "id": "m22.assume.clock",
+      "definition": "One unsigned scalar Logic4 rootClock, initial0; binary alternate rising/falling every10fs. Offers may change at rising timestamp, before intake settles; stable through that edge's PreCommit/Settled.",
+      "sourceRefs": [
+        "inputs"
+      ]
+    },
+    {
+      "id": "m22.assume.binary",
+      "definition": "Every sampled Reset,Flush,Abort,InValid,OutReady and all8 inputData bits are exactly0/1, including masked/invalid payloads. No constraint on DUT outputs.",
+      "sourceRefs": [
+        "inputs",
+        "payload"
+      ]
+    },
+    {
+      "id": "m22.assume.initial-reset",
+      "definition": "At edge0 Reset=1. Later reset/flush/abort values are arbitrary binary; no eventual-reset-release assumption.",
+      "sourceRefs": [
+        "inputs",
+        "clear"
+      ]
+    },
+    {
+      "id": "m22.assume.producer-hold",
+      "definition": "If last offer was valid,without actualPush or clear,next offer holds valid+payload until actualPush or CURRENT clear.The source-only generator uses independent expectedPush.",
+      "sourceRefs": [
+        "inputs",
+        "payload",
+        "ready"
+      ]
+    }
+  ],
+  "properties": [
+    {
+      "id": "m22.prop.capacity",
+      "definition": "At both samples,F.n==len(independent Q) and0<=F.n<=2.",
+      "sourceRefs": [
+        "count"
+      ],
+      "requiredAntecedent": "m22.cover.reset-exit"
+    },
+    {
+      "id": "m22.prop.count-step",
+      "definition": "nAfter = clear ?0 : nBefore + actualPush - actualPop,integer,no wrap.",
+      "sourceRefs": [
+        "count-step"
+      ],
+      "requiredAntecedent": "m22.cover.reset-exit"
+    },
+    {
+      "id": "m22.prop.no-underflow",
+      "definition": "Empty pre-edge queue forbids actualPop,even with an input offer:no fallthrough.",
+      "sourceRefs": [
+        "valid",
+        "pop"
+      ],
+      "requiredAntecedent": "m22.cover.accepted-push"
+    },
+    {
+      "id": "m22.prop.no-overflow",
+      "definition": "Full pre-edge queue without actualPop forbids actualPush;full pop+push allowed.",
+      "sourceRefs": [
+        "ready",
+        "push"
+      ],
+      "requiredAntecedent": "m22.cover.producer-stall"
+    },
+    {
+      "id": "m22.prop.handshake",
+      "definition": "At both samples:valid=!clear && count>0;ready=!clear && (count<2 || (valid && outputReady));compare actual ports.",
+      "sourceRefs": [
+        "valid",
+        "ready"
+      ],
+      "requiredAntecedent": "m22.cover.full-simultaneous"
+    },
+    {
+      "id": "m22.prop.clear",
+      "definition": "Reset>Flush>Abort clear forbids both actual transfers,discards Q and sets nAfter0;invalid OUTPUT payload unobserved.",
+      "sourceRefs": [
+        "clear",
+        "count-step",
+        "valid",
+        "ready"
+      ],
+      "requiredAntecedent": "m22.assume.initial-reset"
+    },
+    {
+      "id": "m22.prop.data-order",
+      "definition": "When valid,OutData equals independent Q head;accepted output transfers OLD head.Pop precedes push,including full replacement.",
+      "sourceRefs": [
+        "data-order",
+        "memory"
+      ],
+      "requiredAntecedent": "m22.cover.accepted-pop"
+    },
+    {
+      "id": "m22.prop.stalled-output",
+      "definition": "SAME edge:PreCommit valid&&!ready&&!clearPre&&!clearPost implies Settled valid and same data;no continuous/cross-cycle claim.",
+      "sourceRefs": [
+        "outputs",
+        "out-data",
+        "data-order"
+      ],
+      "requiredAntecedent": "m22.cover.output-stall"
+    }
+  ],
+  "witnesses": [
+    {
+      "id": "m22.cover.reset-exit",
+      "definition": "A sampled nonclear edge after the initial reset.",
+      "sourceRefs": [
+        "clear"
+      ],
+      "mandatory": true
+    },
+    {
+      "id": "m22.cover.accepted-push",
+      "definition": "A nonclear input transfer occurs.",
+      "sourceRefs": [
+        "push"
+      ],
+      "mandatory": true
+    },
+    {
+      "id": "m22.cover.accepted-pop",
+      "definition": "A nonclear output transfer occurs.",
+      "sourceRefs": [
+        "pop"
+      ],
+      "mandatory": true
+    },
+    {
+      "id": "m22.cover.full",
+      "definition": "Independent count and F.n reach2 after an edge.",
+      "sourceRefs": [
+        "count"
+      ],
+      "mandatory": true
+    },
+    {
+      "id": "m22.cover.empty-after-drain",
+      "definition": "A last queued item is actually popped with no push/clear, leaving count0. Initial empty or clear does not qualify.",
+      "sourceRefs": [
+        "count",
+        "pop"
+      ],
+      "mandatory": true
+    },
+    {
+      "id": "m22.cover.full-simultaneous",
+      "definition": "Before count2, accepted pop and push occur together.",
+      "sourceRefs": [
+        "ready",
+        "push",
+        "pop"
+      ],
+      "mandatory": true
+    },
+    {
+      "id": "m22.cover.producer-stall",
+      "definition": "Sample valid&&!clear&&actual inputReady0;every observed pending hold obeys producer-hold.No eventual accept/clear obligation.",
+      "sourceRefs": [
+        "payload",
+        "ready"
+      ],
+      "mandatory": true
+    },
+    {
+      "id": "m22.cover.output-stall",
+      "definition": "Actual valid && !outputReady && !clear at PreCommit.",
+      "sourceRefs": [
+        "valid",
+        "inputs"
+      ],
+      "mandatory": true
+    }
+  ],
+  "oracle": {
+    "authority": "Independent accepted-transaction deque;never DUT Ready/output as an expectation.",
+    "before": "clear=Reset else Flush else Abort;expectedPop=!clear && len(Q)>0 && outputReady;expectedPush=!clear && inputValid && (len(Q)<2 || expectedPop).",
+    "after": "Advance golden Q ONLY by expectedPop/expectedPush:clear empties;else pop then append.Recompute post ports with NEW Q/same inputs.Cache q adds0capacity;WriteFirst handles empty push/full replacement.",
+    "initial": "Reset edge0 gives Q=[];RAM arbitrary;invalid OutData unobserved.",
+    "reference": {
+      "path": "tools/native/m16-reference.py",
+      "sha256": "c15bb223f85186ed51fe195b28fe52991c2c5a88097c184270f64549fc8ffdf2"
+    },
+    "sourceBoundary": "M16 memory facts,not M22 assertions:RAM preservation;Reset readQ0;Flush/Abort may retain stale readQ.",
+    "transfers": "actualPush=actualInValid && actualInReady;actualPop=actualOutValid && actualOutReady.Clear gating is asserted on DUT ports,not added to hide bad handshakes.expectedPush/expectedPop below use ONLY independent Q/inputs;require actual==expected.",
+    "evaluationOrder": "Frozen stimulus/queue use reference Ready;actual transfers/hold monitor use DUT ports.Record earliest DUT type/handshake/property mismatch immediately;never adapt input/goals or let a later producer-assumption violation mask that prior Failed result."
+  },
+  "bounds": {
+    "witnessDepth": 8,
+    "unit": "Rising-edge samples INCLUDING reset edge0;indices0..7.",
+    "adequacy": "Seven legal edges reach all covers by6: reset,push11,push22,stall33,pop11+pushHELD33,pop22,pop33. Hex11/22/33 distinguish XOR1. Retain actual antecedent witnesses.",
+    "proof": "the associated contract chooses/pins backend,mode,locks. BMC8 no-failure is only BoundedPass;Proved requires actual qualified unbounded mode and exact claim identities."
+  },
+  "health": {
+    "applicability": "All8properties/covers mandatory;no dynamic inactive status.",
+    "assumptions": "Separately witness consistency;contradictory assumptions are Unhealthy.",
+    "antecedents": "Require initial reset and every mandatory cover within8. Consistent valid-never1 is Unhealthy:transaction witnesses missing.",
+    "missing": "No trigger or UNSAT cover at8 => not witnessed within8/Unhealthy,not globally unreachable/inactive. Preserve Unknown/Timeout.",
+    "fairness": "No fairness/progress/eventual-ready/valid/accept/clear assumptions or liveness claim.Pending offer at horizon end is legal."
+  },
+  "fault": {
+    "id": "m22.fault.output-lowbit-xor1",
+    "property": "m22.prop.data-order",
+    "sourceRefs": [
+      "data-order"
+    ],
+    "mutation": "Actual source/RTL low-bit OutData XOR1 under unchanged goals/assumptions,never trace presentation.",
+    "expected": "Clean witness passes;actual mutant edge1 Settled exposes0x10 instead of0x11. Execution/counterexample required later;crash/timeout is not detection."
+  },
+  "results": {
+    "proof": [
+      "Proved",
+      "BoundedPass",
+      "Failed",
+      "Unknown",
+      "Timeout"
+    ],
+    "health": [
+      "Healthy",
+      "Unhealthy",
+      "Unknown",
+      "Timeout"
+    ],
+    "applicability": "Mandatory for fixed profile;profile mismatch rejects before execution.",
+    "availability": [
+      "Available",
+      "Unavailable"
+    ],
+    "acceptance": "Success requires matching identities,proper proof scope,Healthy,all mandatory witnesses and raw evidence. Absence,incomplete,unavailable,failed,unknown,timeout never pass."
+  },
+  "coverage": {
+    "id": "m22.coverage.required-v1",
+    "denominator": 8,
+    "bins": "Exactly ordered witness IDs/definitions/source bindings,hashed before DUT. Actual accepted samples only;not software line coverage.",
+    "merge": "Merge only identical contract/denominator/property/assumption/source/model/context/tool-mode/bound/abstraction/ordered-seed identities. Reject stale/weakened goals;dedupe run/observation IDs. Never drop bins."
+  },
+  "identity": {
+    "rule": "Bind contract-file SHA256,sorted-key compact-UTF8 definition hashes and source spans,not labels.Run binds stimulus/seed,source/IR/model/configuration,clock/reset,sampling,abstraction,tool/version/locks/mode/depth.",
+    "compatibility": "Changes invalidate old evidence.Simulation/formal share property IDs/hashes.M21 defaults/closed schemas unchanged."
+  },
+  "query": {
+    "id": "m22.query.bounds-v1",
+    "maxRows": 64,
+    "maxSignals": 16,
+    "maxBytes": 262144,
+    "scope": "Source-linked identity-bound property/assumption/health/coverage/counterexample pages:ordered phase/type/value,availability,continuation/completion.Never truncation as success."
+  },
+  "claims": {
+    "dutExecutions": 0,
+    "formalExecutions": 0,
+    "proofQualified": false,
+    "milestoneAccepted": false
+  },
+  "sourceRefs": [
+    "wrapper",
+    "inputs",
+    "count",
+    "memory"
+  ],
+  "stimulus": {
+    "id": "m22.stimulus.xorshift32-v1",
+    "sourceRefs": [
+      "inputs",
+      "payload",
+      "ready"
+    ],
+    "algorithm": "uint32 xorshift13/17/5;mask32 each XOR/shift;advance once per edge including clear.",
+    "orderedSeeds": [
+      8705,
+      8707,
+      8711,
+      8715
+    ],
+    "risingEdgesPerSeed": 128,
+    "clearEdges": {
+      "reset": 0,
+      "flush": 43,
+      "abort": 87
+    },
+    "producer": "Pending valid/payload override RNG until independent acceptance or current clear.Clear resets pending after row.Never use DUT Ready.",
+    "required": "All4seeds+fixed hand histories;pin rows/goals before DUT.No post-result seed selection/addition.",
+    "wordBits": 32,
+    "shifts": [
+      13,
+      17,
+      5
+    ],
+    "validBit": 0,
+    "readyBit": 1,
+    "dataHigh": 15,
+    "dataLow": 8,
+    "advanceEveryEdge": true
+  }
+}

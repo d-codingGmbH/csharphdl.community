@@ -1,0 +1,45 @@
+{
+  "schema": "chdl.m17.r1.physical-lowering-policy.v1",
+  "profile": "m17-r1-fixed-identity-padding-v1",
+  "status": "PreExecutionImplementationPolicy_NotQualification",
+  "boardProfileSha256": "4de328c5271e85e4c93141093007c1ae0a2d19f1dcc878c487ae0e3d0b335b6a",
+  "selection": {
+    "stage": "AfterActualSynthesisAndBaseMappingValidationBeforeFirstRoute",
+    "cellType": "TRELLIS_FF",
+    "pins": ["DI", "CE", "LSR"],
+    "predicate": "Every connected scalar selected pin driven by an actual nonconstant integer net; reject unknown, unclassified or unsupported pin/driver shapes. Constant0/1 pins are excluded. Clock pins are never selected.",
+    "ordering": "Ordinal cell name then ordinal pin name",
+    "sharing": "One independent chain per selected sink; no adaptive grouping or topology choice"
+  },
+  "chain": {
+    "depth": 4,
+    "primitive": "LUT4",
+    "initMsbFirst": "1010101010101010",
+    "input": "A",
+    "otherInputs": "B=C=D=0",
+    "output": "Z",
+    "keep": true
+  },
+  "proof": [
+    "Verify all16 binary LUT addresses establish output=A before any tool execution",
+    "Bind exact parent mapped JSON, actual raw synthesis statistics, policy, source/native/register/configuration/goal and expanded RTL identities",
+    "Reject introduced names/net collisions; retain every original primitive/parameter/attribute/port and source association",
+    "Restore every selected sink connection and remove exactly declared inserted cells/nets; canonical contraction must equal the entire admitted parent graph",
+    "Validate every final reachable primitive and count all added cells against the unchanged original mapped resource budgets",
+    "Run fixed actual Yosys check/stat on the padded input without an optimization pass; reconcile its complete raw counts with the final consumed mapped JSON",
+    "Check all applicable actual routed DI/CE/LSR min/max setup/hold, annotation, root-clock and port coverage at the unchanged40ns/600ps goals"
+  ],
+  "authority": {
+    "candidates": 1,
+    "routeSeed": 1,
+    "automaticRetries": 0,
+    "adaptiveRepairAfterFailure": false,
+    "changesDutAlgorithm": false,
+    "changesWrapperAlgorithm": false,
+    "changesMemorySelection": false,
+    "changesResourceOrTimingGoals": false,
+    "insertsTimingExceptions": false,
+    "qualificationClaimed": false
+  },
+  "failure": "Budget, shape, contraction, resource, actual timing or coverage failure remains non-success. This policy grants no replacement recipe, retry, goal change or device action."
+}

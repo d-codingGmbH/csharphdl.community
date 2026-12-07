@@ -1,0 +1,38 @@
+{
+  "schema": "chdl-m07-vcd-profile-v1",
+  "id": "m07-vcd-settled-final-fs-v1",
+  "status": "qualification spike; production exporter belongs to the associated contract",
+  "projection": "last complete StartupSettled or Settled frame in native encounter order per physical timestamp",
+  "physicalUnit": "fs",
+  "scaleMagnitudes": [
+    1,
+    10
+  ],
+  "defaultScaleMagnitude": 1,
+  "maximumTimestampTicks": "9223372036854775807",
+  "maximumWidth": 4096,
+  "maximumSignals": 256,
+  "maximumNameAsciiBytes": 128,
+  "maximumScopeDepth": 16,
+  "maximumFrames": 2048,
+  "maximumInputBytes": 1048576,
+  "maximumOutputBytes": 2097152,
+  "names": "simple identifiers [A-Za-z_][A-Za-z0-9_$]*; otherwise escaped non-whitespace printable ASCII excluding backslash; reject empty, non-ASCII, whitespace, backslash or oversized component",
+  "identifiers": "base-94 printable ASCII, assigned by ordinal native storage ID; unique per logical signal including aliases",
+  "bytes": "ASCII, LF, fixed version, no date, ordinal scope/name declarations; full selected values at every projected timestamp",
+  "partialCapture": "reject by default; explicit allowPartial reports incomplete in sidecar, never lossless native completeness",
+  "reader": {
+    "package": "pyvcd",
+    "version": "0.5.1",
+    "pythonMinimum": "3.12",
+    "wheel": "pyvcd-0.5.1-py3-none-any.whl",
+    "wheelSha256": "a27461a3f64e89f59b3fbd2c1f554b91d21c6f50d864ca134ad8f43513c6ff03",
+    "readerSourceSha256": "86ca3d108caf7b0769a12ceee8e1cf6bc90ef167f51126adcdab303afc916571",
+    "license": "MIT",
+    "licenseSha256": "1c9c51261ef4fffe050e8089abfb5283965ce133527195315369c84e64ac4193",
+    "transitiveDependencies": [],
+    "purpose": "explicit local qualification only; no production dependency",
+    "upstream": "https://github.com/SanDisk-Open-Source/pyvcd",
+    "release": "https://pypi.org/project/pyvcd/0.5.1/"
+  }
+}

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Verification/CSharpHDL.Verification.csproj" />
+    <ProjectReference Include="../CSharpHDL.Verilog/CSharpHDL.Verilog.csproj" />
+    <EmbeddedResource Include="../../specs/verification/m22/formal/monitor.sv" LogicalName="CSharpHDL.Verification.Formal.Monitor" />
+  </ItemGroup>
+</Project>

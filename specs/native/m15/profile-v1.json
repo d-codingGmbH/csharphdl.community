@@ -1,0 +1,485 @@
+{
+  "schema": "chdl.native.m15.profile-contract.v1",
+  "status": "DesignContract_NotProductQualification",
+  "nativeProfile": "m15-v1",
+  "nativeSchema": 2,
+  "semantics": "m15-semantics-v1",
+  "frontend": "m15-frontend-v1",
+  "sourceSelector": "CSharpHdlProfile",
+  "defaultProfileUnchanged": "m02-v1",
+  "referenceLegacyContractSha256": "2d94e9b3077d9f4c3df6041b6c59a8487c05212de68e4c11b6eec7da53fe5ee2",
+  "descriptorEnvelope": "Existing four immutable fields; exact frontend/profile/schema pairing required",
+  "atomicIdentity": "Canonical schema2 payload includes typed aggregate, actual origin and configuration metadata; all required references verified before a model is usable",
+  "operators": [
+    {
+      "id": "Literal",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Read",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Q",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Local",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Not",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "And",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Or",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Xor",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Add",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Equal",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "ExactEqual",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Mux",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Is0",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Is1",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "IsX",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "IsZ",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Slice",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Concat",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "ZeroExtend",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "SignExtend",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Truncate",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "AsSigned",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "AsUnsigned",
+      "classification": "Inherited",
+      "semantics": "Unchanged m02-v1/m01-v1",
+      "native": "QualifiedOnlyInLegacyProfile",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "MultiplyFull",
+      "classification": "RequiredM15",
+      "native": "Planned",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "MultiplyNarrow",
+      "classification": "RequiredM15",
+      "native": "Planned",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "ShiftLeft",
+      "classification": "RequiredM15",
+      "native": "Planned",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "LogicalShiftRight",
+      "classification": "RequiredM15",
+      "native": "Planned",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "ArithmeticShiftRight",
+      "classification": "RequiredM15",
+      "native": "Planned",
+      "m15Native": "Planned",
+      "m15Verilog": "Planned",
+      "m15Vhdl": "Planned"
+    },
+    {
+      "id": "Subtract",
+      "classification": "Deferred",
+      "native": "Unsupported",
+      "m15Native": "Unsupported",
+      "m15Verilog": "Unsupported",
+      "m15Vhdl": "Unsupported",
+      "reason": "Not admitted in the initial M15 integer profile; no division/zero-divisor, rounding or saturation behavior is implied."
+    },
+    {
+      "id": "Negate",
+      "classification": "Deferred",
+      "native": "Unsupported",
+      "m15Native": "Unsupported",
+      "m15Verilog": "Unsupported",
+      "m15Vhdl": "Unsupported",
+      "reason": "Not admitted in the initial M15 integer profile; no division/zero-divisor, rounding or saturation behavior is implied."
+    },
+    {
+      "id": "LessThan",
+      "classification": "Deferred",
+      "native": "Unsupported",
+      "m15Native": "Unsupported",
+      "m15Verilog": "Unsupported",
+      "m15Vhdl": "Unsupported",
+      "reason": "Not admitted in the initial M15 integer profile; no division/zero-divisor, rounding or saturation behavior is implied."
+    },
+    {
+      "id": "GreaterThan",
+      "classification": "Deferred",
+      "native": "Unsupported",
+      "m15Native": "Unsupported",
+      "m15Verilog": "Unsupported",
+      "m15Vhdl": "Unsupported",
+      "reason": "Not admitted in the initial M15 integer profile; no division/zero-divisor, rounding or saturation behavior is implied."
+    },
+    {
+      "id": "Divide",
+      "classification": "Deferred",
+      "native": "Unsupported",
+      "m15Native": "Unsupported",
+      "m15Verilog": "Unsupported",
+      "m15Vhdl": "Unsupported",
+      "reason": "Not admitted in the initial M15 integer profile; no division/zero-divisor, rounding or saturation behavior is implied."
+    },
+    {
+      "id": "Remainder",
+      "classification": "Deferred",
+      "native": "Unsupported",
+      "m15Native": "Unsupported",
+      "m15Verilog": "Unsupported",
+      "m15Vhdl": "Unsupported",
+      "reason": "Not admitted in the initial M15 integer profile; no division/zero-divisor, rounding or saturation behavior is implied."
+    },
+    {
+      "id": "RotateLeft",
+      "classification": "Deferred",
+      "native": "Unsupported",
+      "m15Native": "Unsupported",
+      "m15Verilog": "Unsupported",
+      "m15Vhdl": "Unsupported",
+      "reason": "Not admitted in the initial M15 integer profile; no division/zero-divisor, rounding or saturation behavior is implied."
+    },
+    {
+      "id": "RotateRight",
+      "classification": "Deferred",
+      "native": "Unsupported",
+      "m15Native": "Unsupported",
+      "m15Verilog": "Unsupported",
+      "m15Vhdl": "Unsupported",
+      "reason": "Not admitted in the initial M15 integer profile; no division/zero-divisor, rounding or saturation behavior is implied."
+    },
+    {
+      "id": "SaturatingAdd",
+      "classification": "Deferred",
+      "native": "Unsupported",
+      "m15Native": "Unsupported",
+      "m15Verilog": "Unsupported",
+      "m15Vhdl": "Unsupported",
+      "reason": "Not admitted in the initial M15 integer profile; no division/zero-divisor, rounding or saturation behavior is implied."
+    },
+    {
+      "id": "Round",
+      "classification": "Deferred",
+      "native": "Unsupported",
+      "m15Native": "Unsupported",
+      "m15Verilog": "Unsupported",
+      "m15Vhdl": "Unsupported",
+      "reason": "Not admitted in the initial M15 integer profile; no division/zero-divisor, rounding or saturation behavior is implied."
+    },
+    {
+      "id": "Saturate",
+      "classification": "Deferred",
+      "native": "Unsupported",
+      "m15Native": "Unsupported",
+      "m15Verilog": "Unsupported",
+      "m15Vhdl": "Unsupported",
+      "reason": "Not admitted in the initial M15 integer profile; no division/zero-divisor, rounding or saturation behavior is implied."
+    }
+  ],
+  "multiply": {
+    "sameSignRequired": true,
+    "fullWidth": "wa+wb",
+    "narrowWidth": "1<=K<wa+wb",
+    "narrowRule": "full precision then low K bits modulo 2^K",
+    "unknownRule": "Any X/Z multiplicand yields all X, including 0 times unknown",
+    "addedCycles": 0,
+    "workCharge": "Charge at least wa*wb+wa+wb+resultWidth before allocation/evaluation; charge full precision for narrowed results",
+    "scratchBits": "Reserve at least wa+wb+resultWidth in addition to stored operands; checked arithmetic and cancellation"
+  },
+  "shifts": {
+    "count": "Unsigned Bits or nonnegative bound integer constant; compare against width before host-int conversion",
+    "width": "Same as input",
+    "sign": "Preserved; arithmetic-right requires signed input",
+    "unknownCount": "All X",
+    "movedUnknowns": "Preserve each moved 0/1/X/Z bit",
+    "leftFill": "0",
+    "logicalRightFill": "0",
+    "arithmeticRightFill": "Actual original sign state, including X or Z",
+    "atOrBeyondWidth": "All fill bits; no CLR masking",
+    "addedCycles": 0,
+    "constantCountMaximum": 2147483647
+  },
+  "latency": {
+    "baseline": "Combinational; no implicit register, pipeline, buffer or DSP",
+    "explicitMetadata": [
+      "clock",
+      "reset",
+      "cycles",
+      "initiationInterval",
+      "enable",
+      "stall",
+      "capacity",
+      "abort",
+      "resources"
+    ],
+    "fixedPipeline": "Separate declared capability, not inferred from an arithmetic expression",
+    "variableLatency": "Separate ready/valid behavioral contract owned by M16; no automatic progress without environment assumptions"
+  },
+  "limits": {
+    "nativeWidth": 1048576,
+    "hdlWidthInitial": 4096,
+    "instances": 256,
+    "hierarchyDepth": 32,
+    "aggregateArrayLength": 256,
+    "expansionWork": 100000,
+    "modelElements": 100000,
+    "canonicalCharacters": 16777216,
+    "defaultRuntimeBitWork": 10000000,
+    "defaultRuntimeStoredBits": 4194304,
+    "zeroArrayOrRepeat": "Allowed only with otherwise valid observable driven parent; no zero-width values or empty equivalence",
+    "boundFailure": "Checked before allocation; located non-success, cancellation and all-or-nothing output; backend-specific lower bounds remain explicit",
+    "expressionDepth": 128
+  },
+  "provenance": {
+    "logicalKeys": [
+      "declaration",
+      "block",
+      "actualIndex",
+      "selectedBranch",
+      "member",
+      "instanceParent"
+    ],
+    "forbiddenLogicalKeyIngredients": [
+      "sourceHash",
+      "sourceOffset",
+      "enumerationOrdinal",
+      "totalSiblingCount"
+    ],
+    "contentIdentityIncludes": [
+      "sourceHashes",
+      "actualParameterBindings",
+      "rangeBoundsDirection",
+      "selectedBranches",
+      "originCatalog",
+      "executableTopology"
+    ],
+    "historicalOrigin": "Unavailable unless original verified metadata supplies it",
+    "oldWirePolicy": "Retain closed v1; add versioned compatible profile dispatch, never inject fields into old documents"
+  },
+  "sourceAndWitnessContract": "docs/native/m15-profile.md",
+  "witnessSpecification": "specs/native/m15/witnesses-v1.json",
+  "operatorOracle": "tools/native/m15-reference.py",
+  "operatorCases": "specs/native/m15/operator-cases-v1.json",
+  "frozenLegacyInputs": {
+    "specs/export/verilog/expression-vectors.json": "9fead97952761212d4d9f7c6ade01ff975ca23325055b31fa29d88455b4722a4",
+    "specs/export/verilog/expression-manifest.json": "06bfae11f90116befb15eb38e24a7496659e8b4630c331ab2cfbb293468efadd",
+    "specs/export/verilog/expression-expectations.json": "f90ffe099bfd14c3ad79c0f288e9a36835c79e659aa26c56f6e09f0dfc5b96a5",
+    "specs/export/verilog/manifest.json": "1395b8e438fd2bcd5915207bd8c3d57111103b2f3065738c50be7fd6e59e1e1f",
+    "specs/export/verilog/cases.json": "5cbbe2c4471eaa880af6d42b34df058e33a38439118e3ebda5740d4bd65e6eae",
+    "specs/export/vhdl/expression-manifest.json": "891d77cc809cee7c29d03a7d28e0e3020b0f3bbe0a2a5dbb6ad07f9d97180371",
+    "specs/export/vhdl/manifest.json": "773182f852e33e6ee1fbf78e60c8b286090b24710b4a807c1b04e77a47886524",
+    "specs/export/vhdl/profile-manifest.json": "185786a705fbf32578058bafe1e95f1b4af16d38003046be6790012dcb6b65d1",
+    "specs/traces/schemas/contracts.v1.json": "54e1db376fb18f3ec86e0a77e06397bab695b04b5ae7eb3812af89aee38d9e98",
+    "src/CSharpHDL.Vhdl/Resources/chdl_rules.vhd": "0cd0d9b1cf4a8cef8ca984b8914e71c9d7f0ae92da20c4d0c526ee498bb3bac9"
+  },
+  "publicCapabilityClaimedByThisContract": false,
+  "hardwareActionAuthorized": false,
+  "packagePublicationAuthorized": false,
+  "sourceIntrinsics": {
+    "MultiplyFull": "Hw.To<Result>.MultiplyFull<A,B>(a,b); result width must equal wa+wb",
+    "MultiplyNarrow": "Hw.To<Result>.MultiplyNarrow<A,B>(a,b); 1<=result width<wa+wb",
+    "ShiftLeft": "Hw.ShiftLeft(value, unsignedCount) or nonnegative bound int constant",
+    "LogicalShiftRight": "Hw.LogicalShiftRight(value, unsignedCount) or nonnegative bound int constant",
+    "ArithmeticShiftRight": "Hw.ArithmeticShiftRight(signedValue, unsignedCount) or nonnegative bound int constant"
+  },
+  "nativeRulesExtension": "Legacy exact scheduler contract followed by ;extension=m15-v1",
+  "contractDigestDefinition": "SHA256 of these exact checked-in UTF8/LF bytes; this file has no self-hash. Referenced normative inputs are pinned before publication; live capability qualification belongs to separate records.",
+  "nativeRules": "clock=exact-0-to-1;init=X;comb=startup;read=old-snapshot;write=staged-last;commit=simultaneous;phase=intake,pre-commit,commit,propagate,settled;time=uint128-fs;delta=32-final-no-change;reset=sync-active-high-mux-priority;extension=m15-v1",
+  "legacyProfile": {
+    "schema": 1,
+    "id": "m02-v1",
+    "semantics": "m01-v1",
+    "contractHash": "2d94e9b3077d9f4c3df6041b6c59a8487c05212de68e4c11b6eec7da53fe5ee2",
+    "nativeRules": "clock=exact-0-to-1;init=X;comb=startup;read=old-snapshot;write=staged-last;commit=simultaneous;phase=intake,pre-commit,commit,propagate,settled;time=uint128-fs;delta=32-final-no-change;reset=sync-active-high-mux-priority",
+    "frontend": "m02-frontend-v1"
+  },
+  "normativeInputs": {
+    "docs/native/m15-profile.md": "d58815937a9339f65c7a06cbb2cfe40e229a11c9b223296e752258d2780af2a1",
+    "specs/native/m15/witnesses-v1.json": "17f6974bd5dd38ec50544adac0204819acda3d54e7eaccdafe66d5a6dca12782",
+    "tools/native/m15-reference.py": "df0458147c59efe0e19eb728f167f9536f8607334858fadd36cc83370ec11bcb",
+    "specs/native/m15/operator-cases-v1.json": "93af40c0fffcebc627328e1af8dd6b3f837fb4886ce9c70b0ccb319f7e5dcbb3",
+    "tools/native/verify-m15-contract.py": "440f974cf868b94ce69825e4f91b52faea278bb7ab7e411b68af8dd896cc362b"
+  }
+}

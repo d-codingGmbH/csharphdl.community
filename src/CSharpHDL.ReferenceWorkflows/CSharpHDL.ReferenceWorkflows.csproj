@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.ReferenceWorkflows.Tests</_Parameter1></AssemblyAttribute>
+    <ProjectReference Include="../CSharpHDL.Runner.Native/CSharpHDL.Runner.Native.csproj" />
+    <ProjectReference Include="../CSharpHDL.Verilog/CSharpHDL.Verilog.csproj" />
+    <ProjectReference Include="../CSharpHDL.Vhdl/CSharpHDL.Vhdl.csproj" />
+    <ProjectReference Include="../CSharpHDL.Eda/CSharpHDL.Eda.csproj" />
+    <ProjectReference Include="../CSharpHDL.Verilog.Tools/CSharpHDL.Verilog.Tools.csproj" />
+    <ProjectReference Include="../CSharpHDL.Vhdl.Tools/CSharpHDL.Vhdl.Tools.csproj" />
+    <EmbeddedResource Include="../../specs/native/m17/board-profile-v1.json" LogicalName="Board.BoardProfile.v1.json" />
+    <EmbeddedResource Include="../../specs/native/m17/profile-v1.json" LogicalName="Board.NativeProfile.v1.json" />
+    <EmbeddedResource Include="../../specs/native/m17/reference-v1.json" LogicalName="Board.NativeReference.v1.json" />
+    <EmbeddedResource Include="SourceInputs.json" LogicalName="Board.SourceInputs.v1.json" />
+    <EmbeddedResource Include="FunctionalGoals.v1.json" LogicalName="Board.FunctionalGoals.v1.json" />
+  </ItemGroup>
+</Project>

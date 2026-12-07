@@ -1,0 +1,1961 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "chdl.vhdl.invoke-schema.v1",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.invoke.v1"
+        },
+        "operation": {
+          "const": "describe"
+        }
+      },
+      "required": [
+        "schema",
+        "operation"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.invoke.v1"
+        },
+        "operation": {
+          "const": "capabilities"
+        }
+      },
+      "required": [
+        "schema",
+        "operation"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.invoke.v1"
+        },
+        "operation": {
+          "const": "execute"
+        },
+        "request": {
+          "$ref": "#/$defs/request"
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "request"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "checkId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "guid": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "time": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 39,
+      "pattern": "^(0|[1-9][0-9]*)$"
+    },
+    "seed": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "pattern": "^(0|[1-9][0-9]*)$"
+    },
+    "parameters": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "maxLength": 128
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          }
+        ]
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "properties": {
+        "algorithm": {
+          "const": "sha256"
+        },
+        "payloadHash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "algorithm",
+        "payloadHash"
+      ],
+      "additionalProperties": false
+    },
+    "type": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "signed": {
+          "type": "boolean"
+        },
+        "domain": {
+          "enum": [
+            "Logic4",
+            "Bits4",
+            "Predicate"
+          ]
+        }
+      },
+      "required": [
+        "width",
+        "signed",
+        "domain"
+      ],
+      "additionalProperties": false
+    },
+    "value": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "signed": {
+          "type": "boolean"
+        },
+        "domain": {
+          "enum": [
+            "Logic4",
+            "Bits4",
+            "Predicate"
+          ]
+        },
+        "bits": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "pattern": "^[01XZ]+$"
+        }
+      },
+      "required": [
+        "width",
+        "signed",
+        "domain",
+        "bits"
+      ],
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "hash": {
+          "$ref": "#/$defs/hash"
+        },
+        "utf16Length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        }
+      },
+      "required": [
+        "path",
+        "hash",
+        "utf16Length"
+      ],
+      "additionalProperties": false
+    },
+    "span": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "hash": {
+          "$ref": "#/$defs/hash"
+        },
+        "sourceUtf16Length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        }
+      },
+      "required": [
+        "path",
+        "hash",
+        "sourceUtf16Length",
+        "start",
+        "length"
+      ],
+      "additionalProperties": false
+    },
+    "generated": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/path"
+        },
+        "hash": {
+          "$ref": "#/$defs/hash"
+        },
+        "fileByteLength": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "startByte": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "lengthBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        }
+      },
+      "required": [
+        "file",
+        "hash",
+        "fileByteLength",
+        "startByte",
+        "lengthBytes",
+        "line",
+        "column"
+      ],
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "nativeSchema": {
+          "const": 1
+        },
+        "irProfile": {
+          "const": "m02-v1"
+        },
+        "semantics": {
+          "const": "m01-v1"
+        },
+        "nativeDigest": {
+          "const": "2d94e9b3077d9f4c3df6041b6c59a8487c05212de68e4c11b6eec7da53fe5ee2"
+        },
+        "modelId": {
+          "$ref": "#/$defs/hash"
+        },
+        "contentHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "sourceCatalogHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "buildInputFingerprint": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "nativeSchema",
+        "irProfile",
+        "semantics",
+        "nativeDigest",
+        "modelId",
+        "contentHash",
+        "sourceCatalogHash",
+        "buildInputFingerprint"
+      ],
+      "additionalProperties": false
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "maxModelBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "maxModelElements": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "maxInstances": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "maxInstanceDepth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "maxStorage": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "maxProcesses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "maxWidth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "maxExpressionDepth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "maxLoweringWork": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000000
+        },
+        "maxLoweringMilliseconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "maxGeneratedFiles": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "maxGeneratedBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "maxMapBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "maxManifestBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "maxRequestBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "maxReportBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 131072
+        },
+        "maxExcerptUtf16": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        },
+        "maxInputBatches": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "maxInputEvents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "maxObservationRecords": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "maxChecks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "maxDeltaRounds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "maxToolInputBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2097152
+        },
+        "maxToolStdoutBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "maxToolStderrBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "maxCompileMilliseconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "maxSimulationMilliseconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "maxOperationMilliseconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30000
+        },
+        "maxTerminateMilliseconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "maxOwnedObjects": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "maxStoreBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 33554432
+        },
+        "maxWorkdirBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8388608
+        },
+        "maxStoreAgeSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "maxPhysicalTimeFs": {
+          "const": "9223372036854775807"
+        },
+        "maxDesignUnits": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "maxLibraries": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "maxSelectedToolFiles": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        },
+        "maxToolComponentBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 83886080
+        },
+        "maxForeignSettleDeltas": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        }
+      },
+      "required": [
+        "maxModelBytes",
+        "maxModelElements",
+        "maxInstances",
+        "maxInstanceDepth",
+        "maxStorage",
+        "maxProcesses",
+        "maxWidth",
+        "maxExpressionDepth",
+        "maxLoweringWork",
+        "maxLoweringMilliseconds",
+        "maxGeneratedFiles",
+        "maxGeneratedBytes",
+        "maxMapBytes",
+        "maxManifestBytes",
+        "maxRequestBytes",
+        "maxReportBytes",
+        "maxExcerptUtf16",
+        "maxInputBatches",
+        "maxInputEvents",
+        "maxObservationRecords",
+        "maxChecks",
+        "maxDeltaRounds",
+        "maxToolInputBytes",
+        "maxToolStdoutBytes",
+        "maxToolStderrBytes",
+        "maxCompileMilliseconds",
+        "maxSimulationMilliseconds",
+        "maxOperationMilliseconds",
+        "maxTerminateMilliseconds",
+        "maxOwnedObjects",
+        "maxStoreBytes",
+        "maxWorkdirBytes",
+        "maxStoreAgeSeconds",
+        "maxPhysicalTimeFs",
+        "maxDesignUnits",
+        "maxLibraries",
+        "maxSelectedToolFiles",
+        "maxToolComponentBytes",
+        "maxForeignSettleDeltas"
+      ],
+      "additionalProperties": false
+    },
+    "configuration": {
+      "type": "object",
+      "properties": {
+        "profile": {
+          "const": "m09-vhdl-2008-v1"
+        },
+        "dialect": {
+          "const": "IEEE1076-2008"
+        },
+        "clockStrategy": {
+          "const": "exact-event-last-value-v1"
+        },
+        "layout": {
+          "const": "ReadableFlattened"
+        },
+        "sourceComments": {
+          "type": "boolean"
+        },
+        "initialization": {
+          "const": "SourceOrUnknown"
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        },
+        "domainProfile": {
+          "const": "m09-native-01xz-v1"
+        },
+        "observationProfile": {
+          "const": "m09-vhdl-observation-v1"
+        },
+        "libraryPolicy": {
+          "const": "selected-fresh-work-v1"
+        }
+      },
+      "required": [
+        "profile",
+        "dialect",
+        "clockStrategy",
+        "layout",
+        "sourceComments",
+        "initialization",
+        "limits",
+        "domainProfile",
+        "observationProfile",
+        "libraryPolicy"
+      ],
+      "additionalProperties": false
+    },
+    "identity": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/model"
+        },
+        "exporterImplementationHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "configurationHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "parametersHash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "model",
+        "exporterImplementationHash",
+        "configurationHash",
+        "parametersHash"
+      ],
+      "additionalProperties": false
+    },
+    "reference": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "vhdl",
+            "map",
+            "manifest",
+            "receipt",
+            "nativeResult",
+            "nativeInputs"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/hash"
+        },
+        "sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "sha256",
+        "byteLength"
+      ],
+      "additionalProperties": false
+    },
+    "nativeOriginal": {
+      "type": "object",
+      "properties": {
+        "resourceId": {
+          "$ref": "#/$defs/id"
+        },
+        "ownerId": {
+          "$ref": "#/$defs/guid"
+        },
+        "runId": {
+          "$ref": "#/$defs/guid"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/guid"
+        },
+        "result": {
+          "$ref": "#/$defs/reference"
+        },
+        "inputs": {
+          "$ref": "#/$defs/reference"
+        }
+      },
+      "required": [
+        "resourceId",
+        "ownerId",
+        "runId",
+        "attemptId",
+        "result",
+        "inputs"
+      ],
+      "additionalProperties": false
+    },
+    "comparisonContext": {
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "$ref": "#/$defs/id"
+        },
+        "trustedPlanIdentity": {
+          "$ref": "#/$defs/hash"
+        },
+        "concreteInputsHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "checkSpecHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "goalHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "assumptionsHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "observationProfile": {
+          "const": "m09-vhdl-observation-v1"
+        },
+        "observationProfileHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "toolProfileHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "seed": {
+          "$ref": "#/$defs/seed"
+        },
+        "requiredSamples": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "original": {
+          "$ref": "#/$defs/nativeOriginal"
+        }
+      },
+      "required": [
+        "caseId",
+        "trustedPlanIdentity",
+        "concreteInputsHash",
+        "checkSpecHash",
+        "goalHash",
+        "assumptionsHash",
+        "observationProfile",
+        "observationProfileHash",
+        "toolProfileHash",
+        "seed",
+        "requiredSamples",
+        "original"
+      ],
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.request.v1"
+        },
+        "operation": {
+          "enum": [
+            "export",
+            "validate",
+            "compare",
+            "inspect"
+          ]
+        },
+        "resourceId": {
+          "$ref": "#/$defs/id"
+        },
+        "model": {
+          "$ref": "#/$defs/model"
+        },
+        "exporterImplementationHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "configuration": {
+          "$ref": "#/$defs/configuration"
+        },
+        "parameters": {
+          "$ref": "#/$defs/parameters"
+        },
+        "artifactId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolProfileHash": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "comparison": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/comparisonContext"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "resourceId",
+        "model",
+        "exporterImplementationHash",
+        "configuration",
+        "parameters",
+        "artifactId",
+        "toolProfileHash",
+        "comparison"
+      ],
+      "additionalProperties": false
+    },
+    "diagnosticItem": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/id"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "elementId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "instanceId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "generated": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/generated"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contextComplete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "elementId",
+        "instanceId",
+        "source",
+        "generated",
+        "contextComplete"
+      ],
+      "additionalProperties": false
+    },
+    "diagnostic": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.diagnostic.v1"
+        },
+        "requestIdentity": {
+          "$ref": "#/$defs/hash"
+        },
+        "operation": {
+          "enum": [
+            "export",
+            "validate",
+            "compare",
+            "inspect"
+          ]
+        },
+        "status": {
+          "enum": [
+            "InvalidRequest",
+            "UnsupportedModel",
+            "RejectedModel",
+            "StaleSource",
+            "UnsupportedComparison",
+            "MissingTool",
+            "ToolMismatch",
+            "StandardRejected",
+            "AnalysisFailed",
+            "ToolFailed",
+            "NativeNonSuccess",
+            "ForeignContext",
+            "InvalidResult",
+            "Canceled",
+            "TimedOut",
+            "ResourceLimit",
+            "IntegrityMismatch",
+            "OwnershipMismatch",
+            "Incomplete",
+            "Unavailable",
+            "ElaborationFailed",
+            "LibraryRejected"
+          ]
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/diagnosticItem"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "requestIdentity",
+        "operation",
+        "status",
+        "diagnostics",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "file": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "byteLength"
+      ],
+      "additionalProperties": false
+    },
+    "manifest": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.manifest.v1"
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "configuration": {
+          "$ref": "#/$defs/configuration"
+        },
+        "parameters": {
+          "$ref": "#/$defs/parameters"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "map": {
+          "$ref": "#/$defs/reference"
+        },
+        "artifactSetHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "identity",
+        "configuration",
+        "parameters",
+        "sources",
+        "files",
+        "map",
+        "artifactSetHash",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "instance": {
+      "type": "object",
+      "properties": {
+        "instanceId": {
+          "$ref": "#/$defs/hash"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "declaration": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "source": {
+          "$ref": "#/$defs/span"
+        }
+      },
+      "required": [
+        "instanceId",
+        "path",
+        "declaration",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "mapping": {
+      "type": "object",
+      "properties": {
+        "elementId": {
+          "$ref": "#/$defs/hash"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/hash"
+        },
+        "kind": {
+          "enum": [
+            "Storage",
+            "Expression",
+            "Process",
+            "Statement",
+            "Connection",
+            "Local"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "type": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/type"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "canonicalCellId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/span"
+        },
+        "generated": {
+          "$ref": "#/$defs/generated"
+        }
+      },
+      "required": [
+        "elementId",
+        "instanceId",
+        "kind",
+        "key",
+        "type",
+        "canonicalCellId",
+        "source",
+        "generated"
+      ],
+      "additionalProperties": false
+    },
+    "map": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.map.v1"
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "instances": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/instance"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "mappings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mapping"
+          },
+          "minItems": 1,
+          "maxItems": 8192
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "identity",
+        "sources",
+        "files",
+        "instances",
+        "mappings",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "receipt": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.receipt.v1"
+        },
+        "resourceId": {
+          "$ref": "#/$defs/id"
+        },
+        "ownerId": {
+          "$ref": "#/$defs/guid"
+        },
+        "exportId": {
+          "$ref": "#/$defs/guid"
+        },
+        "requestIdentity": {
+          "$ref": "#/$defs/hash"
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "manifest": {
+          "$ref": "#/$defs/reference"
+        },
+        "artifactSetHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "publicationComplete": {
+          "const": true
+        },
+        "publishedUtc": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "expiresUtc": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "resourceId",
+        "ownerId",
+        "exportId",
+        "requestIdentity",
+        "identity",
+        "manifest",
+        "artifactSetHash",
+        "publicationComplete",
+        "publishedUtc",
+        "expiresUtc",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "sample": {
+      "type": "object",
+      "properties": {
+        "checkId": {
+          "$ref": "#/$defs/checkId"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/hash"
+        },
+        "storageId": {
+          "$ref": "#/$defs/hash"
+        },
+        "time": {
+          "$ref": "#/$defs/time"
+        },
+        "phase": {
+          "enum": [
+            "StartupSettled",
+            "PreCommit",
+            "Settled"
+          ]
+        },
+        "expected": {
+          "$ref": "#/$defs/value"
+        },
+        "actual": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/value"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "Match",
+            "Mismatch",
+            "Unevaluated"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/span"
+        },
+        "generated": {
+          "$ref": "#/$defs/generated"
+        }
+      },
+      "required": [
+        "checkId",
+        "instanceId",
+        "storageId",
+        "time",
+        "phase",
+        "expected",
+        "actual",
+        "state",
+        "source",
+        "generated"
+      ],
+      "additionalProperties": false
+    },
+    "comparison": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.comparison.v1"
+        },
+        "requestIdentity": {
+          "$ref": "#/$defs/hash"
+        },
+        "receiptId": {
+          "$ref": "#/$defs/hash"
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "context": {
+          "$ref": "#/$defs/comparisonContext"
+        },
+        "status": {
+          "enum": [
+            "Equivalent",
+            "NotEquivalent",
+            "UnsupportedComparison",
+            "MissingTool",
+            "ToolMismatch",
+            "StandardRejected",
+            "AnalysisFailed",
+            "ToolFailed",
+            "NativeNonSuccess",
+            "StaleSource",
+            "ForeignContext",
+            "InvalidResult",
+            "Canceled",
+            "TimedOut",
+            "ResourceLimit",
+            "IntegrityMismatch",
+            "OwnershipMismatch",
+            "Incomplete",
+            "Unavailable",
+            "ElaborationFailed",
+            "LibraryRejected"
+          ]
+        },
+        "nativeOutcome": {
+          "enum": [
+            "Completed",
+            "AssertionFailed",
+            "Canceled",
+            "TimedOut",
+            "ResourceLimit",
+            "Invalid",
+            "Incomplete",
+            "Unavailable"
+          ]
+        },
+        "nativeGoalSatisfied": {
+          "type": "boolean"
+        },
+        "requiredSamples": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "comparedSamples": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8192
+        },
+        "mismatchCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8192
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sample"
+          },
+          "minItems": 0,
+          "maxItems": 256
+        },
+        "contextClipped": {
+          "type": "boolean"
+        },
+        "diagnostic": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/diagnosticItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "requestIdentity",
+        "receiptId",
+        "identity",
+        "context",
+        "status",
+        "nativeOutcome",
+        "nativeGoalSatisfied",
+        "requiredSamples",
+        "comparedSamples",
+        "mismatchCount",
+        "records",
+        "contextClipped",
+        "diagnostic",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "validation": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.validation.v1"
+        },
+        "requestIdentity": {
+          "$ref": "#/$defs/hash"
+        },
+        "receiptId": {
+          "$ref": "#/$defs/hash"
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "toolProfileHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "status": {
+          "enum": [
+            "Validated",
+            "StandardRejected",
+            "AnalysisFailed",
+            "MissingTool",
+            "ToolMismatch",
+            "Canceled",
+            "TimedOut",
+            "ResourceLimit",
+            "IntegrityMismatch",
+            "OwnershipMismatch",
+            "Incomplete",
+            "Unavailable",
+            "ElaborationFailed",
+            "LibraryRejected"
+          ]
+        },
+        "standardChecked": {
+          "type": "boolean"
+        },
+        "analysisExecuted": {
+          "type": "boolean"
+        },
+        "diagnostic": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/diagnosticItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        },
+        "elaborationExecuted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "schema",
+        "requestIdentity",
+        "receiptId",
+        "identity",
+        "toolProfileHash",
+        "status",
+        "standardChecked",
+        "analysisExecuted",
+        "diagnostic",
+        "recordIntegrity",
+        "elaborationExecuted"
+      ],
+      "additionalProperties": false
+    },
+    "capability": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.capability.v1"
+        },
+        "profile": {
+          "const": "m09-vhdl-2008-v1"
+        },
+        "exporterImplementationHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "supportedSchemas": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "minItems": 10,
+          "maxItems": 10
+        },
+        "contractValidationAvailable": {
+          "const": true
+        },
+        "exportAvailable": {
+          "type": "boolean"
+        },
+        "analysisValidationAvailable": {
+          "type": "boolean"
+        },
+        "comparisonAvailable": {
+          "type": "boolean"
+        },
+        "inspectionAvailable": {
+          "type": "boolean"
+        },
+        "simulatorPrerequisite": {
+          "enum": [
+            "NotInspected",
+            "Missing",
+            "Qualified",
+            "Mismatch"
+          ]
+        },
+        "currentSourceAdmission": {
+          "enum": [
+            "NotAdmitted",
+            "Admitted",
+            "Rejected",
+            "Stale"
+          ]
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        },
+        "language": {
+          "const": "VHDL-2008"
+        },
+        "domainProfile": {
+          "const": "m09-native-01xz-v1"
+        },
+        "observationProfile": {
+          "const": "m09-vhdl-observation-v1"
+        },
+        "profileOperations": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "Literal",
+              "Read",
+              "Q",
+              "Local",
+              "Not",
+              "And",
+              "Or",
+              "Xor",
+              "Add",
+              "Equal",
+              "ExactEqual",
+              "Mux",
+              "Is0",
+              "Is1",
+              "IsX",
+              "IsZ",
+              "Slice",
+              "Concat",
+              "ZeroExtend",
+              "SignExtend",
+              "Truncate",
+              "AsSigned",
+              "AsUnsigned"
+            ]
+          },
+          "minItems": 23,
+          "maxItems": 23,
+          "uniqueItems": true
+        },
+        "unsupportedReasons": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "InvalidRequest",
+              "UnsupportedModel",
+              "RejectedModel",
+              "StaleSource",
+              "UnsupportedComparison",
+              "MissingTool",
+              "ToolMismatch",
+              "StandardRejected",
+              "AnalysisFailed",
+              "ElaborationFailed",
+              "LibraryRejected",
+              "ToolFailed",
+              "NativeNonSuccess",
+              "ForeignContext",
+              "InvalidResult",
+              "Canceled",
+              "TimedOut",
+              "ResourceLimit",
+              "IntegrityMismatch",
+              "OwnershipMismatch",
+              "Incomplete",
+              "Unavailable"
+            ]
+          },
+          "minItems": 22,
+          "maxItems": 22,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "schema",
+        "profile",
+        "exporterImplementationHash",
+        "supportedSchemas",
+        "contractValidationAvailable",
+        "exportAvailable",
+        "analysisValidationAvailable",
+        "comparisonAvailable",
+        "inspectionAvailable",
+        "simulatorPrerequisite",
+        "currentSourceAdmission",
+        "limits",
+        "recordIntegrity",
+        "language",
+        "domainProfile",
+        "observationProfile",
+        "profileOperations",
+        "unsupportedReasons"
+      ],
+      "additionalProperties": false
+    },
+    "planCell": {
+      "type": "object",
+      "properties": {
+        "elementId": {
+          "$ref": "#/$defs/hash"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/hash"
+        },
+        "canonicalCellId": {
+          "$ref": "#/$defs/hash"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "canonicalName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "type": {
+          "$ref": "#/$defs/type"
+        },
+        "port": {
+          "enum": [
+            "Internal",
+            "Input",
+            "Output"
+          ]
+        },
+        "owner": {
+          "enum": [
+            "ExternalInput",
+            "Combinational",
+            "Clocked",
+            "Unwritten"
+          ]
+        },
+        "ownerId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/span"
+        }
+      },
+      "required": [
+        "elementId",
+        "instanceId",
+        "canonicalCellId",
+        "name",
+        "canonicalName",
+        "type",
+        "port",
+        "owner",
+        "ownerId",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "planStructure": {
+      "type": "object",
+      "properties": {
+        "entity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+        },
+        "architecture": {
+          "const": "rtl"
+        },
+        "library": {
+          "const": "chdl_work"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "clockId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "storage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/planCell"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "processes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/hash"
+          },
+          "minItems": 0,
+          "maxItems": 128
+        },
+        "combinationalOrder": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/hash"
+          },
+          "minItems": 0,
+          "maxItems": 128
+        }
+      },
+      "required": [
+        "entity",
+        "architecture",
+        "library",
+        "files",
+        "clockId",
+        "storage",
+        "processes",
+        "combinationalOrder"
+      ],
+      "additionalProperties": false
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.plan.v1"
+        },
+        "identity": {
+          "$ref": "#/$defs/identity"
+        },
+        "structureHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "structure": {
+          "$ref": "#/$defs/planStructure"
+        },
+        "storageCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "processCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "identity",
+        "structureHash",
+        "structure",
+        "storageCount",
+        "processCount",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "toolFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 83886080
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "byteLength"
+      ],
+      "additionalProperties": false
+    },
+    "tool": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.vhdl.tool.v1"
+        },
+        "profile": {
+          "const": "m09-ghdl-llvm-2008-v1"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "backend": {
+          "const": "llvm-22.1.0"
+        },
+        "standard": {
+          "const": "08"
+        },
+        "ieee": {
+          "const": "standard"
+        },
+        "workLibrary": {
+          "const": "chdl_work"
+        },
+        "domainProfile": {
+          "const": "m09-native-01xz-v1"
+        },
+        "observationProfile": {
+          "const": "m09-vhdl-observation-v1"
+        },
+        "maxTimeFs": {
+          "const": "9223372036854775807"
+        },
+        "analysisFlags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/toolFile"
+          },
+          "minItems": 1,
+          "maxItems": 1024
+        },
+        "standardLibraries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/toolFile"
+          },
+          "minItems": 1,
+          "maxItems": 1024
+        },
+        "hostCompilerHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "sdkVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "profile",
+        "version",
+        "backend",
+        "standard",
+        "ieee",
+        "workLibrary",
+        "domainProfile",
+        "observationProfile",
+        "maxTimeFs",
+        "analysisFlags",
+        "files",
+        "standardLibraries",
+        "hostCompilerHash",
+        "sdkVersion",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

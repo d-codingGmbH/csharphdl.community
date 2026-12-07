@@ -1,0 +1,37 @@
+<Project>
+  <Target Name="CSharpHdlValidateInstalledNativeInputs" BeforeTargets="CoreCompile" Condition="'$(CSharpHdlCaptureCurrentInputs)' == 'true'">
+    <Error Condition="'$(CSharpHdlProfile)' != 'm17-v1'" Text="Current M17 input capture requires explicit CSharpHdlProfile=m17-v1." />
+    <Error Condition="'$(CSharpHdlSourceRoot)' == ''" Text="Current M17 input capture requires an explicit project-local CSharpHdlSourceRoot." />
+    <PropertyGroup>
+      <_ChdlNativeNormalizedSourceRoot Condition="'$(CSharpHdlSourceRoot)' != ''">$([MSBuild]::NormalizeDirectory('$(CSharpHdlSourceRoot)'))</_ChdlNativeNormalizedSourceRoot>
+      <_ChdlNativeNormalizedProjectRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)'))</_ChdlNativeNormalizedProjectRoot>
+    </PropertyGroup>
+    <Error Condition="'$(_ChdlNativeNormalizedSourceRoot)' != '$(_ChdlNativeNormalizedProjectRoot)'" Text="The installed R1 walkthrough source root must be the current project directory." />
+  </Target>
+  <Target Name="CSharpHdlCaptureInstalledNativeInputs" AfterTargets="Build" Condition="'$(CSharpHdlCaptureCurrentInputs)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_ChdlNativeReference Include="@(ReferencePathWithRefAssemblies)" />
+      <_ChdlNativeReferenceName Include="@(_ChdlNativeReference->'%(Filename)%(Extension)')" />
+      <_ChdlNativeOriginal Include="$(CSharpHdlSourceRoot)/h/*.cs" />
+      <_ChdlNativeProducer Include="@(Analyzer)" Condition="$([System.String]::Copy('%(Analyzer.Filename)').StartsWith('CSharpHDL.'))" />
+      <_ChdlNativeProducerName Include="@(_ChdlNativeProducer->'%(Filename)%(Extension)')" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_ChdlNativeReferenceName)"><Output TaskParameter="Filtered" ItemName="_ChdlNativeUniqueReferenceName" /></RemoveDuplicates>
+    <RemoveDuplicates Inputs="@(_ChdlNativeProducerName)"><Output TaskParameter="Filtered" ItemName="_ChdlNativeUniqueProducerName" /></RemoveDuplicates>
+    <Error Condition="'@(_ChdlNativeReference->Count())' == '0' or '@(_ChdlNativeReference->Count())' &gt; '256'" Text="Current compiler references must contain 1..256 actual CSC files." />
+    <Error Condition="'@(_ChdlNativeReferenceName->Count())' != '@(_ChdlNativeUniqueReferenceName->Count())'" Text="Current compiler reference filenames must be unique." />
+    <Error Condition="'@(_ChdlNativeProducer->Count())' != '4' or '@(_ChdlNativeUniqueProducerName->Count())' != '4'" Text="Current hardware analysis requires the actual four-file analyzer closure." />
+    <Error Condition="'@(_ChdlNativeOriginal->Count())' == '0' or '@(_ChdlNativeOriginal->Count())' &gt; '64'" Text="Current hardware sources must contain 1..64 files." />
+    <RemoveDir Directories="$(TargetDir)Current/References;$(TargetDir)Current/Producer;$(TargetDir)Current/h" />
+    <MakeDir Directories="$(TargetDir)Current/References;$(TargetDir)Current/Producer;$(TargetDir)Current/h" />
+    <Copy SourceFiles="@(_ChdlNativeReference)" DestinationFolder="$(TargetDir)Current/References" />
+    <Copy SourceFiles="@(_ChdlNativeProducer)" DestinationFolder="$(TargetDir)Current/Producer" />
+    <Copy SourceFiles="@(_ChdlNativeOriginal)" DestinationFolder="$(TargetDir)Current/h" />
+    <Copy SourceFiles="$(MSBuildProjectFullPath)" DestinationFiles="$(TargetDir)Current/Project.csproj" />
+    <WriteLinesToFile File="$(TargetDir)Current/References/manifest.txt" Lines="@(_ChdlNativeReferenceName)" Overwrite="true" Encoding="UTF-8" />
+    <WriteLinesToFile File="$(TargetDir)Current/Producer/manifest.txt" Lines="@(_ChdlNativeProducerName)" Overwrite="true" Encoding="UTF-8" />
+    <WriteLinesToFile File="$(TargetDir)Current/sources.txt" Lines="@(_ChdlNativeOriginal->'h/%(Filename)%(Extension)')" Overwrite="true" Encoding="UTF-8" />
+    <WriteLinesToFile File="$(TargetDir)Current/defines.txt" Lines="$(DefineConstants)" Overwrite="true" Encoding="UTF-8" />
+    <WriteLinesToFile File="$(TargetDir)Current/project-name.txt" Lines="$(MSBuildProjectFile)" Overwrite="true" Encoding="UTF-8" />
+  </Target>
+</Project>

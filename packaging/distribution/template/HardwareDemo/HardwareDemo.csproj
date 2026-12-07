@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Deterministic>true</Deterministic>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <CSharpHdlProfile>m17-v1</CSharpHdlProfile>
+    <CSharpHdlSourceRoot>$(MSBuildProjectDirectory)</CSharpHdlSourceRoot>
+    <CSharpHdlCaptureCurrentInputs>true</CSharpHdlCaptureCurrentInputs>
+    <!-- Hardware instance fields are inert descriptions, never CLR instances. -->
+    <NoWarn>$(NoWarn);CS8618</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CSharpHDL.Compiler.Sdk" Version="[1.0.0]" PrivateAssets="all" />
+    <PackageReference Include="CSharpHDL.Compiler" Version="[1.0.0]" />
+    <PackageReference Include="CSharpHDL.Runtime" Version="[1.0.0]" />
+    <PackageReference Include="CSharpHDL.Registers" Version="[1.0.0]" />
+    <PackageReference Include="CSharpHDL.Runner.Native" Version="[1.0.0]" />
+    <PackageReference Include="CSharpHDL.Verilog" Version="[1.0.0]" />
+    <PackageReference Include="CSharpHDL.Vhdl" Version="[1.0.0]" />
+    <PackageReference Include="CSharpHDL.ReferenceWorkflows" Version="[1.0.0]" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="[5.0.0]" />
+    <None Update="profiles/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

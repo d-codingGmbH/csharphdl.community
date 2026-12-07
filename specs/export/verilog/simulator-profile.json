@@ -1,0 +1,47 @@
+{
+  "schema": "chdl-m08-icarus-profile-v1",
+  "host": "selected macOS arm64; system libraries are host prerequisites",
+  "version": "13.0 stable v13_0",
+  "componentPinsFile": "specs/frontend-probes/reference-tool-pins.json",
+  "componentPinsSha256": "1928dc5da6973bdacc720c1dd68493bd3a8c13109340ce73141ec83e94854411",
+  "component": "icarus",
+  "compilerFlags": [
+    "-g2001",
+    "-gno-xtypes",
+    "-gstrict-expr-width",
+    "-gno-specify",
+    "-gno-std-include",
+    "-gno-relative-include",
+    "-Wall"
+  ],
+  "target": "vvp",
+  "runtimeFlags": [
+    "-M-",
+    "-N"
+  ],
+  "toolPolicy": "Explicit existing pinned compiler/runtime only; -B and -M bind the qualified helper/plugin directories, no ambient override or implicit install. All 53 Icarus component files must match before and after execution.",
+  "clockStrategy": "exact-history-case-equality-v1",
+  "environment": [
+    "one root clock through admitted directed aliases",
+    "combinational dependency graph is acyclic",
+    "root clock has no path into any combinational RHS; reject comparison before launch if violated",
+    "DUT has no process delays, free-running clock, callback, file I/O or unsupported external construct",
+    "initial installation precedes one optional t=0 stimulus batch; at most one update per input per timestamp"
+  ],
+  "observation": "m08-rtl-observation-v1",
+  "recipe": "DUT explicit initial combinational body plus sensitivity body; typed blocking comb/local assignments, register nonblocking proposals. TB #0 first arms initial waits; installs initial inputs; #0 drains active combinational DAG; captures StartupSettled. Each batch changes nonclock inputs, #0 drains DAG, changes root clock, immediately displays PreCommit, queues Settled with $strobe. TB advances only to the next original integer timestamp, then ends naturally after the final event; NBA/active/Postponed drain with no extra physical finish tick.",
+  "timeUnitFs": "1",
+  "maxTimeFs": "9223372036854775807",
+  "sampleTransport": "M08|phase|canonical unsigned decimal femtoseconds|fixed sample key|width-padded %b 01xz text; strict reader validates width/alphabet then publishes uppercase 01XZ. Every expected unique coordinate must occur exactly once.",
+  "licenseNotice": {
+    "component": "Icarus Verilog",
+    "copying": "GPL version 2 text in pinned package COPYING",
+    "copyingSha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+    "policy": "Existing local qualification tool only; component redistribution and synthesis/hardware qualification are not decided here."
+  },
+  "primaryReferences": [
+    "https://steveicarus.github.io/iverilog/usage/command_line_flags.html",
+    "https://steveicarus.github.io/iverilog/usage/icarus_verilog_quirks.html",
+    "https://steveicarus.github.io/iverilog/usage/vvp_flags.html"
+  ]
+}

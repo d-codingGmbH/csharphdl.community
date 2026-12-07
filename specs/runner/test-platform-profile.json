@@ -1,0 +1,223 @@
+{
+  "schema": "chdl-m06-qualified-test-platform-profile-v1",
+  "id": "m06-xunit-vstest-v1",
+  "sdk": "10.0.403",
+  "targetFramework": "net10.0",
+  "language": "14.0",
+  "platformMode": "VSTest",
+  "rootTestModeUnchanged": true,
+  "framework": "xunit.v3.mtp-off/3.2.0",
+  "adapter": "xunit.runner.visualstudio/3.1.5",
+  "testSdk": "Microsoft.NET.Test.Sdk/18.0.1",
+  "zeroTestPolicy": "RunConfiguration.TreatNoTestsAsError=true; independently inspect required IDs/executed counts/TRX/sidecar as well; no zero-test success.",
+  "projection": {
+    "Passed": "framework Passed only after positive required native checks/explicit completion",
+    "otherSharedOutcomes": "framework Failed with typed sidecar/cause; never unnoticed skip",
+    "frameworkAbortWithoutCompleteSidecar": "Incomplete/nonpassing; outer framework termination is not a successfully captured shared cancellation/timeout"
+  },
+  "directPackages": [
+    {
+      "id": "Microsoft.NET.Test.Sdk",
+      "version": "18.0.1",
+      "referenceType": "Direct",
+      "contentHashSha512": "WNpu6vI2rA0pXY4r7NKxCN16XRWl5uHu6qjuyVLoDo6oYEggIQefrMjkRuibQHm/NslIUNCcKftvoWAN80MSAg==",
+      "licenseExpression": "MIT",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "nuspecSha256": "2dd29606329ec4f855d243329f56fad96b71cd315897a1f721eeb57f38f85290",
+      "packagePage": "https://www.nuget.org/packages/Microsoft.NET.Test.Sdk/18.0.1"
+    },
+    {
+      "id": "xunit.runner.visualstudio",
+      "version": "3.1.5",
+      "referenceType": "Direct",
+      "contentHashSha512": "tKi7dSTwP4m5m9eXPM2Ime4Kn7xNf4x4zT9sdLO/G4hZVnQCRiMTWoSZqI/pYTVeI27oPPqHBKYI/DjJ9GsYgA==",
+      "licenseExpression": "Apache-2.0",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "nuspecSha256": "0e34c46e1420cea8e5260772ff19bcb3d3faa7709136d2d3ba157f48a97362ba",
+      "packagePage": "https://www.nuget.org/packages/xunit.runner.visualstudio/3.1.5"
+    },
+    {
+      "id": "xunit.v3.mtp-off",
+      "version": "3.2.0",
+      "referenceType": "Direct",
+      "contentHashSha512": "ZR+BWqVXK9TyQrX2IxuL3M1hCggdzCijuawiaOGTzGiyjP8y7HU2PSnv9D9gkWtazfd0ouyYBTycYR3KH6uHxg==",
+      "licenseExpression": "Apache-2.0",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "nuspecSha256": "6ad0d78e34b662ea6daf152b273e12b5672181e49a496fad15ec8e0d7894c948",
+      "packagePage": "https://www.nuget.org/packages/xunit.v3.mtp-off/3.2.0"
+    }
+  ],
+  "packages": [
+    {
+      "id": "Microsoft.NET.Test.Sdk",
+      "version": "18.0.1",
+      "referenceType": "Direct",
+      "contentHashSha512": "WNpu6vI2rA0pXY4r7NKxCN16XRWl5uHu6qjuyVLoDo6oYEggIQefrMjkRuibQHm/NslIUNCcKftvoWAN80MSAg==",
+      "licenseExpression": "MIT",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "nuspecSha256": "2dd29606329ec4f855d243329f56fad96b71cd315897a1f721eeb57f38f85290",
+      "packagePage": "https://www.nuget.org/packages/Microsoft.NET.Test.Sdk/18.0.1"
+    },
+    {
+      "id": "xunit.runner.visualstudio",
+      "version": "3.1.5",
+      "referenceType": "Direct",
+      "contentHashSha512": "tKi7dSTwP4m5m9eXPM2Ime4Kn7xNf4x4zT9sdLO/G4hZVnQCRiMTWoSZqI/pYTVeI27oPPqHBKYI/DjJ9GsYgA==",
+      "licenseExpression": "Apache-2.0",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "nuspecSha256": "0e34c46e1420cea8e5260772ff19bcb3d3faa7709136d2d3ba157f48a97362ba",
+      "packagePage": "https://www.nuget.org/packages/xunit.runner.visualstudio/3.1.5"
+    },
+    {
+      "id": "xunit.v3.mtp-off",
+      "version": "3.2.0",
+      "referenceType": "Direct",
+      "contentHashSha512": "ZR+BWqVXK9TyQrX2IxuL3M1hCggdzCijuawiaOGTzGiyjP8y7HU2PSnv9D9gkWtazfd0ouyYBTycYR3KH6uHxg==",
+      "licenseExpression": "Apache-2.0",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "nuspecSha256": "6ad0d78e34b662ea6daf152b273e12b5672181e49a496fad15ec8e0d7894c948",
+      "packagePage": "https://www.nuget.org/packages/xunit.v3.mtp-off/3.2.0"
+    },
+    {
+      "id": "Microsoft.Bcl.AsyncInterfaces",
+      "version": "6.0.0",
+      "referenceType": "Transitive",
+      "contentHashSha512": "UcSjPsst+DfAdJGVDsu346FX0ci0ah+lw3WRtn18NUwEqRt70HaOQ7lI72vy3+1LxtqI3T5GWwV39rQSrCzAeg==",
+      "licenseExpression": "MIT",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "nuspecSha256": "3a965c424d56f1cee169d88cc9c04f2c04f01bd65f20147b26ac093d761beec9",
+      "packagePage": "https://www.nuget.org/packages/Microsoft.Bcl.AsyncInterfaces/6.0.0"
+    },
+    {
+      "id": "Microsoft.CodeCoverage",
+      "version": "18.0.1",
+      "referenceType": "Transitive",
+      "contentHashSha512": "O+utSr97NAJowIQT/OVp3Lh9QgW/wALVTP4RG1m2AfFP4IyJmJz0ZBmFJUsRQiAPgq6IRC0t8AAzsiPIsaUDEA==",
+      "licenseExpression": "MIT",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "nuspecSha256": "74de7a528b43919fc9bb6825ffe804e78fcdb5ce3f43e11d00a6ed7b92fbd662",
+      "packagePage": "https://www.nuget.org/packages/Microsoft.CodeCoverage/18.0.1"
+    },
+    {
+      "id": "Microsoft.TestPlatform.ObjectModel",
+      "version": "18.0.1",
+      "referenceType": "Transitive",
+      "contentHashSha512": "qT/mwMcLF9BieRkzOBPL2qCopl8hQu6A1P7JWAoj/FMu5i9vds/7cjbJ/LLtaiwWevWLAeD5v5wjQJ/l6jvhWQ==",
+      "licenseExpression": "MIT",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "nuspecSha256": "7e1022c4905b928b562395bd14a8a1c042c199efb6746715a2acf100a6604acc",
+      "packagePage": "https://www.nuget.org/packages/Microsoft.TestPlatform.ObjectModel/18.0.1"
+    },
+    {
+      "id": "Microsoft.TestPlatform.TestHost",
+      "version": "18.0.1",
+      "referenceType": "Transitive",
+      "contentHashSha512": "uDJKAEjFTaa2wHdWlfo6ektyoh+WD4/Eesrwb4FpBFKsLGehhACVnwwTI4qD3FrIlIEPlxdXg3SyrYRIcO+RRQ==",
+      "licenseExpression": "MIT",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "nuspecSha256": "57c5be863cc4a2c19a0a597c9ded5a474ddefb9fccdc1253e8fd6f01899e8165",
+      "packagePage": "https://www.nuget.org/packages/Microsoft.TestPlatform.TestHost/18.0.1"
+    },
+    {
+      "id": "Microsoft.Win32.Registry",
+      "version": "5.0.0",
+      "referenceType": "Transitive",
+      "contentHashSha512": "dDoKi0PnDz31yAyETfRntsLArTlVAVzUzCIvvEDsDsucrl33Dl8pIJG06ePTJTI3tGpeyHS9Cq7Foc/s4EeKcg==",
+      "licenseExpression": "MIT",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "nuspecSha256": "eb8c4b9d4ebe62d8528dec6ab2a752c2e3488f28f882a6c45a33dcc21eacc58e",
+      "packagePage": "https://www.nuget.org/packages/Microsoft.Win32.Registry/5.0.0"
+    },
+    {
+      "id": "Newtonsoft.Json",
+      "version": "13.0.3",
+      "referenceType": "Transitive",
+      "contentHashSha512": "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ==",
+      "licenseExpression": "MIT",
+      "licenseUrl": "https://licenses.nuget.org/MIT",
+      "nuspecSha256": "64aeffca22289eeb3bd32cbe72722ac878d2eadcee9f8885f17daa2e8357c518",
+      "packagePage": "https://www.nuget.org/packages/Newtonsoft.Json/13.0.3"
+    },
+    {
+      "id": "xunit.analyzers",
+      "version": "1.25.0",
+      "referenceType": "Transitive",
+      "contentHashSha512": "J3wD5p2VVOg6TXeOOCrD+7Nl2H/LOZuK1GovDyPbFFnvv8katIULfBCj2sQLIPKT22Ds44j1aHjJle4AU7jCbA==",
+      "licenseExpression": "Apache-2.0",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "nuspecSha256": "b5dd6ca58e49810a0ca42d0db088ef26a2cadd71d2993dc743a07de0f0f09737",
+      "packagePage": "https://www.nuget.org/packages/xunit.analyzers/1.25.0"
+    },
+    {
+      "id": "xunit.v3.assert",
+      "version": "3.2.0",
+      "referenceType": "Transitive",
+      "contentHashSha512": "AT3jVbptSazsf+aKQt14eyhw0NN9GWj6SaYifJfZ873r86NbPeTlxshjij9aOqmtrR+C1fHwqeneO4mMZKK7ag==",
+      "licenseExpression": "Apache-2.0",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "nuspecSha256": "c21fcf0f9fdce890e8934ce60a2664b14addbf8052da4025fc45b02f2790d218",
+      "packagePage": "https://www.nuget.org/packages/xunit.v3.assert/3.2.0"
+    },
+    {
+      "id": "xunit.v3.common",
+      "version": "3.2.0",
+      "referenceType": "Transitive",
+      "contentHashSha512": "InLYIBD54RVFgX1S5y0g+Mia3coGsA+cf+SvieBH3kO5TrH3d4sb59+4M6nfBlGg8EqUCHbyGKKroQPquYEt7Q==",
+      "licenseExpression": "Apache-2.0",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "nuspecSha256": "9ee4779b18cad68ef4a5878b5ac1442925edb9b8f850fb9bc9bfe8bf3f53446e",
+      "packagePage": "https://www.nuget.org/packages/xunit.v3.common/3.2.0"
+    },
+    {
+      "id": "xunit.v3.core.mtp-off",
+      "version": "3.2.0",
+      "referenceType": "Transitive",
+      "contentHashSha512": "Hugw1Ig8XTzz2Wxrk8lRSfLIxDbDBwUIzJo5d9R84sVb2T7Xvt6iguMIEliYw08cjsQOzqzJvI4s22S5mdLMUQ==",
+      "licenseExpression": "Apache-2.0",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "nuspecSha256": "d697801c50b55d021e2e6aaa3397683dc0a9b25d756c431035b38e8d647dba89",
+      "packagePage": "https://www.nuget.org/packages/xunit.v3.core.mtp-off/3.2.0"
+    },
+    {
+      "id": "xunit.v3.extensibility.core",
+      "version": "3.2.0",
+      "referenceType": "Transitive",
+      "contentHashSha512": "89MWZ5gXT6VJ/qe9OCASBsaenFr00UCccFbkJxzkOsrAkoFjJSDJ+5xqXpZUxTBGJ4Gw91bJ4bwW9Fag0b8xhw==",
+      "licenseExpression": "Apache-2.0",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "nuspecSha256": "eba645caa34e4a250e195f69465c41a256138649fd8c82b1bd791e2fd687617b",
+      "packagePage": "https://www.nuget.org/packages/xunit.v3.extensibility.core/3.2.0"
+    },
+    {
+      "id": "xunit.v3.runner.common",
+      "version": "3.2.0",
+      "referenceType": "Transitive",
+      "contentHashSha512": "2i1/IvIH9x6M+8TRlr8k6/4NCem44zYzveps7p8XL4jjsIM/1K2ahfcvtom3tu9RQxHF3czT7f3DOAvHp+01gQ==",
+      "licenseExpression": "Apache-2.0",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "nuspecSha256": "66a054597cb9547410357ee82c3b2dab6213050f3cb3da26d23f69da31cd5ab9",
+      "packagePage": "https://www.nuget.org/packages/xunit.v3.runner.common/3.2.0"
+    },
+    {
+      "id": "xunit.v3.runner.inproc.console",
+      "version": "3.2.0",
+      "referenceType": "Transitive",
+      "contentHashSha512": "/nXHLSgKv5OYSjo3bTSzvTYfxbzApTEeip5T85PayDZgGbMHA679zeVhN/1n6//pW/uJ2j7QhDdHh2r98f13hQ==",
+      "licenseExpression": "Apache-2.0",
+      "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+      "nuspecSha256": "480504d863813ecacbf3117315fa5e1cbcc8ead113325f035366b2c9d30af1f8",
+      "packagePage": "https://www.nuget.org/packages/xunit.v3.runner.inproc.console/3.2.0"
+    }
+  ],
+  "licensesSource": "Exact restored locked package .nuspec license declarations and content hashes; no dependency binaries vendored or distribution decision made.",
+  "officialReferences": [
+    "https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-dotnet-test",
+    "https://xunit.net/docs/getting-started/v3/getting-started",
+    "https://xunit.net/docs/getting-started/v3/microsoft-testing-platform",
+    "https://github.com/microsoft/vstest/blob/main/src/Microsoft.TestPlatform.ObjectModel/RunSettings/RunConfiguration.cs"
+  ],
+  "sdkBundledCoordinator": "VSTest18.7.0 arm64",
+  "observedHost": {
+    "testRuntime": ".NET10.0.14"
+  }
+}

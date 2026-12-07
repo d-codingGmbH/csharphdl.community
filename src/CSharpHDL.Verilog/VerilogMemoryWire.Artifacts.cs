@@ -1,0 +1,230 @@
+using System.Text;
+using System.Text.Json;
+using CSharpHDL.Model;
+using CSharpHDL.Protocol;
+
+namespace CSharpHDL.Verilog;
+
+public static partial class VerilogMemoryWire
+{
+    internal static VerilogDocument CreateMap(VerifiedVerilogModel input, GeneratedVerilogFile file, object ranges, CancellationToken token)
+    {
+        Check(token); var facts = new NativeFacts(input.Model, token); var rows = JsonSerializer.SerializeToElement(ranges, JsonOptions);
+        var mappings = new List<object>(); var work = new Work(token);
+        foreach (var row in rows.EnumerateArray())
+        {
+            work.Add(1); string id = Text(row, "elementId", 64);
+            var native = facts.Mapping(id);
+            work.Add(native.GetRawText().Length + native.EnumerateObject().Count() + 2L);
+            var fields = native.EnumerateObject().ToDictionary(p => p.Name, p => (object)p.Value.Clone(), StringComparer.Ordinal);
+            if (mappings.Count >= 16384) throw Error("MapEntries", "Complete generated mapping count exceeds its finite cap.", VerilogStatus.ResourceLimit);
+            fields.Add("key", Text(row, "key", 512)); fields.Add("generated", row.GetProperty("generated").Clone()); mappings.Add(fields);
+        }
+        return Create(new { schema = Names[1], identity = input.Identity, configuration = input.Configuration,
+            parameters = new { }, nativeCanonicalIr = CanonicalIr.Serialize(input.Model, token), originAvailability = "Available",
+            nativeCatalog = facts.Catalog, sources = Sources(input.Model), files = new[] { File(file) }, instances = facts.Instances, mappings });
+    }
+    internal static VerilogDocument CreateManifest(VerifiedVerilogModel input, VerilogDocument request, VerilogDocument map, GeneratedVerilogFile file)
+    {
+        var files = new[] { File(file) }; object reference = new { kind = "map", id = map.Identity, sha256 = map.Identity, byteLength = Encoding.UTF8.GetByteCount(map.Json) };
+        var sources = Sources(input.Model);
+        var closure = JsonSerializer.SerializeToElement(new { identity = input.Identity, sources, files, map = reference }, JsonOptions);
+        return Create(new { schema = Names[2], identity = input.Identity, configuration = input.Configuration,
+            parameters = request.Data.GetProperty("parameters"), originAvailability = "Available", sources, files, map = reference,
+            artifactSetHash = CanonicalJson.Hash(closure) });
+    }
+    public static VerilogDocument ExportReport(VerilogEmission emission)
+    {
+        ArgumentNullException.ThrowIfNull(emission);
+        if (emission.Map.Schema != Names[1] || emission.Manifest.Schema != Names[2]) throw Error("ReportContext", "An actual complete v3 emission is required.");
+        var report = Create(new { schema = Names[3], identity = emission.Map.Data.GetProperty("identity"), status = "Exported", exportStage = "Exported",
+            toolStage = "NotEvaluated", comparisonStage = "NotEvaluated", mapIdentity = emission.Map.Identity, manifestIdentity = emission.Manifest.Identity,
+            files = emission.Map.Data.GetProperty("files"), diagnostic = (object?)null });
+        _ = Size(report.Data, Number(emission.Manifest.Data.GetProperty("configuration").GetProperty("limits"), "maxReportBytes"), default);
+        return report;
+    }
+    private static object File(GeneratedVerilogFile file) => new { path = file.Path, sha256 = file.Hash, byteLength = file.ByteLength };
+    private static void Map(JsonElement value, CancellationToken token)
+    {
+        Fields(value, "schema identity configuration parameters nativeCanonicalIr originAvailability nativeCatalog sources files instances mappings recordIntegrity");
+        IdentityData(value.GetProperty("identity")); Configuration(value.GetProperty("configuration")); EmptyParameters(value.GetProperty("parameters")); Equal(Text(value, "originAvailability"), "Available");
+        IdentityOptions(value); Catalog(value);
+        string canonical = Text(value, "nativeCanonicalIr", 2097152);
+        if (IrIdentity.Hash(canonical) != Text(value.GetProperty("identity").GetProperty("model"), "contentHash")) throw Error("ModelIdentity", "Native canonical IR content differs.", VerilogStatus.IntegrityMismatch);
+        var model = CanonicalIr.Deserialize(canonical, token); Native(model, token); SelectedModel(model, canonical, value.GetProperty("configuration").GetProperty("limits"), token);
+        if (CanonicalJson.Canonical(ModelIdentity(model, token)) != CanonicalJson.Canonical(value.GetProperty("identity").GetProperty("model"))) throw Error("ModelIdentity", "Map context differs from its verified complete native model.", VerilogStatus.IntegrityMismatch);
+        var facts = new NativeFacts(model, token);
+        if (CanonicalJson.Canonical(value.GetProperty("sources")) != CanonicalJson.Canonical(Sources(model)) ||
+            CanonicalJson.Canonical(value.GetProperty("instances")) != CanonicalJson.Canonical(facts.Instances) ||
+            CanonicalJson.Canonical(value.GetProperty("nativeCatalog")) != CanonicalJson.Canonical(facts.Catalog)) throw Error("NativeCatalog", "Map source/type/configuration/origin closure differs from verified native facts.", VerilogStatus.IntegrityMismatch);
+        var files = value.GetProperty("files").EnumerateArray().ToDictionary(f => Text(f, "path"), StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal); var covered = new HashSet<string>(StringComparer.Ordinal); var work = new Work(token);
+        foreach (var row in Rows(value, "mappings", 16384).EnumerateArray())
+        {
+            Check(token); work.Add(1);
+            Fields(row, "elementId instanceId kind nativeKey type nativeTypeId canonicalCellId source aggregateId memberPath index originId contextIds bindingIds key generated");
+            Text(row, "key", 512); var expected = facts.Mapping(Text(row, "elementId", 64));
+            var native = JsonSerializer.SerializeToElement(row.EnumerateObject().Where(p => p.Name is not ("key" or "generated")).ToDictionary(p => p.Name, p => p.Value.Clone(), StringComparer.Ordinal), JsonOptions);
+            work.Add(expected.GetRawText().Length);
+            if (CanonicalJson.Canonical(expected) != CanonicalJson.Canonical(native)) throw Error("NativeMapping", "Generated interval names different native type/member/index/origin facts.", VerilogStatus.IntegrityMismatch);
+            work.Add(1); covered.Add(Text(row, "elementId", 64));
+            var generated = row.GetProperty("generated"); Generated(generated, files);
+            if (!seen.Add(Text(row, "elementId") + "/" + CanonicalJson.Canonical(generated))) throw Error("MapDuplicate", "Repeated identical native/generated interval.");
+        }
+        facts.CompleteCoverage(covered);
+        _ = Size(value, Number(value.GetProperty("configuration").GetProperty("limits"), "maxMapBytes"), token);
+    }
+    private static void Manifest(JsonElement value)
+    {
+        Fields(value, "schema identity configuration parameters originAvailability sources files map artifactSetHash recordIntegrity");
+        IdentityData(value.GetProperty("identity")); Configuration(value.GetProperty("configuration")); EmptyParameters(value.GetProperty("parameters")); Equal(Text(value, "originAvailability"), "Available");
+        IdentityOptions(value); Catalog(value); Reference(value.GetProperty("map")); Hash(value, "artifactSetHash");
+        var closure = JsonSerializer.SerializeToElement(new { identity = value.GetProperty("identity"), sources = value.GetProperty("sources"), files = value.GetProperty("files"), map = value.GetProperty("map") }, JsonOptions);
+        if (CanonicalJson.Hash(closure) != Text(value, "artifactSetHash")) throw Error("ArtifactIdentity", "Manifest artifact closure differs.", VerilogStatus.IntegrityMismatch);
+        _ = Size(value, Number(value.GetProperty("configuration").GetProperty("limits"), "maxManifestBytes"), default);
+    }
+    private static void Report(JsonElement value)
+    {
+        Fields(value, "schema identity status exportStage toolStage comparisonStage mapIdentity manifestIdentity files diagnostic recordIntegrity");
+        IdentityData(value.GetProperty("identity")); Equal(Text(value, "status"), "Exported"); Equal(Text(value, "exportStage"), "Exported");
+        Equal(Text(value, "toolStage"), "NotEvaluated"); Equal(Text(value, "comparisonStage"), "NotEvaluated"); Hash(value, "mapIdentity"); Hash(value, "manifestIdentity");
+        Files(value.GetProperty("files")); if (value.GetProperty("diagnostic").ValueKind != JsonValueKind.Null) throw Error("ReportState", "Export-stage success does not carry a tool or comparison claim.");
+    }
+    private static void IdentityOptions(JsonElement value)
+    {
+        var identity = value.GetProperty("identity");
+        if (Text(identity, "configurationHash") != CanonicalJson.Hash(value.GetProperty("configuration")) || Text(identity, "parametersHash") != CanonicalJson.Hash(value.GetProperty("parameters")))
+            throw Error("ConfigurationIdentity", "Exact export configuration or parameter identity differs.", VerilogStatus.IntegrityMismatch);
+    }
+    private static void Catalog(JsonElement value)
+    {
+        var sources = Rows(value, "sources", 64); if (sources.GetArrayLength() == 0) throw Error("SourceCatalog", "A complete source catalog is required."); string? previous = null;
+        foreach (var source in sources.EnumerateArray())
+        { Fields(source, "path hash utf16Length"); string path = Text(source, "path", 512); VerilogWire.CheckPath(path); Hash(source, "hash"); Number(source, "utf16Length", 0, 1048576); if (previous is not null && StringComparer.Ordinal.Compare(previous, path) >= 0) throw Error("CatalogOrder", "Source catalog must be unique ordinal paths."); previous = path; }
+        if (CanonicalJson.Hash(sources) != Text(value.GetProperty("identity").GetProperty("model"), "sourceCatalogHash")) throw Error("SourceIdentity", "Exact source catalog identity differs.", VerilogStatus.IntegrityMismatch);
+        Files(value.GetProperty("files"));
+        var limits = value.GetProperty("configuration").GetProperty("limits");
+        if (value.GetProperty("files").GetArrayLength() > Number(limits, "maxGeneratedFiles") || value.GetProperty("files").EnumerateArray().Sum(f => (long)Number(f, "byteLength")) > Number(limits, "maxGeneratedBytes"))
+            throw Error("FileBudget", "Generated catalog exceeds its selected reduced limits.", VerilogStatus.ResourceLimit);
+    }
+    private static void SelectedModel(HardwareModel model, string canonical, JsonElement limits, CancellationToken token)
+    {
+        if (model.Instances.Count > Number(limits, "maxInstances") || model.Storage.Count > Number(limits, "maxStorage") || model.Processes.Count > Number(limits, "maxProcesses") ||
+            Encoding.UTF8.GetByteCount(canonical) > Number(limits, "maxModelBytes") || model.Instances.Any(i => i.Instance.Split('/').Length > Number(limits, "maxInstanceDepth")))
+            throw Error("ModelBudget", "Native shape exceeds the map's selected reduced limits.", VerilogStatus.ResourceLimit);
+        var findings = IrVerifier.Verify(model, cancellationToken: token, limits: new IrVerificationLimits(Number(limits, "maxWidth"), Number(limits, "maxModelElements"), Number(limits, "maxExpressionDepth")));
+        if (findings.Count != 0) throw new InvalidIrException(findings);
+        long elements = Elements(model, token).LongCount();
+        long count = model.Sources.Count + elements + model.Metadata.ItemCount + model.MemoryMetadata.ItemCount - model.MemoryMetadata.RowCount;
+        if (count > Number(limits, "maxModelElements")) throw Error("ModelElements", "Complete scalar/memory/catalog inventory exceeds the selected element cap.", VerilogStatus.ResourceLimit);
+        long work = model.Metadata.WorkCount + model.Metadata.ItemCount + model.MemoryMetadata.WorkCount + model.MemoryMetadata.ItemCount + model.Sources.Count + elements;
+        int maximumWork = Number(limits, "maxLoweringWork");
+        if (work > maximumWork) throw Error("ModelWork", "Complete native metadata exceeds the map's selected work cap.", VerilogStatus.ResourceLimit);
+        long memoryWork = VerilogMemory.Work(model);
+        if (memoryWork > maximumWork - work) throw Error("ModelWork", "Complete memory/guard/image lowering exceeds selected work.", VerilogStatus.ResourceLimit);
+        work += memoryWork;
+        var expressions = model.Expressions.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        foreach (var expression in model.Expressions)
+        {
+            Check(token);
+            if (VerilogStructuredOperations.IntermediateWidth(expression, expressions) > Number(limits, "maxWidth"))
+                throw Error("IntermediateWidth", "Full native arithmetic intermediates exceed the map's selected width cap.", VerilogStatus.ResourceLimit);
+            long cost = VerilogStructuredOperations.Work(expression, expressions);
+            if (cost > maximumWork - work) throw Error("ModelWork", "Complete native arithmetic exceeds the map's selected work cap.", VerilogStatus.ResourceLimit);
+            work += cost;
+        }
+    }
+    private static void Files(JsonElement files)
+    {
+        if (files.ValueKind != JsonValueKind.Array || files.GetArrayLength() is < 1 or > 64) throw Error("FileSet", "A complete bounded generated file catalog is required.");
+        string? previous = null; long total = 0; var folded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in files.EnumerateArray())
+        { Fields(file, "path sha256 byteLength"); string path = Text(file, "path", 512); VerilogWire.CheckPath(path); Hash(file, "sha256"); total += Number(file, "byteLength", 1, 1048576);
+            if (!path.EndsWith(".v", StringComparison.Ordinal) || !folded.Add(path) || previous is not null && StringComparer.Ordinal.Compare(previous, path) >= 0 || total > 1048576) throw Error("FileSet", "Generated catalogs must be distinct ordinal bounded .v files."); previous = path; }
+    }
+    private static void Reference(JsonElement value)
+    { Fields(value, "kind id sha256 byteLength"); Equal(Text(value, "kind"), "map"); Hash(value, "id"); Hash(value, "sha256"); Equal(Text(value, "id"), Text(value, "sha256")); Number(value, "byteLength", 1, 2097152); }
+    private static void Generated(JsonElement value, IReadOnlyDictionary<string, JsonElement> files)
+    {
+        Fields(value, "file hash fileByteLength startByte lengthBytes line column"); string path = Text(value, "file", 512); VerilogWire.CheckPath(path); Hash(value, "hash");
+        if (!files.TryGetValue(path, out var file) || Text(value, "hash") != Text(file, "sha256") || Number(value, "fileByteLength") != Number(file, "byteLength")) throw Error("GeneratedIdentity", "Generated interval differs from its exact file catalog.");
+        int length = Number(file, "byteLength"), start = Number(value, "startByte", 0, length), count = Number(value, "lengthBytes", 1, length);
+        if (count > length - start) throw Error("GeneratedSpan", "Generated UTF-8 interval exceeds actual file bounds."); Number(value, "line", 1, length + 1); Number(value, "column", 1, length + 1);
+    }
+
+    private sealed class NativeFacts
+    {
+        private readonly Dictionary<string, IrElement> elements;
+        private readonly Dictionary<string, IrInstance> instances;
+        private readonly Dictionary<string, IrSourceFile> sources;
+        private readonly Dictionary<string, StructuredElementOrigin> origins;
+        private readonly Dictionary<string, StructuredAggregateLeaf> leaves;
+        private readonly Dictionary<string, string> aliases = new(StringComparer.Ordinal);
+        private readonly Work work;
+        private readonly HardwareModel model;
+        internal JsonElement Catalog { get; }
+        internal JsonElement Instances { get; }
+        internal NativeFacts(HardwareModel model, CancellationToken token)
+        {
+            this.model = model; work = new Work(token); work.Add(model.Metadata.ItemCount); work.Add(model.Metadata.WorkCount); work.Add(model.MemoryMetadata.ItemCount); work.Add(model.MemoryMetadata.WorkCount);
+            work.Add((long)model.Sources.Count + model.Instances.Count + model.Storage.Count + model.Connections.Count);
+            sources = model.Sources.ToDictionary(s => s.Path, StringComparer.Ordinal); instances = model.Instances.ToDictionary(i => i.Instance, StringComparer.Ordinal);
+            elements = Elements(model, token).Select(e => { work.Add(1); return e; }).ToDictionary(e => e.Id, StringComparer.Ordinal); origins = model.Metadata.Origins.Elements.ToDictionary(o => o.ElementId, StringComparer.Ordinal);
+            leaves = model.Metadata.Aggregates.SelectMany(a => a.Leaves).ToDictionary(l => l.StorageId, StringComparer.Ordinal);
+            var incoming = model.Connections.ToDictionary(c => c.To, c => c.From, StringComparer.Ordinal);
+            foreach (var storage in model.Storage)
+            {
+                string cursor = storage.Id; var path = new List<string>(); var seen = new HashSet<string>(StringComparer.Ordinal);
+                while (!aliases.TryGetValue(cursor, out var cached))
+                { work.Add(1); if (!seen.Add(cursor)) throw Error("AliasCycle", "Verified alias closure cannot cycle."); path.Add(cursor); if (!incoming.TryGetValue(cursor, out var from)) break; cursor = from; }
+                string root = aliases.GetValueOrDefault(cursor) ?? cursor; foreach (string id in path) { work.Add(1); aliases[id] = root; }
+            }
+            Catalog = JsonSerializer.SerializeToElement(new { scalar = model.Metadata, memory = model.MemoryMetadata }, JsonOptions);
+            Instances = JsonSerializer.SerializeToElement(model.Instances.OrderBy(i => i.Instance, StringComparer.Ordinal).Select(i => new
+            { instanceId = i.Id, path = i.Instance, declaration = i.Key, originId = origins[i.Id].Id,
+                contextIds = origins[i.Id].ContextIds, bindingIds = origins[i.Id].BindingIds, source = Source(i.Source) }).ToArray(), JsonOptions);
+        }
+        private object Source(IrSource source) => new { path = source.Path, hash = source.Hash, sourceUtf16Length = sources[source.Path].Utf16Length,
+            start = source.Start, length = source.Length, declaration = source.Declaration };
+        internal JsonElement Mapping(string id)
+        {
+            work.Add(1); if (!elements.TryGetValue(id, out var element)) throw Error("NativeElement", "Mapped native element is absent.", VerilogStatus.IntegrityMismatch);
+            IrType? type = VerilogMemory.PhysicalType(model, element);
+            string? typeId = VerilogMemory.TypeId(model, element);
+            var origin = origins[id]; leaves.TryGetValue(id, out var leaf);
+            work.Add((long)origin.ContextIds.Count + origin.BindingIds.Count);
+            return JsonSerializer.SerializeToElement(new { elementId = id, instanceId = instances[element.Instance].Id,
+                kind = VerilogMemory.Kind(element), nativeKey = element.Key, type = type is null ? null : new { width = type.Width, signed = type.Signed, domain = type.Domain.ToString() },
+                nativeTypeId = typeId, canonicalCellId = element is IrStorage ? aliases[id] : null, source = Source(element.Source),
+                aggregateId = origin.AggregateId, memberPath = origin.MemberPath, index = leaf?.Index,
+                originId = origin.Id, contextIds = origin.ContextIds, bindingIds = origin.BindingIds }, JsonOptions);
+        }
+        internal void CompleteCoverage(IReadOnlySet<string> covered)
+        {
+            int expected = 0;
+            foreach (var element in elements.Values)
+            {
+                work.Add(1); if (element is IrInstance) continue; expected++;
+                if (!covered.Contains(element.Id)) throw Error("MapCoverage", "A complete expanded map must retain every executable native element.", VerilogStatus.IntegrityMismatch);
+            }
+            if (expected == 0 || covered.Count != expected) throw Error("MapCoverage", "Executable mapping IDs and the complete verified native inventory differ.", VerilogStatus.IntegrityMismatch);
+        }
+    }
+    private static IEnumerable<IrElement> Elements(HardwareModel model, CancellationToken token)
+    {
+        foreach (var e in model.Instances.Cast<IrElement>().Concat(model.Storage).Concat(model.Expressions).Concat(model.Processes).Concat(model.Connections)) { Check(token); yield return e; }
+        foreach (var e in model.MemoryMetadata.Elements) { Check(token); yield return e; }
+        foreach (var process in model.Processes)
+        {
+            foreach (var local in process.Locals) { Check(token); yield return local; }
+            var stack = new Stack<IrStatement>();
+            void Push(IReadOnlyList<IrStatement> rows)
+            {
+                if (rows.Count > 16384 - stack.Count) throw Error("ModelElements", "Statement traversal exceeds its finite element bound.", VerilogStatus.ResourceLimit);
+                for (int i = rows.Count - 1; i >= 0; i--) { Check(token); stack.Push(rows[i]); }
+            }
+            Push(process.Body);
+            while (stack.Count != 0) { Check(token); var s = stack.Pop(); yield return s; Push(s.WhenFalse); Push(s.WhenTrue); }
+        }
+    }
+}

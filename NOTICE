@@ -1,0 +1,11 @@
+C# HDL Community
+Copyright 2026 d-coding GmbH
+
+The C# HDL Community source and packages are distributed under the Apache
+License, Version 2.0. See LICENSE for the complete terms.
+
+The d-coding name and logo identify the publisher. Trademark use is governed
+by Section 6 of the license.
+
+.NET, Roslyn, xUnit and external HDL and FPGA tools are separately obtained
+dependencies and retain their respective licenses and notices.

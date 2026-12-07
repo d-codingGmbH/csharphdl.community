@@ -1,0 +1,57 @@
+{
+  "schema": "chdl.m17.r1.board-source-selection.v1",
+  "uartCyclesPerBit": 217,
+  "program": "m17-r1-board-program-v1",
+  "sources": [
+    {
+      "path": "h/b.cs",
+      "sha256": "1a57fcc8d16b98bc159a4ab4c6015d22abc0bcd7f9199fcb812782f68463831a",
+      "bytes": 1929
+    },
+    {
+      "path": "h/c.cs",
+      "sha256": "e4680c66a00ed7e7d5549a423fc24de842272fe4b4b80f7dcd05f87718650b08",
+      "bytes": 94
+    },
+    {
+      "path": "h/e.cs",
+      "sha256": "0df7db3fcaac46895faa954ab39052954a42430c4c1428d949f9f49270d8414f",
+      "bytes": 188
+    },
+    {
+      "path": "h/f.cs",
+      "sha256": "d81db9e78e38085635ab99d41d643bbf41c91bb861cda11ce1b4a23a29029946",
+      "bytes": 3157
+    },
+    {
+      "path": "h/g.cs",
+      "sha256": "1d024fb396d9e238082e246fed58070bf39d99d2e528e1c5887ece6714b88726",
+      "bytes": 2473
+    },
+    {
+      "path": "h/k.cs",
+      "sha256": "0097bcf6491392d8f2389baee9387ed4acb4b836dfdc34061a31ca0fba35a013",
+      "bytes": 145
+    },
+    {
+      "path": "h/p.cs",
+      "sha256": "4d55854c6795ddb0011ddb1b531fe6f2488c980571bb04c5c5a5c2943ca29401",
+      "bytes": 1574
+    },
+    {
+      "path": "h/r.cs",
+      "sha256": "54d4faab9bcf0e3e209c33dfe6b5a1f462a64049df6e0570a7b86b103777aab3",
+      "bytes": 1913
+    },
+    {
+      "path": "h/t.cs",
+      "sha256": "dee2691e977b3b4366d4b1c2393ccb49e27ac3a89985f67e63609bf2942c78d7",
+      "bytes": 3450
+    },
+    {
+      "path": "h/u.cs",
+      "sha256": "dd29c76e77a594b5e0ce0211db15bda8a0c4838c5adf1d01b89be17f5c00db8d",
+      "bytes": 2566
+    }
+  ]
+}

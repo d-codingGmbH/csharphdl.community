@@ -1,0 +1,11 @@
+using CSharpHDL;
+
+[Module]
+public sealed class Toggle
+{
+    public Input<Logic4> Clock;
+    [Initial("0")] public Register<Logic4> State;
+
+    [Clocked(nameof(Clock))]
+    public void Tick() => Hw.Next(State, ~Hw.Q(State));
+}

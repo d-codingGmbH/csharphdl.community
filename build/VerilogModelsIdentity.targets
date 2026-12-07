@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup>
+    <VerilogModelsRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</VerilogModelsRepositoryRoot>
+    <VerilogModelsIdentityTarget>$(MSBuildThisFileFullPath)</VerilogModelsIdentityTarget>
+  </PropertyGroup>
+  <!-- Only compile inputs/provenance. No descriptor factory or simulation at build/discovery. -->
+  <Target Name="GenerateVerilogModelsIdentity" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_VMInput Include="@(Compile);$(MSBuildProjectFullPath);$(MSBuildProjectDirectory)/packages.lock.json;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Compiler/*.cs;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Compiler/*.csproj;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Compiler/packages.lock.json;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Generators/*.cs;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Generators/*.csproj;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Generators/packages.lock.json;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Model/*.cs;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Model/*.csproj;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Model/packages.lock.json;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Abstractions/*.cs;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Abstractions/*.csproj;$(VerilogModelsRepositoryRoot)src/CSharpHDL.Abstractions/packages.lock.json;$(VerilogModelsRepositoryRoot)build/Compiler.props;$(VerilogModelsRepositoryRoot)build/Distribution.props;$(VerilogModelsRepositoryRoot)build/CSharpHDL.Compiler.props;$(VerilogModelsRepositoryRoot)global.json;$(VerilogModelsIdentityTarget)" Exclude="$(VerilogModelsRepositoryRoot)**/obj/**;$(VerilogModelsRepositoryRoot)**/bin/**" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_VMInput)"><Output TaskParameter="Filtered" ItemName="_VMUnique" /></RemoveDuplicates>
+    <ItemGroup><_VMUnique><LogicalPath>$([MSBuild]::MakeRelative('$(VerilogModelsRepositoryRoot)', '%(FullPath)'))</LogicalPath></_VMUnique></ItemGroup>
+    <GetFileHash Files="@(_VMUnique)" Algorithm="SHA256" HashEncoding="hex"><Output TaskParameter="Items" ItemName="_VMHash" /></GetFileHash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)verilog-models.identity" Encoding="UTF-8" Lines="@(_VMHash->'%(LogicalPath)=%(FileHash)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <GetFileHash Files="$(IntermediateOutputPath)verilog-models.identity" Algorithm="SHA256" HashEncoding="hex"><Output TaskParameter="Items" ItemName="_VMAggregate" /></GetFileHash>
+    <ItemGroup>
+      <_VMAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>CSharpHDL.Verilog.Models.InputFingerprint.v1</_Parameter1><_Parameter2>@(_VMAggregate->'%(FileHash)')</_Parameter2></_VMAttribute>
+      <_VMAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>CSharpHDL.Build.SdkVersion.v1</_Parameter1><_Parameter2>$(NETCoreSdkVersion)</_Parameter2></_VMAttribute>
+    </ItemGroup>
+    <WriteCodeFragment AssemblyAttributes="@(_VMAttribute)" Language="C#" OutputFile="$(IntermediateOutputPath)VerilogModelsIdentity.g.cs"><Output TaskParameter="OutputFile" ItemName="Compile" /></WriteCodeFragment>
+  </Target>
+</Project>

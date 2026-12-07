@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "csharphdl.abstractions": {
+        "type": "Project"
+      },
+      "csharphdl.model": {
+        "type": "Project"
+      },
+      "csharphdl.protocol": {
+        "type": "Project"
+      },
+      "csharphdl.runtime": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Abstractions": "[0.10.1, )",
+          "CSharpHDL.Model": "[0.10.1, )"
+        }
+      },
+      "csharphdl.vhdl": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Model": "[0.10.1, )",
+          "CSharpHDL.Protocol": "[0.10.1, )"
+        }
+      },
+      "csharphdl.vhdl.artifacts": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Vhdl.Source": "[0.10.1, )"
+        }
+      },
+      "csharphdl.vhdl.models": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Abstractions": "[0.10.1, )"
+        }
+      },
+      "csharphdl.vhdl.source": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Vhdl": "[0.10.1, )",
+          "CSharpHDL.Vhdl.Models": "[0.10.1, )"
+        }
+      },
+      "csharphdl.vhdl.tools": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Vhdl.Artifacts": "[0.10.1, )"
+        }
+      }
+    }
+  }
+}

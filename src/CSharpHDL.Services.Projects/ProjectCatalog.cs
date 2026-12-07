@@ -1,0 +1,213 @@
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using CSharpHDL.Model;
+using CSharpHDL.Protocol;
+using CSharpHDL.Runner.Native;
+using CSharpHDL.Runtime;
+using CSharpHDL.Traces;
+
+namespace CSharpHDL.Services.Projects;
+
+public sealed class ProjectOptions
+{
+    public required string WorkspaceRoot { get; init; }
+    public required string ProjectPath { get; init; }
+    public required string CurrentRoot { get; init; }
+    public required string OraclePath { get; init; }
+    public required string FreezePath { get; init; }
+    public string? WorkspaceStatePath { get; init; }
+    public WaveformOptions? Waveforms { get; init; }
+    public LiveOptions? Live { get; init; }
+}
+
+/// <summary>Informational passive-discovery counters, not total native test activity. Execution evidence/audit remain independent.</summary>
+public static class PassiveCounters
+{
+    private static long nativeSessionsStarted = 0, hdlBuildsStarted = 0;
+    public static long NativeSessionsStarted => Interlocked.Read(ref nativeSessionsStarted);
+    public static long HdlBuildsStarted => Interlocked.Read(ref hdlBuildsStarted);
+}
+
+/// <summary>Genuine compiled/current R1 discovery and explicitly selected owned native tests.</summary>
+public sealed partial class ProjectCatalog : IDisposable
+{
+    public const string ResourceId = "m25-r1-investigation-v1";
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private sealed record State(string OwnerId, long Generation, bool Dirty);
+    private readonly ProjectOptions options;
+    private readonly NativeSourceWorkspace workspace;
+    private readonly CurrentProject currentProject;
+    private readonly NativeModelSnapshot snapshot;
+    private readonly State state;
+    private readonly string oracleFile, freezeFile, oracleHash, freezeHash;
+    private readonly JsonElement discovery;
+    private bool disposed;
+    public ServiceContext Context { get; }
+    public static ProjectCatalog Open(ProjectOptions options, CancellationToken cancellation = default)
+        => Guard(() => new ProjectCatalog(options, cancellation));
+    private ProjectCatalog(ProjectOptions options, CancellationToken cancellation)
+    {
+        this.options = options;
+        Need(Path.IsPathFullyQualified(options.WorkspaceRoot) && Path.IsPathFullyQualified(options.CurrentRoot) &&
+            (options.WorkspaceStatePath == null || Path.IsPathFullyQualified(options.WorkspaceStatePath)), "Configuration", "Trusted absolute workspace/current/state roots required.");
+        TraceWire.CheckPath(options.ProjectPath); cancellation.ThrowIfCancellationRequested();
+        state = ReadState(); Need(!state.Dirty, "DirtySource", "Save current sources before discovery.", TraceOperationResult.Stale);
+        string root = Path.GetFullPath(options.WorkspaceRoot);
+        oracleFile = ProjectFiles.WorkspacePath(root, options.OraclePath); freezeFile = ProjectFiles.WorkspacePath(root, options.FreezePath);
+        byte[] oracleBytes = ProjectFiles.Read(oracleFile, 1048576), freezeBytes = ProjectFiles.Read(freezeFile, 1048576);
+        oracleHash = ProjectFiles.HashBytes(oracleBytes); freezeHash = ProjectFiles.HashBytes(freezeBytes);
+        string oracleText = ProjectFiles.Utf8.GetString(oracleBytes);
+        var oracle = CanonicalJson.Parse(oracleBytes); var freeze = CanonicalJson.Parse(freezeBytes);
+        Need(oracle.GetProperty("schema").GetString() == "chdl.services.m25.r1-oracle.v1" && freeze.GetProperty("schema").GetString() == "chdl.services.m25.oracle-freeze.v1",
+            "DefinitionSchema", "Exact authored oracle/freeze schemas required.");
+        string oraclePath = Path.GetRelativePath(root, oracleFile).Replace(Path.DirectorySeparatorChar, '/');
+        var commitment = freeze.GetProperty("oracle");
+        Need(commitment.GetProperty("path").GetString() == oraclePath && commitment.GetProperty("sha256").GetString() == oracleHash &&
+            commitment.GetProperty("bytes").GetInt64() == oracleBytes.Length && commitment.GetProperty("sourceUtf16Length").GetInt32() == oracleText.Length,
+            "DefinitionIntegrity", "Authored assertion definition differs from its external freeze.", TraceOperationResult.IntegrityMismatch);
+        var carrier = typeof(R.UartInvestigation).Assembly;
+        var catalog = carrier.GetType("CSharpHDL.Generated.ModelCatalog", true)!.GetProperty("All", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Compiled model catalog unavailable.");
+        var descriptor = ((IEnumerable<ModelDescriptor>)catalog.GetValue(null)!).Single();
+        currentProject = new CurrentProject(descriptor, options, carrier, cancellation); workspace = currentProject.Workspace;
+        var plan = new NativeLocalRunner(workspace).Prepare(cancellation); snapshot = plan.Snapshot;
+        Need(plan.Context.GetProperty("rootMetadataName").GetString() == "R.UartInvestigation" && plan.Model.Model.Instances.Count == 8,
+            "ProjectSelection", "The compiled repeated-UART R1 project is required.");
+        var sourceMap = plan.Map.Data.GetProperty("instances").EnumerateArray().ToDictionary(i => i.GetProperty("instanceId").GetString()!, StringComparer.Ordinal);
+        var hierarchy = plan.Model.Model.Instances.OrderBy(i => i.Instance, StringComparer.Ordinal).Select(i => new
+        {
+            instanceId = i.Id, path = i.Instance, parentPath = i.Instance.Contains('/') ? i.Instance[..i.Instance.LastIndexOf('/')] : null,
+            type = i.Key, source = TraceSourceSpan.FromJson(sourceMap[i.Id].GetProperty("source"))
+        }).ToArray();
+        var assertions = oracle.GetProperty("assertions").EnumerateArray().ToArray();
+        Need(assertions.Length == 2 && assertions.Select(a => a.GetProperty("id").GetString()).Distinct(StringComparer.Ordinal).Count() == 2,
+            "DefinitionSelection", "Two distinct authored R1 cases required.");
+        var tests = assertions.Select((assertion, n) =>
+        {
+            string id = assertion.GetProperty("id").GetString()!; var selector = assertion.GetProperty("selector");
+            string path = selector.GetProperty("instancePath").GetString()!, member = selector.GetProperty("member").GetString()!;
+            var signal = plan.Map.Data.GetProperty("signals").EnumerateArray().Single(s => s.GetProperty("instancePath").GetString() == path &&
+                s.GetProperty("key").GetString()!.EndsWith("." + member, StringComparison.Ordinal) &&
+                s.GetProperty("source").GetProperty("declaration").GetString() == selector.GetProperty("declaration").GetString());
+            var span = freeze.GetProperty("assertionSpans").EnumerateArray().Single(s => s.GetProperty("assertionId").GetString() == id);
+            int start = span.GetProperty("start").GetInt32(), length = span.GetProperty("length").GetInt32();
+            Need(start >= 0 && length > 0 && length <= 4096 && start <= oracleText.Length && length <= oracleText.Length - start &&
+                span.GetProperty("jsonPointer").GetString() == "/assertions/" + n.ToString(CultureInfo.InvariantCulture) + "/expected" &&
+                assertion.GetProperty("definitionSource").GetProperty("jsonPointer").GetString() == span.GetProperty("jsonPointer").GetString(), "DefinitionSpan", "Exact frozen assertion span required.");
+            var selectedProperty = CanonicalJson.Parse("{" + oracleText.Substring(start, length) + "}", 4098);
+            Closed(selectedProperty, "expected");
+            Need(JsonElement.DeepEquals(selectedProperty.GetProperty("expected"), assertion.GetProperty("expected")), "DefinitionSpan", "Frozen span must select the authored expectation.");
+            string time = selector.GetProperty("time").GetString()!, phase = selector.GetProperty("phase").GetString()!; _ = TraceTime.Parse(time);
+            Need(ServiceWire.Phases.Contains(phase), "DefinitionPhase", "An exact supported observation phase is required.");
+            return new { id, label = path + "." + member + " @ " + time + " " + phase, instanceId = signal.GetProperty("instanceId").GetString(), instancePath = path,
+                signalId = signal.GetProperty("storageId").GetString(), time, phase, definitionSource = new TraceSourceSpan(oraclePath, oracleHash, oracleText.Length, start, length) };
+        }).ToArray();
+        string projectHash = ProjectFiles.Hash(ProjectFiles.WorkspacePath(root, options.ProjectPath));
+        string configuration = CanonicalJson.Hash(JsonSerializer.SerializeToElement(new { facade = "chdl.services.r1.request.v1", projectHash, snapshot.CurrentConfigurationHash,
+            snapshot.SourceProducerFingerprint, nativeSourceGeneration = snapshot.Generation, oracleHash, freezeHash, state.OwnerId, state.Generation }));
+        Context = ServiceWire.ParseContext(ServiceWire.ContextJson(new("m25-r1-discovery-v1", new(ResourceId, ResourceId, configuration,
+            plan.Context.GetProperty("modelId").GetString()!, snapshot.CurrentContentHash, plan.Context.GetProperty("sourceCatalogHash").GetString()!,
+            plan.Context.GetProperty("sourceCatalogHash").GetString()!, state.Generation.ToString(CultureInfo.InvariantCulture), null, null, null, plan.Map.Identity,
+            CanonicalJson.Hash(JsonSerializer.SerializeToElement(new { hierarchy, tests }, Json))), "current", Array.Empty<string>(), new ServiceLimits())));
+        var files = CurrentProject.Sources.Append(options.ProjectPath).Append(oraclePath).Append(Path.GetRelativePath(root, freezeFile).Replace(Path.DirectorySeparatorChar, '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        discovery = JsonSerializer.SerializeToElement(new { schema = "chdl.services.r1.discovery.v1", project = new { projectId = ResourceId, resourceId = ResourceId,
+            contextId = Context.ContextId, sourceGeneration = Context.Identity.SourceGeneration, contentHash = snapshot.CurrentContentHash,
+            sourceCatalogHash = Context.Identity.SourceCatalogHash, projectFileHash = projectHash, sourceStatus = "Current" }, hierarchy, tests,
+            counters = new { nativeSessionsStarted = PassiveCounters.NativeSessionsStarted, hdlBuildsStarted = PassiveCounters.HdlBuildsStarted }, sourceFiles = files }, Json);
+        InitializeTests(plan, oracle);
+        InitializeLive(plan);
+        cancellation.ThrowIfCancellationRequested();
+    }
+    private State ReadState()
+    {
+        if (options.WorkspaceStatePath == null) return new("local-host", 1, false);
+        var value = CanonicalJson.Parse(ProjectFiles.Read(options.WorkspaceStatePath, 4096), 4096);
+        Closed(value, "schema", "ownerId", "generation", "dirty");
+        Need(value.GetProperty("schema").GetString() == "chdl.services.r1.workspace-state.v1" && value.GetProperty("generation").TryGetInt64(out long generation) && generation > 0,
+            "WorkspaceState", "Owned workspace state requires its exact schema and positive generation.", TraceOperationResult.Stale);
+        string owner = value.GetProperty("ownerId").GetString()!;
+        Need(owner.Length is > 0 and <= 192 && !owner.Any(char.IsControl), "WorkspaceState", "A bounded workspace owner is required.", TraceOperationResult.Stale);
+        return new(owner, value.GetProperty("generation").GetInt64(), value.GetProperty("dirty").GetBoolean());
+    }
+    private void Refresh(CancellationToken token)
+    {
+        Need(!disposed, "DisposedHandle", "Discovery host is disposed.", TraceOperationResult.Unavailable); token.ThrowIfCancellationRequested(); var now = ReadState();
+        Need(!now.Dirty && now.OwnerId == state.OwnerId && now.Generation == state.Generation, "StaleWorkspace", "Workspace is dirty or its owner/generation changed; explicitly refresh.", TraceOperationResult.Stale);
+        Need(ProjectFiles.Hash(oracleFile, 1048576) == oracleHash && ProjectFiles.Hash(freezeFile, 1048576) == freezeHash, "StaleDefinition", "Authored case definitions changed; explicitly refresh.", TraceOperationResult.Stale);
+        var fresh = workspace.Read(token);
+        Need(fresh.CurrentContentHash == snapshot.CurrentContentHash && fresh.CurrentConfigurationHash == snapshot.CurrentConfigurationHash &&
+            fresh.SourceProducerFingerprint == snapshot.SourceProducerFingerprint && fresh.Descriptor.CanonicalIr == snapshot.Descriptor.CanonicalIr,
+            "StaleSource", "Current project identities changed; rebuild and restart.", TraceOperationResult.Stale);
+        token.ThrowIfCancellationRequested();
+    }
+    public string Dispatch(string json, CancellationToken cancellation = default)
+    {
+        string? requestId = null;
+        try
+        {
+            var value = CanonicalJson.Parse(json, 65536);
+            if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("schema", out var transport) && transport.GetString() == ServiceWire.RequestSchema)
+                return DispatchWaveShared(json, cancellation);
+            if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("schema", out var liveTransport) && liveTransport.ValueKind == JsonValueKind.String && liveTransport.GetString()!.StartsWith("chdl.services.m26.", StringComparison.Ordinal))
+                return DispatchLive(value, cancellation);
+            if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("requestId", out var id) && id.ValueKind == JsonValueKind.String) requestId = id.GetString();
+            Closed(value, "schema", "requestId", "operation", "resourceId", "expectedContextId", "parameters");
+            Need(value.GetProperty("schema").ValueKind == JsonValueKind.String && value.GetProperty("requestId").ValueKind == JsonValueKind.String &&
+                value.GetProperty("operation").ValueKind == JsonValueKind.String && value.GetProperty("resourceId").ValueKind == JsonValueKind.String &&
+                value.GetProperty("expectedContextId").ValueKind is JsonValueKind.Null or JsonValueKind.String, "RequestShape", "Exact typed request fields required.");
+            Need(value.GetProperty("schema").GetString() == "chdl.services.r1.request.v1", "SchemaVersion", "Exact R1 request schema required.", TraceOperationResult.Unsupported);
+            Need(requestId is { Length: > 0 and <= 192 } && !requestId.Any(char.IsControl), "RequestId", "A bounded request identity is required.");
+            string operation = value.GetProperty("operation").GetString()!;
+            Need(operation is "r1.discover" or "r1.test.start" or "r1.test.status" or "r1.test.cancel" or "r1.test.release" or "r1.test.artifact" or
+                "r1.wave.open" or "r1.wave.close" or "r1.wave.positions" or
+                "r1.wave.mixed.list" or "r1.wave.mixed.open" or "r1.wave.mixed.query" or "r1.wave.mixed.close",
+                "UnsupportedOperation", "Operation is unavailable in this R1 facade.", TraceOperationResult.Unsupported);
+            Need(value.GetProperty("resourceId").GetString() == ResourceId, "ForeignContext", "Requested resource is not registered.", TraceOperationResult.ForeignContext);
+            var expected = value.GetProperty("expectedContextId");
+            Need(operation == "r1.discover" && expected.ValueKind == JsonValueKind.Null || expected.ValueKind == JsonValueKind.String && expected.GetString() == Context.ContextId,
+                "ForeignContext", "Expected context differs from this registered current project.", TraceOperationResult.ForeignContext);
+            object data;
+            if (operation == "r1.discover")
+            {
+                Closed(value.GetProperty("parameters")); EnsureDiscoveryAvailable(); Guard(() => { Refresh(cancellation); return true; }); data = discovery;
+            }
+            else if (operation.StartsWith("r1.wave.mixed.", StringComparison.Ordinal)) data = MixedWaveOperation(operation, value.GetProperty("parameters"), cancellation);
+            else if (operation.StartsWith("r1.wave.", StringComparison.Ordinal)) data = WaveOperation(operation, value.GetProperty("parameters"), cancellation);
+            else if (operation == "r1.test.start")
+            { lock (jobsGate) { EnsureNoLiveStart(); data = TestOperation(operation, value.GetProperty("parameters"), cancellation); } }
+            else data = TestOperation(operation, value.GetProperty("parameters"), cancellation);
+            return Encode(requestId, TraceOperationResult.Succeeded, data, null);
+        }
+        catch (Exception error) when (Known(error))
+        {
+            var mapped = Map(error); return Encode(requestId is { Length: <= 192 } ? requestId : null, mapped.Outcome, null, new { code = mapped.Code, message = mapped.Message });
+        }
+    }
+    private string Encode(string? requestId, TraceOperationResult outcome, object? data, object? error)
+    {
+        string value = JsonSerializer.Serialize(new { schema = "chdl.services.r1.reply.v1", requestId, outcome = outcome.ToString(), contextId = Context.ContextId, data, error }, Json);
+        Need(ProjectFiles.Utf8.GetByteCount(value) <= 262144, "ResponseLimit", "Discovery exceeds256KiB.", TraceOperationResult.ResourceLimit);
+        return CanonicalJson.Canonical(CanonicalJson.Parse(value, 262144));
+    }
+    public void Dispose() { if (disposed) return; disposed = true; DisposeLive(); DisposeWaveforms(); DisposeTests(); }
+    private static void Closed(JsonElement value, params string[] fields)
+        => Need(value.ValueKind == JsonValueKind.Object && value.EnumerateObject().Count() == fields.Length && fields.All(f => value.TryGetProperty(f, out _)), "RequestShape", "Closed complete data required.");
+    private static void Need(bool condition, string code, string message, TraceOperationResult outcome = TraceOperationResult.InvalidRequest)
+        => ServiceWire.Require(condition, code, message, outcome);
+    private static bool Known(Exception error) => error is ServiceContractException or ProtocolContractException or TraceContractException or NativeContractException or RuntimeException or InvalidIrException or OperationCanceledException or IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException or BadImageFormatException or KeyNotFoundException;
+    private static T Guard<T>(Func<T> work) { try { return work(); } catch (Exception error) when (Known(error)) { throw Map(error); } }
+    private static ServiceContractException Map(Exception error) => error switch
+    {
+        ServiceContractException e => e,
+        NativeContractException e => new(e.Code, "Current project admission rejected the operation.", e.Outcome),
+        ProtocolContractException e => new(e.Code, "Malformed bounded request or trusted definition.", e.Code == "PayloadLimit" ? TraceOperationResult.ResourceLimit : TraceOperationResult.InvalidRequest),
+        TraceContractException e => new(e.Code, "Trusted source boundary is unavailable.", e.Outcome),
+        OperationCanceledException => new("Canceled", "Discovery canceled.", TraceOperationResult.Canceled),
+        InvalidIrException e => new(e.Findings.Any(f => f.Code == "ResourceLimit") ? "ResourceLimit" : "StaleSource", "Fresh source verification rejected the current project.", e.Findings.Any(f => f.Code == "ResourceLimit") ? TraceOperationResult.ResourceLimit : TraceOperationResult.Stale),
+        RuntimeException e => new(e.Diagnostic.Code, "Native admission rejected the current model.", e.Failure == RuntimeFailure.Canceled ? TraceOperationResult.Canceled : e.Failure == RuntimeFailure.ResourceLimit ? TraceOperationResult.ResourceLimit : TraceOperationResult.Stale),
+        DecoderFallbackException => new("SourceEncoding", "Current text requires valid UTF8.", TraceOperationResult.Stale),
+        _ => new("Unavailable", "Trusted current-project input is unavailable or malformed.", TraceOperationResult.Unavailable)
+    };
+}

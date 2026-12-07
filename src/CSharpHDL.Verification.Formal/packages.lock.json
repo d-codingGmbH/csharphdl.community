@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "csharphdl.abstractions": {
+        "type": "Project"
+      },
+      "csharphdl.managedkernels": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Model": "[0.10.1, )",
+          "CSharpHDL.Runtime": "[0.10.1, )"
+        }
+      },
+      "csharphdl.model": {
+        "type": "Project"
+      },
+      "csharphdl.protocol": {
+        "type": "Project"
+      },
+      "csharphdl.runtime": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Abstractions": "[0.10.1, )",
+          "CSharpHDL.Model": "[0.10.1, )"
+        }
+      },
+      "csharphdl.verification": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.ManagedKernels": "[0.10.1, )",
+          "CSharpHDL.Model": "[0.10.1, )",
+          "CSharpHDL.Runtime": "[0.10.1, )"
+        }
+      },
+      "csharphdl.verilog": {
+        "type": "Project",
+        "dependencies": {
+          "CSharpHDL.Model": "[0.10.1, )",
+          "CSharpHDL.Protocol": "[0.10.1, )"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Vhdl/CSharpHDL.Vhdl.csproj" />
+    <EmbeddedResource Include="../../specs/export/vhdl/schemas/invoke.v1.json" LogicalName="CSharpHDL.Vhdl.Host.Invoke.v1.json" />
+  </ItemGroup>
+</Project>

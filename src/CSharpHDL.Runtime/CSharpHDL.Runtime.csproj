@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Model/CSharpHDL.Model.csproj" />
+    <ProjectReference Include="../CSharpHDL.Abstractions/CSharpHDL.Abstractions.csproj" />
+    <InternalsVisibleTo Include="CSharpHDL.Runtime.Tests" />
+    <InternalsVisibleTo Include="CSharpHDL.ManagedKernels" />
+    <InternalsVisibleTo Include="CSharpHDL.ManagedKernels.Tests" />
+    <InternalsVisibleTo Include="CSharpHDL.ManagedKernels.Qualification.Tests" />
+  </ItemGroup>
+</Project>

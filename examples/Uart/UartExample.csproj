@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion><OutputType>Library</OutputType><AssemblyName>CSharpHDL.Examples.Uart</AssemblyName>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><EnableDefaultCompileItems>false</EnableDefaultCompileItems><NoWarn>$(NoWarn);CS8618</NoWarn>
+    <CSharpHdlProfile>m17-v1</CSharpHdlProfile><CSharpHdlSourceRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)/../..'))</CSharpHdlSourceRoot>
+  </PropertyGroup>
+  <Import Project="../../build/CSharpHDL.Compiler.props" />
+  <ItemGroup>
+    <Compile Include="../M17/R1/h/b.cs;../M17/R1/h/e.cs;../M17/R1/h/f.cs;../M17/R1/h/g.cs;../M17/R1/h/k.cs;../M17/R1/h/p.cs;../M17/R1/h/r.cs;../M17/R1/h/u.cs;../M24/R1/CoreCycles.cs.txt;Investigation.cs" />
+    <R1OriginalSource Include="@(Compile)" />
+  </ItemGroup>
+  <Import Project="CompiledInputs.targets" />
+</Project>

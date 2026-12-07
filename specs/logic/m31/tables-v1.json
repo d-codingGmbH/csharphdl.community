@@ -1,0 +1,1126 @@
+{
+  "schema": "chdl.logic.m31.independent-tables.v1",
+  "status": "FrozenIndependentExpectation_NotProductQualification",
+  "profileSha256": "3bec0a3a9ada5709d344694ed80d046ea59537c7dcf58ea0be75e849077ad06b",
+  "provenanceSha256": "16b177f90425a95c229a0b5fa75c1d2c740b4247fb0468f87c4383c703e35e68",
+  "referenceSourceSha256": "cc89a4cd35e9ddd65463c1b319ca2de4380ff6511dc46765a0e58aa583665534",
+  "resolution": {
+    "stdLogic9": {
+      "alphabet": "UX01ZWLH-",
+      "rows": [
+        "UUUUUUUUU",
+        "UXXXXXXXX",
+        "UX0X0000X",
+        "UXX11111X",
+        "UX01ZWLHX",
+        "UX01WWWWX",
+        "UX01LWLWX",
+        "UX01HWWHX",
+        "UXXXXXXXX"
+      ],
+      "empty": "Z",
+      "singleton": "IdentityIncludingDash",
+      "multiple": "Fold fromZ over every fixed declared slot"
+    },
+    "logic4": {
+      "alphabet": "01XZ",
+      "rows": [
+        "0XX0",
+        "X1X1",
+        "XXXX",
+        "01XZ"
+      ],
+      "empty": "Z",
+      "singleton": "Identity",
+      "multiple": "Fold equal-strength table over every fixed declared slot"
+    },
+    "binary2": {
+      "alphabet": "01",
+      "rows": [
+        [
+          "0",
+          null
+        ],
+        [
+          null,
+          "1"
+        ]
+      ],
+      "emptyCode": "EmptyBinaryDriverSet",
+      "conflictCode": "BinaryResolutionConflict",
+      "releaseCode": "UnsupportedBinaryRelease",
+      "multiple": "Known equal initialized values only"
+    }
+  },
+  "truth": {
+    "stdLogic9": {
+      "alphabet": "UX01ZWLH-",
+      "not": "UX10XX10X",
+      "and": [
+        "UU0UUU0UU",
+        "UX0XXX0XX",
+        "000000000",
+        "UX01XX01X",
+        "UX0XXX0XX",
+        "UX0XXX0XX",
+        "000000000",
+        "UX01XX01X",
+        "UX0XXX0XX"
+      ],
+      "or": [
+        "UUU1UUU1U",
+        "UXX1XXX1X",
+        "UX01XX01X",
+        "111111111",
+        "UXX1XXX1X",
+        "UXX1XXX1X",
+        "UX01XX01X",
+        "111111111",
+        "UXX1XXX1X"
+      ],
+      "xor": [
+        "UUUUUUUUU",
+        "UXXXXXXXX",
+        "UX01XX01X",
+        "UX10XX10X",
+        "UXXXXXXXX",
+        "UXXXXXXXX",
+        "UX01XX01X",
+        "UX10XX10X",
+        "UXXXXXXXX"
+      ],
+      "exactEqual": [
+        "100000000",
+        "010000000",
+        "001000000",
+        "000100000",
+        "000010000",
+        "000001000",
+        "000000100",
+        "000000010",
+        "000000001"
+      ]
+    },
+    "logic4": {
+      "alphabet": "01XZ",
+      "not": "10XX",
+      "and": [
+        "0000",
+        "01XX",
+        "0XXX",
+        "0XXX"
+      ],
+      "or": [
+        "01XX",
+        "1111",
+        "X1XX",
+        "X1XX"
+      ],
+      "xor": [
+        "01XX",
+        "10XX",
+        "XXXX",
+        "XXXX"
+      ],
+      "exactEqual": [
+        "1000",
+        "0100",
+        "0010",
+        "0001"
+      ]
+    },
+    "binary2": {
+      "alphabet": "01",
+      "not": "10",
+      "and": [
+        "00",
+        "01"
+      ],
+      "or": [
+        "01",
+        "11"
+      ],
+      "xor": [
+        "01",
+        "10"
+      ],
+      "exactEqual": [
+        "10",
+        "01"
+      ]
+    }
+  },
+  "conversions": [
+    {
+      "source": "Binary2",
+      "target": "Logic4",
+      "strict": [
+        {
+          "symbol": "0",
+          "status": "Succeeded",
+          "value": "0",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "1",
+          "status": "Succeeded",
+          "value": "1",
+          "code": null,
+          "loss": false
+        }
+      ],
+      "lossy": [
+        {
+          "id": "exactEmbedding",
+          "xmap": null,
+          "rows": [
+            {
+              "symbol": "0",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "1",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "source": "Binary2",
+      "target": "StdLogic9",
+      "strict": [
+        {
+          "symbol": "0",
+          "status": "Succeeded",
+          "value": "0",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "1",
+          "status": "Succeeded",
+          "value": "1",
+          "code": null,
+          "loss": false
+        }
+      ],
+      "lossy": [
+        {
+          "id": "exactEmbedding",
+          "xmap": null,
+          "rows": [
+            {
+              "symbol": "0",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "1",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "source": "Logic4",
+      "target": "Binary2",
+      "strict": [
+        {
+          "symbol": "0",
+          "status": "Succeeded",
+          "value": "0",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "1",
+          "status": "Succeeded",
+          "value": "1",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "X",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        },
+        {
+          "symbol": "Z",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        }
+      ],
+      "lossy": [
+        {
+          "id": "xmap0",
+          "xmap": "0",
+          "rows": [
+            {
+              "symbol": "0",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "1",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "X",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "Z",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": true
+            }
+          ]
+        },
+        {
+          "id": "xmap1",
+          "xmap": "1",
+          "rows": [
+            {
+              "symbol": "0",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "1",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "X",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "Z",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "source": "Logic4",
+      "target": "StdLogic9",
+      "strict": [
+        {
+          "symbol": "0",
+          "status": "Succeeded",
+          "value": "0",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "1",
+          "status": "Succeeded",
+          "value": "1",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "X",
+          "status": "Succeeded",
+          "value": "X",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "Z",
+          "status": "Succeeded",
+          "value": "Z",
+          "code": null,
+          "loss": false
+        }
+      ],
+      "lossy": [
+        {
+          "id": "exactEmbedding",
+          "xmap": null,
+          "rows": [
+            {
+              "symbol": "0",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "1",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "X",
+              "status": "Succeeded",
+              "value": "X",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "Z",
+              "status": "Succeeded",
+              "value": "Z",
+              "code": null,
+              "loss": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "source": "StdLogic9",
+      "target": "Binary2",
+      "strict": [
+        {
+          "symbol": "U",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        },
+        {
+          "symbol": "X",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        },
+        {
+          "symbol": "0",
+          "status": "Succeeded",
+          "value": "0",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "1",
+          "status": "Succeeded",
+          "value": "1",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "Z",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        },
+        {
+          "symbol": "W",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        },
+        {
+          "symbol": "L",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        },
+        {
+          "symbol": "H",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        },
+        {
+          "symbol": "-",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        }
+      ],
+      "lossy": [
+        {
+          "id": "xmap0",
+          "xmap": "0",
+          "rows": [
+            {
+              "symbol": "U",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "X",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "0",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "1",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "Z",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "W",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "L",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "H",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "-",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": true
+            }
+          ]
+        },
+        {
+          "id": "xmap1",
+          "xmap": "1",
+          "rows": [
+            {
+              "symbol": "U",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "X",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "0",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "1",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "Z",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "W",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "L",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "H",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "-",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "source": "StdLogic9",
+      "target": "Logic4",
+      "strict": [
+        {
+          "symbol": "U",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        },
+        {
+          "symbol": "X",
+          "status": "Succeeded",
+          "value": "X",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "0",
+          "status": "Succeeded",
+          "value": "0",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "1",
+          "status": "Succeeded",
+          "value": "1",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "Z",
+          "status": "Succeeded",
+          "value": "Z",
+          "code": null,
+          "loss": false
+        },
+        {
+          "symbol": "W",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        },
+        {
+          "symbol": "L",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        },
+        {
+          "symbol": "H",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        },
+        {
+          "symbol": "-",
+          "status": "Rejected",
+          "value": null,
+          "code": "UnrepresentableSymbol",
+          "loss": false
+        }
+      ],
+      "lossy": [
+        {
+          "id": "explicitProjection",
+          "xmap": null,
+          "rows": [
+            {
+              "symbol": "U",
+              "status": "Succeeded",
+              "value": "X",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "X",
+              "status": "Succeeded",
+              "value": "X",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "0",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "1",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "Z",
+              "status": "Succeeded",
+              "value": "Z",
+              "code": null,
+              "loss": false
+            },
+            {
+              "symbol": "W",
+              "status": "Succeeded",
+              "value": "X",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "L",
+              "status": "Succeeded",
+              "value": "0",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "H",
+              "status": "Succeeded",
+              "value": "1",
+              "code": null,
+              "loss": true
+            },
+            {
+              "symbol": "-",
+              "status": "Succeeded",
+              "value": "X",
+              "code": null,
+              "loss": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "vectorResultFields": [
+    "status",
+    "value",
+    "code",
+    "firstStringIndex",
+    "bitIndex",
+    "lossPositions"
+  ],
+  "vectorFailure": "No partial value/loss list; firstStringIndex in MSB-first input, bitIndex=width-1-index",
+  "vectorLift": {
+    "widths": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "permutation": {
+      "0": "1",
+      "1": "0",
+      "X": "Z",
+      "Z": "X",
+      "U": "W",
+      "W": "L",
+      "L": "H",
+      "H": "-",
+      "-": "U"
+    },
+    "stdLogic9Inputs": 59048,
+    "exhaustiveWideCartesianProduct": false,
+    "subsetSharing": "The permutation preserves01 and01XZ subsets, so their lifted inputs are already in the Std9 input set"
+  },
+  "lifecycleWitnesses": [
+    {
+      "id": "single-dash-release-reassert",
+      "domain": "StdLogic9",
+      "slotIds": [
+        "slot0"
+      ],
+      "initialSlots": [
+        "-"
+      ],
+      "startup": {
+        "status": "Succeeded",
+        "value": "-",
+        "code": null,
+        "firstStringIndex": null,
+        "bitIndex": null,
+        "lossPositions": []
+      },
+      "steps": [
+        {
+          "updates": [
+            {
+              "slot": 0,
+              "value": "release"
+            }
+          ],
+          "expected": {
+            "status": "Succeeded",
+            "value": "Z",
+            "code": null,
+            "firstStringIndex": null,
+            "bitIndex": null,
+            "lossPositions": [],
+            "slots": [
+              "Z"
+            ],
+            "published": true
+          }
+        },
+        {
+          "updates": [
+            {
+              "slot": 0,
+              "value": "-"
+            }
+          ],
+          "expected": {
+            "status": "Succeeded",
+            "value": "-",
+            "code": null,
+            "firstStringIndex": null,
+            "bitIndex": null,
+            "lossPositions": [],
+            "slots": [
+              "-"
+            ],
+            "published": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "dash-released-second-slot",
+      "domain": "StdLogic9",
+      "slotIds": [
+        "slot0",
+        "slot1"
+      ],
+      "initialSlots": [
+        "-",
+        "1"
+      ],
+      "startup": {
+        "status": "Succeeded",
+        "value": "X",
+        "code": null,
+        "firstStringIndex": null,
+        "bitIndex": null,
+        "lossPositions": []
+      },
+      "steps": [
+        {
+          "updates": [
+            {
+              "slot": 1,
+              "value": "release"
+            }
+          ],
+          "expected": {
+            "status": "Succeeded",
+            "value": "X",
+            "code": null,
+            "firstStringIndex": null,
+            "bitIndex": null,
+            "lossPositions": [],
+            "slots": [
+              "-",
+              "Z"
+            ],
+            "published": true
+          }
+        },
+        {
+          "updates": [
+            {
+              "slot": 1,
+              "value": "1"
+            }
+          ],
+          "expected": {
+            "status": "Succeeded",
+            "value": "X",
+            "code": null,
+            "firstStringIndex": null,
+            "bitIndex": null,
+            "lossPositions": [],
+            "slots": [
+              "-",
+              "1"
+            ],
+            "published": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "tri-conflict-release",
+      "domain": "Logic4",
+      "slotIds": [
+        "slot0",
+        "slot1"
+      ],
+      "initialSlots": [
+        "0",
+        "1"
+      ],
+      "startup": {
+        "status": "Succeeded",
+        "value": "X",
+        "code": null,
+        "firstStringIndex": null,
+        "bitIndex": null,
+        "lossPositions": []
+      },
+      "steps": [
+        {
+          "updates": [
+            {
+              "slot": 1,
+              "value": "release"
+            }
+          ],
+          "expected": {
+            "status": "Succeeded",
+            "value": "0",
+            "code": null,
+            "firstStringIndex": null,
+            "bitIndex": null,
+            "lossPositions": [],
+            "slots": [
+              "0",
+              "Z"
+            ],
+            "published": true
+          }
+        },
+        {
+          "updates": [
+            {
+              "slot": 0,
+              "value": "release"
+            }
+          ],
+          "expected": {
+            "status": "Succeeded",
+            "value": "Z",
+            "code": null,
+            "firstStringIndex": null,
+            "bitIndex": null,
+            "lossPositions": [],
+            "slots": [
+              "Z",
+              "Z"
+            ],
+            "published": true
+          }
+        },
+        {
+          "updates": [
+            {
+              "slot": 1,
+              "value": "1"
+            }
+          ],
+          "expected": {
+            "status": "Succeeded",
+            "value": "1",
+            "code": null,
+            "firstStringIndex": null,
+            "bitIndex": null,
+            "lossPositions": [],
+            "slots": [
+              "Z",
+              "1"
+            ],
+            "published": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "binary-atomic-conflict-and-joint-change",
+      "domain": "Binary2",
+      "slotIds": [
+        "slot0",
+        "slot1"
+      ],
+      "initialSlots": [
+        "0",
+        "0"
+      ],
+      "startup": {
+        "status": "Succeeded",
+        "value": "0",
+        "code": null,
+        "firstStringIndex": null,
+        "bitIndex": null,
+        "lossPositions": []
+      },
+      "steps": [
+        {
+          "updates": [
+            {
+              "slot": 0,
+              "value": "1"
+            }
+          ],
+          "expected": {
+            "status": "Rejected",
+            "value": null,
+            "code": "BinaryResolutionConflict",
+            "firstStringIndex": 0,
+            "bitIndex": 0,
+            "lossPositions": [],
+            "slots": [
+              "0",
+              "0"
+            ],
+            "published": false
+          }
+        },
+        {
+          "updates": [
+            {
+              "slot": 0,
+              "value": "1"
+            },
+            {
+              "slot": 1,
+              "value": "1"
+            }
+          ],
+          "expected": {
+            "status": "Succeeded",
+            "value": "1",
+            "code": null,
+            "firstStringIndex": null,
+            "bitIndex": null,
+            "lossPositions": [],
+            "slots": [
+              "1",
+              "1"
+            ],
+            "published": true
+          }
+        },
+        {
+          "updates": [
+            {
+              "slot": 1,
+              "value": "release"
+            }
+          ],
+          "expected": {
+            "status": "Rejected",
+            "value": null,
+            "code": "UnsupportedBinaryRelease",
+            "firstStringIndex": null,
+            "bitIndex": null,
+            "lossPositions": [],
+            "slots": [
+              "1",
+              "1"
+            ],
+            "published": false
+          }
+        }
+      ]
+    }
+  ],
+  "noncommutingResolutionConversion": [
+    {
+      "drivers": [
+        "W",
+        "0"
+      ],
+      "resolved9": "0",
+      "correctResolvedThenConverted4": "0",
+      "collapsedContributions4": [
+        "X",
+        "0"
+      ],
+      "incorrectCollapseThenResolve4": "X"
+    },
+    {
+      "drivers": [
+        "L",
+        "1"
+      ],
+      "resolved9": "1",
+      "correctResolvedThenConverted4": "1",
+      "collapsedContributions4": [
+        "0",
+        "1"
+      ],
+      "incorrectCollapseThenResolve4": "X"
+    }
+  ],
+  "physicalStatus": "NotEvaluated"
+}

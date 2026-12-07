@@ -1,0 +1,173 @@
+{
+  "schema": "chdl-m14-counter-uart-observation-goal-v1",
+  "state": "FrozenBeforePhysicalObservation",
+  "scope": "Independent arithmetic expectations for a continuously running accepted M13 CounterUart; no DUT simulation, measured data or programming result used as oracle",
+  "acceptedInputs": {
+    "source": {
+      "sha256": "697bfa2f7c3940da0744899556fd952473a8dc269f58af3708b480950b1bbb6b",
+      "bytes": 2493
+    },
+    "originalM13Goal": {
+      "sha256": "e25d1f8936e988333f725d910a0d91a94c288b2a6c3ed2795e6fa8b71c0086f1",
+      "bytes": 17743
+    },
+    "boardDeclaration": {
+      "sha256": "bc4fafa787b82202fb088d7f5b81fabec9e0ec17144375613dfbdac341293470",
+      "bytes": 2376
+    },
+    "bitstreamSha256": "d813bdd6506cd93f6edde134f45dfb5ad7db7a64e24f2610d913ce8ff6293eb5",
+    "bitstreamBytes": 1032325,
+    "modelHash": "1f030f7c1d4b6da80455b749d7752dcf9d2f4c4618391def92eb0975e6a842a2",
+    "rtlHash": "5ce286cd8d6828030533d3af701d77ea981cf559311ff4328ff2c389433f158a",
+    "configurationHash": "5c2d22126807451d231775b8c53f983b2460fc527f1edaf6239d27e63ffb39d2",
+    "parentPlanHash": "a22532cb83c9494de1e32d111a0e3b9830150127f5da73be18dfaf381b4bbd02",
+    "requirementsHash": "ef277309eff243a95c973294464eeec9386256f6813bacf2d097b91603499b21",
+    "pinConstraintsHash": "14b069154908dce9325d9f92a79e8fb1f8a9aff94c8cd45d1d10ab8f5e59234a",
+    "rootSdcHash": "dc7b99f50f5555f643642bec39c0a74123ff4a988ea9a90dfe5fba4cbcda3b0d"
+  },
+  "target": {
+    "board": "Colorlight i9",
+    "revision": "V7.1",
+    "device": "LFE5U-45F",
+    "package": "CABGA381",
+    "speedGrade": "6",
+    "idcode": "0x41112043",
+    "ledPin": "L2",
+    "uartTxPin": "J17",
+    "externalReset": false
+  },
+  "samples": {
+    "format": "One unsigned packed byte per uniform simultaneous sample",
+    "bytesPerSample": 1,
+    "bit0": "Electrical LED pin voltage: directly post-update Count bit7; do not invert electrical samples",
+    "bit1": "Electrical UART TX pin voltage",
+    "bits2Through7": "Must all be zero",
+    "illumination": "The module LED is on when its electrical pin is zero; active-low illumination does not invert the captured pin",
+    "sampleIndex": "Zero-based unsigned integer; original indices and raw bytes are retained",
+    "time": "sampleIndex/sampleRateHz seconds relative to the first sample",
+    "sampleRateHz": "Exact positive integer instrument setting, bound to the measurement setup; instrument accuracy/uncertainty is separately declared",
+    "minimumSampleRateHz": 10000000,
+    "maximumSampleRateHz": 500000000,
+    "minimumSamplesPerUartSymbol": 16,
+    "maximumSampleCount": 16000000,
+    "maximumRawBytes": 16777216,
+    "maximumDerivedCaptureDurationMilliseconds": 40,
+    "recommendedCaptureDurationMilliseconds": 28,
+    "recommended24MHzSampleCount": 672000,
+    "missingSamplesAllowed": false,
+    "interpolationOrResamplingAllowed": false,
+    "truncatedCaptureCanPass": false,
+    "interpolationScope": "No temporal interpolation, replacement of missing samples or resampling. Analog-to-logic threshold quantization may use only the separately frozen bounded voltage-uncertainty rule; original ADC bytes and original uniform time positions remain retained.",
+    "analogVoltageUncertaintyRule": {
+      "maximumConsecutiveAmbiguousAdcSamples": 4,
+      "admission": "Only between opposite confidently observed levels; midpoint classification leaves at most2 original sample positions uncertain at that edge. Boundary, same-level interior, clipping and longer runs reject.",
+      "lowMaximumVolts": "0.8",
+      "highMinimumVolts": "2.0",
+      "adcConventionUncertaintyCodes": 1,
+      "maximumDeclaredVoltageUncertaintyMicrovolts": 250000,
+      "maximumDeclaredTimebaseUncertaintyPpm": 1000,
+      "calibrationCertificateClaimed": false
+    }
+  },
+  "referenceArithmetic": {
+    "rootEdgeIndex": "e denotes a rising root-clock edge, with edge0 the modeled first frame start; free-running captures do not observe or establish edge0",
+    "counterBeforeEdge": "e modulo256",
+    "counterAfterEdge": "(e+1) modulo256",
+    "electricalLedAfterEdge": "((e+1) modulo256) bit7",
+    "ledTransitionSpacingRootCycles": 128,
+    "ledFullPeriodRootCycles": 256,
+    "frameIndex": "floor(e/2170)",
+    "frameByte": "(122*frameIndex) modulo256; pre-update snapshot held for the whole frame",
+    "symbolIndex": "floor((e modulo2170)/217)",
+    "symbolSpanRootCycles": 217,
+    "frameSpanRootCycles": 2170,
+    "uartTx": "symbol0=0; symbols1..8=(frameByte>>(symbolIndex-1))&1; symbol9=1",
+    "encoding": "8N1, data LSB first, no added inter-frame idle",
+    "frameByteStepModulo256": 122,
+    "frameByteCycleFrames": 128,
+    "combinedPeriodRootCycles": 277760,
+    "distinctFrameByteValues": 128,
+    "frameBytesExactlyAllEvenValues": true,
+    "oddByteCoverageClaimed": false,
+    "firstEightLogicalFrameBytesHex": [
+      "00",
+      "7A",
+      "F4",
+      "6E",
+      "E8",
+      "62",
+      "DC",
+      "56"
+    ],
+    "frameStartCounterAfter": "For decoded frame byte b, post-start-edge Count=(b+1) modulo256",
+    "withinFrameCounter": "k integer root cycles after that frame-start edge: Count=(b+1+k) modulo256",
+    "frameOrdinalModulo128FromEvenByte": "((b/2)*21) modulo128; 61*21=1 modulo128"
+  },
+  "phaseAndClockQualification": {
+    "captureStartPhase": "Unknown free-running phase and unknown sub-sample alignment; no external reset, state injection or per-frame restart",
+    "startupInitializationClaimed": false,
+    "alignment": "One consistent affine time/root-edge model for both channels over the entire retained capture, modulo the natural128-frame period",
+    "discreteAmbiguity": "More than one non-equivalent frame/word/counter-phase interpretation is non-success; a bounded continuous sampling uncertainty interval is not a distinct logical interpretation",
+    "maximumTimingResidualSamplePositions": 2,
+    "clockInference": "Infer one root frequency from the electrical LED half-period of128 root cycles using all complete observed LED transitions, and reconcile UART217-cycle symbols/2170-cycle frames against the same frequency",
+    "nominalRootClockHz": 25000000,
+    "prototypeClockTolerancePpm": 10000,
+    "minimumInferredRootClockHz": 24750000,
+    "maximumInferredRootClockHz": 25250000,
+    "counterPhaseCheck": "Electrical LED transitions/levels must agree with Count=(b+1+k) modulo256 for each decoded frame and the same global alignment, within at most2 sample positions; no independent per-frame phase fit",
+    "resolutionLimit": "A24MS/s capture has41.667ns sample spacing and at most83.334ns timing tolerance; it cannot distinguish every40ns one-root-cycle phase fault. Such discrimination is claimed only when actual resolution permits it.",
+    "instrumentTimebase": "Retain actual rate setting, timebase specification/calibration and uncertainty. If validity cannot support the frozen frequency/phase bounds, classify incomplete rather than assume accuracy.",
+    "physicalGuarantees": "Measured point behavior only; this does not qualify oscillator jitter/duty over all PVT, actual rails, carrier guarantees, startup state or M13 timing assumptions"
+  },
+  "acceptance": {
+    "minimumCompleteConsecutiveFrames": 129,
+    "minimumDistinctSnapshotBytes": 128,
+    "requiredChecks": [
+      "Exact device/artifact/program-receipt/setup/instrument/goal lineage",
+      "Uniform complete two-channel raw bytes with finite counts/timebase",
+      "At least129 consecutive complete8N1 frames without skipping an internal failure",
+      "Every decoded byte even and next byte=(prior+122) modulo256",
+      "All128 even snapshot bytes occur over the complete natural cycle",
+      "Electrical LED frequency, polarity and post-update counter phase share the UART time model",
+      "Every applicable sample/transition across the retained trace matches within the frozen sampling tolerance"
+    ],
+    "partialBoundaryFrames": "Leading/trailing partial frames are retained and labeled; they do not count toward129 complete frames and cannot hide an internal invalid frame",
+    "failurePolicy": {
+      "invalid": "Non-success",
+      "missingOrTruncated": "Non-success",
+      "insufficientFramesOrResolution": "Non-success",
+      "ambiguous": "Non-success",
+      "nonmatching": "Non-success",
+      "failedAcquisitionOrUnknownValidity": "Non-success"
+    },
+    "forbiddenSubstitutions": [
+      "Simulation as actual physical observation",
+      "Programmer exit or completion receipt as observed behavior",
+      "A matching cyclic subsequence as proof of startup or a complete good capture",
+      "Dropped samples, changed goal/tolerance or ignored bad internal frames as a pass",
+      "A replayed or synthetic fixture as a new actual measurement"
+    ]
+  },
+  "bounds": {
+    "maximumDiscreteFrameAlignments": 128,
+    "maximumReturnedDiagnostics": 64,
+    "cancellationRequired": true,
+    "unboundedSearchAllowed": false,
+    "acquisitionAndDecoderWallLimits": "Must be explicit finite limits in the separately authorized measurement request; no clock/data limit here grants execution authority",
+    "maximumDecodedCompleteFrames": 512,
+    "maximumLedTransitions": 20000
+  },
+  "claims": {
+    "arithmeticExpectationsOnly": true,
+    "hardwareAccessed": false,
+    "programmed": false,
+    "measuredHardware": false,
+    "actualBoardQualified": false,
+    "executionAuthority": false
+  },
+  "selectionBeforeHardware": "Bounded 28ms SDS1204X-E two-channel acquisition is the initial route; actual sample rate/depth readback is mandatory. No device is yet accessed.",
+  "recordIntegrity": {
+    "algorithm": "sha256",
+    "payloadHash": "555374152b64910c02a36417664a3536275f4c2a7fbbb6b13ba17d27c6022b67"
+  }
+}

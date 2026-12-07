@@ -1,0 +1,41 @@
+<Project>
+  <Target Name="InvalidateR1CarrierInputs" BeforeTargets="CoreClean">
+    <Error Condition="'$(TargetDir)' == ''" Text="The R1 compiled-input output directory must be resolved before Clean." />
+    <Delete Files="$(TargetDir)Current/sources.txt;$(TargetDir)Current/configuration.txt" />
+  </Target>
+  <Target Name="StampR1CarrierProducers" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <_R1CompiledProducer Include="@(Analyzer)" Condition="$([System.String]::Copy('%(Analyzer.Filename)').StartsWith('CSharpHDL.'))" />
+    </ItemGroup>
+    <Error Condition="'@(_R1CompiledProducer->Count())' != '4'" Text="Exactly four evaluated R1 compiler producers must be bound to the compiled Carrier." />
+    <GetFileHash Files="@(_R1CompiledProducer)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_R1CompiledProducerHash" />
+    </GetFileHash>
+    <ItemGroup>
+      <AssemblyMetadata Include="CSharpHDL.R1.Producer.%(_R1CompiledProducerHash.Filename)%(_R1CompiledProducerHash.Extension)" Value="%(_R1CompiledProducerHash.FileHash)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="MaterializeR1CarrierInputs" AfterTargets="Build">
+    <PropertyGroup><_R1Root>$([MSBuild]::NormalizeDirectory('$(CSharpHdlSourceRoot)'))</_R1Root></PropertyGroup>
+    <ItemGroup>
+      <_R1Reference Include="@(ReferencePathWithRefAssemblies)" /><_R1ReferenceName Include="@(_R1Reference->'%(Filename)%(Extension)')" />
+      <_R1Producer Include="@(Analyzer)" Condition="$([System.String]::Copy('%(Analyzer.Filename)').StartsWith('CSharpHDL.'))" /><_R1ProducerName Include="@(_R1Producer->'%(Filename)%(Extension)')" />
+      <_R1Original Include="@(R1OriginalSource)">
+        <LogicalPath>$([System.String]::Copy($([MSBuild]::MakeRelative('$(_R1Root)', '%(FullPath)'))).Replace('\', '/'))</LogicalPath>
+      </_R1Original>
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_R1ReferenceName)"><Output TaskParameter="Filtered" ItemName="_R1UniqueReference" /></RemoveDuplicates>
+    <RemoveDuplicates Inputs="@(_R1ProducerName)"><Output TaskParameter="Filtered" ItemName="_R1UniqueProducer" /></RemoveDuplicates>
+    <Error Condition="'@(_R1Reference->Count())' == '0' or '@(_R1Reference->Count())' &gt; '256' or '@(_R1ReferenceName->Count())' != '@(_R1UniqueReference->Count())'" Text="Finite unique evaluated Carrier references required." />
+    <Error Condition="'@(_R1Producer->Count())' != '4' or '@(_R1UniqueProducer->Count())' != '4' or '@(_R1Original->Count())' != '10'" Text="Four producers and ten original Carrier sources required." />
+    <MakeDir Directories="$(TargetDir)Current/References;$(TargetDir)Current/Producer;$(TargetDir)Current/Originals" />
+    <Copy SourceFiles="@(_R1Reference)" DestinationFolder="$(TargetDir)Current/References" SkipUnchangedFiles="true" /><Copy SourceFiles="@(_R1Producer)" DestinationFolder="$(TargetDir)Current/Producer" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_R1Original)" DestinationFiles="@(_R1Original->'$(TargetDir)Current/Originals/%(LogicalPath)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildProjectFullPath)" DestinationFiles="$(TargetDir)Current/Project.csproj" />
+    <WriteLinesToFile File="$(TargetDir)Current/sources.txt" Lines="@(_R1Original->'%(LogicalPath)')" Encoding="UTF-8" Overwrite="true" />
+    <WriteLinesToFile File="$(TargetDir)Current/project-path.txt" Lines="$([System.String]::Copy($([MSBuild]::MakeRelative('$(_R1Root)', '$(MSBuildProjectFullPath)'))).Replace('\', '/'))" Encoding="UTF-8" Overwrite="true" />
+    <WriteLinesToFile File="$(TargetDir)Current/defines.txt" Lines="$(DefineConstants)" Encoding="UTF-8" Overwrite="true" />
+    <WriteLinesToFile File="$(TargetDir)Current/configuration.txt" Lines="$(Configuration)" Encoding="UTF-8" Overwrite="true" />
+    <WriteLinesToFile File="$(TargetDir)Current/References/manifest.txt" Lines="@(_R1ReferenceName)" Encoding="UTF-8" Overwrite="true" /><WriteLinesToFile File="$(TargetDir)Current/Producer/manifest.txt" Lines="@(_R1ProducerName)" Encoding="UTF-8" Overwrite="true" />
+  </Target>
+</Project>

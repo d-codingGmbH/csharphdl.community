@@ -1,0 +1,1306 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "chdl.runner.result.v1",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "chdl.runner.result.v1"
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "attemptId": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "originAttemptId": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      ]
+    },
+    "requestIdentity": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "context": {
+      "$ref": "#/$defs/context"
+    },
+    "parameters": {
+      "$ref": "#/$defs/parameters"
+    },
+    "seed": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "pattern": "^(0|[1-9][0-9]*)$"
+    },
+    "generator": {
+      "$ref": "#/$defs/generator"
+    },
+    "inputIdentity": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "checkPlanIdentity": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "limits": {
+      "$ref": "#/$defs/limits"
+    },
+    "limitsIdentity": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "lifecycle": {
+      "enum": [
+        "Queued",
+        "Running",
+        "Completed",
+        "Failed",
+        "Canceled",
+        "TimedOut"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "Passed",
+        "AssertionFailed",
+        "RuntimeFailed",
+        "Canceled",
+        "TimedOut",
+        "Unsupported",
+        "MissingPrerequisite",
+        "Incomplete",
+        "ResourceLimit",
+        "InternalFailure"
+      ]
+    },
+    "originalCause": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/diagnostic"
+        }
+      ]
+    },
+    "requiredAssertions": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4096
+    },
+    "evaluatedAssertions": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4096
+    },
+    "passedAssertions": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4096
+    },
+    "failedAssertions": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4096
+    },
+    "unevaluatedAssertionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "minItems": 0,
+      "maxItems": 4096,
+      "uniqueItems": true
+    },
+    "assertions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/assertion"
+      },
+      "minItems": 0,
+      "maxItems": 4096
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      },
+      "minItems": 0,
+      "maxItems": 64
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/artifact"
+      },
+      "minItems": 0,
+      "maxItems": 16
+    },
+    "inputCaptureComplete": {
+      "type": "boolean"
+    },
+    "runtimeExplicitCompletion": {
+      "type": "boolean"
+    },
+    "recordIntegrity": {
+      "$ref": "#/$defs/integrity"
+    },
+    "acceptedStopCause": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "enum": [
+            "CallerCancel",
+            "Deadline"
+          ]
+        }
+      ]
+    },
+    "admission": {
+      "type": "object",
+      "properties": {
+        "modelAdmitted": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "actualModelId": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/hash"
+            }
+          ]
+        },
+        "actualContentHash": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/hash"
+            }
+          ]
+        },
+        "actualSourceCatalogHash": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/hash"
+            }
+          ]
+        },
+        "sourceMode": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "const": "CurrentCatalogVerified"
+            }
+          ]
+        },
+        "nativeDigest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "const": "2d94e9b3077d9f4c3df6041b6c59a8487c05212de68e4c11b6eec7da53fe5ee2"
+            }
+          ]
+        },
+        "builtSdk": {
+          "const": "10.0.403"
+        },
+        "runtimeVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^10\\.[0-9]+\\.[0-9]+$"
+        },
+        "architecture": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9]+$"
+        },
+        "nativeSessionCreated": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "nativeSessionDisposed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "nativeState": {
+          "enum": [
+            "NotCreated",
+            "New",
+            "Ready",
+            "Running",
+            "Completed",
+            "Failed",
+            "Canceled",
+            "Disposed",
+            "Unknown"
+          ]
+        },
+        "evidenceComplete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "modelAdmitted",
+        "actualModelId",
+        "actualContentHash",
+        "actualSourceCatalogHash",
+        "sourceMode",
+        "nativeDigest",
+        "builtSdk",
+        "runtimeVersion",
+        "architecture",
+        "nativeSessionCreated",
+        "nativeSessionDisposed",
+        "nativeState",
+        "evidenceComplete"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema",
+    "runId",
+    "attemptId",
+    "originAttemptId",
+    "requestIdentity",
+    "context",
+    "parameters",
+    "seed",
+    "generator",
+    "inputIdentity",
+    "checkPlanIdentity",
+    "limits",
+    "limitsIdentity",
+    "lifecycle",
+    "outcome",
+    "originalCause",
+    "requiredAssertions",
+    "evaluatedAssertions",
+    "passedAssertions",
+    "failedAssertions",
+    "unevaluatedAssertionIds",
+    "assertions",
+    "diagnostics",
+    "artifacts",
+    "inputCaptureComplete",
+    "runtimeExplicitCompletion",
+    "recordIntegrity",
+    "acceptedStopCause",
+    "admission"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "time": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 39,
+      "pattern": "^(0|[1-9][0-9]*)$"
+    },
+    "seed": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "pattern": "^(0|[1-9][0-9]*)$"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "caseId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z0-9.-]+$"
+    },
+    "generator": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9.-]+$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "parameters": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 0,
+        "maxLength": 256
+      },
+      "maxProperties": 16
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9.-]+$"
+        },
+        "caseVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "modelId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "contentHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sourceCatalogHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "caseTemplateHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "checkSpecHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "goalHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "implementationHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "nativeDigest": {
+          "const": "2d94e9b3077d9f4c3df6041b6c59a8487c05212de68e4c11b6eec7da53fe5ee2"
+        },
+        "nativeSchema": {
+          "const": 1
+        },
+        "irProfile": {
+          "const": "m02-v1"
+        },
+        "semantics": {
+          "const": "m01-v1"
+        },
+        "sourceMode": {
+          "const": "CurrentCatalogVerified"
+        },
+        "runnerProfile": {
+          "const": "m06-native-runner-v1"
+        },
+        "testPlatformProfile": {
+          "const": "m06-xunit-vstest-v1"
+        },
+        "sdk": {
+          "const": "10.0.403"
+        }
+      },
+      "required": [
+        "caseId",
+        "caseVersion",
+        "modelId",
+        "contentHash",
+        "sourceCatalogHash",
+        "caseTemplateHash",
+        "checkSpecHash",
+        "goalHash",
+        "implementationHash",
+        "nativeDigest",
+        "nativeSchema",
+        "irProfile",
+        "semantics",
+        "sourceMode",
+        "runnerProfile",
+        "testPlatformProfile",
+        "sdk"
+      ],
+      "additionalProperties": false
+    },
+    "value": {
+      "type": "object",
+      "properties": {
+        "domain": {
+          "enum": [
+            "Logic4",
+            "Bits4",
+            "Predicate"
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "signed": {
+          "type": "boolean"
+        },
+        "bits": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1048576,
+          "pattern": "^[01XZ]+$"
+        }
+      },
+      "required": [
+        "domain",
+        "width",
+        "signed",
+        "bits"
+      ],
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "utf16Length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777216
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777216
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777216
+        }
+      },
+      "required": [
+        "path",
+        "hash",
+        "utf16Length",
+        "start",
+        "length"
+      ],
+      "additionalProperties": false
+    },
+    "sample": {
+      "type": "object",
+      "properties": {
+        "modelId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "contentHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "instance": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "storageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "time": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 39,
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "delta": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "phase": {
+          "enum": [
+            "Before",
+            "Stimulus",
+            "IntakeSettle",
+            "PreCommit",
+            "Evaluate",
+            "Commit",
+            "Propagate",
+            "Settled",
+            "StartupSettled"
+          ]
+        },
+        "isComplete": {
+          "type": "boolean"
+        },
+        "value": {
+          "$ref": "#/$defs/value"
+        }
+      },
+      "required": [
+        "modelId",
+        "contentHash",
+        "instance",
+        "storageId",
+        "source",
+        "time",
+        "delta",
+        "phase",
+        "isComplete",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "artifact": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "attemptId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "kind": {
+          "enum": [
+            "inputs",
+            "result",
+            "replay",
+            "diagnostics"
+          ]
+        },
+        "hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        }
+      },
+      "required": [
+        "runId",
+        "attemptId",
+        "kind",
+        "hash",
+        "bytes"
+      ],
+      "additionalProperties": false
+    },
+    "integrity": {
+      "type": "object",
+      "properties": {
+        "algorithm": {
+          "const": "sha256"
+        },
+        "payloadHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "algorithm",
+        "payloadHash"
+      ],
+      "additionalProperties": false
+    },
+    "diagnostic": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "message": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4096
+        },
+        "contextComplete": {
+          "type": "boolean"
+        },
+        "nativeFailure": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          ]
+        },
+        "context": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/diagnosticContext"
+            }
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "contextComplete",
+        "nativeFailure",
+        "context"
+      ],
+      "additionalProperties": false
+    },
+    "assertion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "kind": {
+          "enum": [
+            "ExactState",
+            "KnownTrue"
+          ]
+        },
+        "status": {
+          "enum": [
+            "Passed",
+            "Failed",
+            "Missing",
+            "Incomplete"
+          ]
+        },
+        "expected": {
+          "$ref": "#/$defs/value"
+        },
+        "actual": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sample"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "status",
+        "expected",
+        "actual",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "time": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 39,
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "value": {
+          "$ref": "#/$defs/value"
+        }
+      },
+      "required": [
+        "id",
+        "time",
+        "target",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "inputSeed": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "value": {
+          "$ref": "#/$defs/value"
+        }
+      },
+      "required": [
+        "target",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "intake": {
+      "type": "object",
+      "properties": {
+        "after": {
+          "enum": [
+            "Start",
+            "Advance"
+          ]
+        },
+        "afterTime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 39,
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event"
+          },
+          "minItems": 0,
+          "maxItems": 4096
+        }
+      },
+      "required": [
+        "after",
+        "afterTime",
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "runner": {
+          "type": "object",
+          "properties": {
+            "maxCases": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "maxCasesPerRun": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1
+            },
+            "maxConcurrentRuns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2
+            },
+            "maxQueuedRuns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "maxAttemptsPerRun": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1
+            },
+            "maxRetainedRuns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "retentionHours": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 24
+            },
+            "maxStoreBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 67108864
+            },
+            "maxRequestBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 262144
+            },
+            "maxResultBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            },
+            "maxCapturedInputBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            },
+            "maxWorkerStdoutBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 131072
+            },
+            "maxWorkerStderrBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 131072
+            },
+            "maxRequiredAssertions": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            },
+            "maxAssertionWidthBits": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            },
+            "maxFailures": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "maxArtifactReferences": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "maxIdChars": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 128
+            },
+            "wallTimeMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60000
+            },
+            "maxWallTimeMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60000
+            },
+            "cancelGraceMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000
+            },
+            "cleanupMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5000
+            },
+            "pollIntervalMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "workerStartupMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000
+            },
+            "maxVirtualTime": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 39,
+              "pattern": "^(0|[1-9][0-9]*)$"
+            },
+            "maxGeneratorCycles": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            }
+          },
+          "required": [
+            "maxCases",
+            "maxCasesPerRun",
+            "maxConcurrentRuns",
+            "maxQueuedRuns",
+            "maxAttemptsPerRun",
+            "maxRetainedRuns",
+            "retentionHours",
+            "maxStoreBytes",
+            "maxRequestBytes",
+            "maxResultBytes",
+            "maxCapturedInputBytes",
+            "maxWorkerStdoutBytes",
+            "maxWorkerStderrBytes",
+            "maxRequiredAssertions",
+            "maxAssertionWidthBits",
+            "maxFailures",
+            "maxArtifactReferences",
+            "maxIdChars",
+            "wallTimeMs",
+            "maxWallTimeMs",
+            "cancelGraceMs",
+            "cleanupMs",
+            "pollIntervalMs",
+            "workerStartupMs",
+            "maxVirtualTime",
+            "maxGeneratorCycles"
+          ],
+          "additionalProperties": false
+        },
+        "native": {
+          "type": "object",
+          "properties": {
+            "maxWidth": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            },
+            "maxModelElements": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "maxDepth": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 128
+            },
+            "maxCanonicalChars": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16777216
+            },
+            "maxStoredBits": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4194304
+            },
+            "maxEvents": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            },
+            "maxTimestamps": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024
+            },
+            "maxObservations": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            },
+            "maxObservationBits": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 33554432
+            },
+            "maxWork": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000000
+            },
+            "deltaBudget": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 32
+            },
+            "maxDiagnostics": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
+            },
+            "maxQueuedBits": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4194304
+            },
+            "maxEventIdChars": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 128
+            },
+            "maxDiagnosticChars": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            }
+          },
+          "required": [
+            "maxWidth",
+            "maxModelElements",
+            "maxDepth",
+            "maxCanonicalChars",
+            "maxStoredBits",
+            "maxEvents",
+            "maxTimestamps",
+            "maxObservations",
+            "maxObservationBits",
+            "maxWork",
+            "deltaBudget",
+            "maxDiagnostics",
+            "maxQueuedBits",
+            "maxEventIdChars",
+            "maxDiagnosticChars"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "runner",
+        "native"
+      ],
+      "additionalProperties": false
+    },
+    "diagnosticContext": {
+      "type": "object",
+      "properties": {
+        "time": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/time"
+            }
+          ]
+        },
+        "delta": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            }
+          ]
+        },
+        "budget": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          ]
+        },
+        "phase": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "Before",
+                "Stimulus",
+                "IntakeSettle",
+                "PreCommit",
+                "Evaluate",
+                "Commit",
+                "Propagate",
+                "Settled",
+                "StartupSettled"
+              ]
+            }
+          ]
+        },
+        "modelId": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/hash"
+            }
+          ]
+        },
+        "instance": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256
+            }
+          ]
+        },
+        "elementId": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256
+            }
+          ]
+        },
+        "processIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "maxItems": 256
+        },
+        "changedSignalIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "maxItems": 256
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          },
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "time",
+        "delta",
+        "budget",
+        "phase",
+        "modelId",
+        "instance",
+        "elementId",
+        "processIds",
+        "changedSignalIds",
+        "sources"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

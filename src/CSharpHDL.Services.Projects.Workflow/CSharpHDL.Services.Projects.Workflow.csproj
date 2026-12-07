@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Clocks/CSharpHDL.Clocks.csproj" />
+    <ProjectReference Include="../CSharpHDL.Services.Current/CSharpHDL.Services.Current.csproj" />
+    <ProjectReference Include="../CSharpHDL.ReferenceWorkflows/CSharpHDL.ReferenceWorkflows.csproj" />
+    <ProjectReference Include="../CSharpHDL.Vhdl/CSharpHDL.Vhdl.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="[$(CSharpHdlRoslynVersion)]" />
+    <EmbeddedResource Include="../CSharpHDL.ReferenceWorkflows/FunctionalGoals.v1.json" LogicalName="Board.WorkflowGoals.v1.json" />
+  </ItemGroup>
+</Project>

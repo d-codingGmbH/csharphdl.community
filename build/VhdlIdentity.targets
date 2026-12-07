@@ -1,0 +1,32 @@
+<Project>
+  <PropertyGroup>
+    <VhdlRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</VhdlRepositoryRoot>
+    <VhdlIdentityTargetsPath>$(MSBuildThisFileFullPath)</VhdlIdentityTargetsPath>
+  </PropertyGroup>
+  <!-- Passive build provenance only. No model factory, EDA, native execution or artifact access. -->
+  <Target Name="GenerateVhdlInputIdentity" BeforeTargets="CoreCompile">
+    <ItemGroup><_VhdlInput Include="$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl/Resources/*.vhd" /></ItemGroup>
+    <ItemGroup>
+      <_VhdlInput Include="$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl/*.cs;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl/*.csproj;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl/packages.lock.json;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Host/*.cs;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Host/*.csproj;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Host/packages.lock.json;$(VhdlRepositoryRoot)specs/export/vhdl/schemas/invoke.v1.json;$(VhdlRepositoryRoot)src/CSharpHDL.Model/*.cs;$(VhdlRepositoryRoot)src/CSharpHDL.Model/*.csproj;$(VhdlRepositoryRoot)src/CSharpHDL.Model/packages.lock.json;$(VhdlRepositoryRoot)src/CSharpHDL.Protocol/*.cs;$(VhdlRepositoryRoot)src/CSharpHDL.Protocol/*.csproj;$(VhdlRepositoryRoot)src/CSharpHDL.Protocol/packages.lock.json;$(VhdlRepositoryRoot)specs/export/vhdl/schemas/contracts.v1.json;$(VhdlRepositoryRoot)specs/export/vhdl/limits.json;$(VhdlIdentityTargetsPath);$(VhdlRepositoryRoot)build/Compiler.props;$(VhdlRepositoryRoot)build/Distribution.props;$(VhdlRepositoryRoot)global.json" />
+    </ItemGroup>
+    <ItemGroup>
+      <_VhdlInput Include="$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Source/*.cs;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Source/*.csproj;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Source/packages.lock.json;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Models/*.cs;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Models/*.csproj;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Models/packages.lock.json;$(VhdlRepositoryRoot)build/VhdlModelsIdentity.targets" />
+    </ItemGroup>
+    <ItemGroup><_VhdlInput Include="$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Artifacts/*.cs;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Artifacts/*.csproj;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Artifacts/packages.lock.json" /></ItemGroup>
+    <ItemGroup><_VhdlInput Include="$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Tools/*.cs;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Tools/*.csproj;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Tools/packages.lock.json;$(VhdlRepositoryRoot)specs/export/vhdl/tool-profile.json" /></ItemGroup>
+    <ItemGroup><_VhdlInput Include="$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Comparison/*.cs;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Comparison/*.csproj;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Comparison/packages.lock.json;$(VhdlRepositoryRoot)specs/export/verilog/cases.json;$(VhdlRepositoryRoot)specs/export/verilog/models.json;$(VhdlRepositoryRoot)specs/export/verilog/observation.json" /></ItemGroup>
+    <ItemGroup><_VhdlInput Include="$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Application/*.cs;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Application/*.csproj;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Application/packages.lock.json;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Cli/*.cs;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Cli/*.csproj;$(VhdlRepositoryRoot)src/CSharpHDL.Vhdl.Cli/packages.lock.json;$(VhdlRepositoryRoot)specs/export/vhdl/schemas/application-reports.v1.json" /></ItemGroup>
+    <ItemGroup><_VhdlInput Include="@(VhdlIdentityAdditionalInput->'%(FullPath)')" /></ItemGroup>
+    <RemoveDuplicates Inputs="@(_VhdlInput)"><Output TaskParameter="Filtered" ItemName="_VhdlUniqueInput" /></RemoveDuplicates>
+    <ItemGroup>
+      <_VhdlUniqueInput><LogicalPath>$([MSBuild]::MakeRelative('$(VhdlRepositoryRoot)', '%(Identity)'))</LogicalPath></_VhdlUniqueInput>
+    </ItemGroup>
+    <GetFileHash Files="@(_VhdlUniqueInput)" Algorithm="SHA256" HashEncoding="hex"><Output TaskParameter="Items" ItemName="_VhdlHash" /></GetFileHash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)vhdl-inputs.identity" Encoding="UTF-8" Lines="@(_VhdlHash->'%(LogicalPath)=%(FileHash)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <GetFileHash Files="$(IntermediateOutputPath)vhdl-inputs.identity" Algorithm="SHA256" HashEncoding="hex"><Output TaskParameter="Items" ItemName="_VhdlAggregate" /></GetFileHash>
+    <ItemGroup>
+      <_VhdlAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>CSharpHDL.Vhdl.InputFingerprint.v1</_Parameter1><_Parameter2>@(_VhdlAggregate->'%(FileHash)')</_Parameter2></_VhdlAttribute>
+    </ItemGroup>
+    <WriteCodeFragment AssemblyAttributes="@(_VhdlAttribute)" Language="C#" OutputFile="$(IntermediateOutputPath)VhdlInputIdentity.g.cs"><Output TaskParameter="OutputFile" ItemName="Compile" /></WriteCodeFragment>
+  </Target>
+</Project>

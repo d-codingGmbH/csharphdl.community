@@ -1,0 +1,1246 @@
+{
+  "schema": "chdl-reference-tool-pins-v1",
+  "selectedHost": "macOS arm64; system libraries are host prerequisites",
+  "icarus": {
+    "version": "13.0 stable v13_0",
+    "upstreamCommit": "dfeee909ed9f20b4870dd93423156c0170c0e1ff",
+    "release": "https://github.com/steveicarus/iverilog/releases/tag/v13_0",
+    "binaryProvider": "https://formulae.brew.sh/formula/icarus-verilog",
+    "formulaMetadata": "https://formulae.brew.sh/api/formula/icarus-verilog.json",
+    "prefix": "icarus-13.0/icarus-verilog/13.0",
+    "dependencies": "No non-system bottle dependencies; no installer/build/postinstall executed",
+    "assets": [
+      {
+        "name": "icarus-verilog-13.0.arm64_sequoia.bottle.tar.gz",
+        "url": "https://ghcr.io/v2/homebrew/core/icarus-verilog/blobs/sha256:97e471a63c9695bdca2c6eee0926806c0fd145badb541b705f38431793de8b68",
+        "sha256": "97e471a63c9695bdca2c6eee0926806c0fd145badb541b705f38431793de8b68",
+        "bytes": 2133039
+      },
+      {
+        "name": "iverilog-13_0.tar.gz",
+        "url": "https://downloads.sourceforge.net/project/iverilog/iverilog/13.0/iverilog-13_0.tar.gz",
+        "sha256": "c897bbfa9848688982c6d5c30529fc29d68df0b9ff22ffa73bad89db73a7ce49",
+        "bytes": 3215392
+      }
+    ],
+    "files": [
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/.brew/icarus-verilog.rb",
+        "sha256": "370c4650d49671fe19d933c16ccb0ab6f377521a6a374b9164fc663d3644224b"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/COPYING",
+        "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/README.md",
+        "sha256": "01f3c7d9e5cd2a21f8f784da0002b5cffb5543cb776c3efab6388de9188ddb6a"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/bin/iverilog",
+        "sha256": "a6f6455e79950c70363425360c57f5ef29a3f4888696c7f32744cd8e48144185"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/bin/iverilog-vpi",
+        "sha256": "f17e14707bd83e927e031d33dc84a85192eb1230a296d9c61d384658da46253c"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/bin/vvp",
+        "sha256": "d6a883627dda230b3bf0c344643685b46e3d087809f17938ccfd4fd4e8c69547"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/include/iverilog/_pli_types.h",
+        "sha256": "137d065d29901d444219bbc671bac851908ff34c64dcfdb645b91dc7c3507137"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/include/iverilog/acc_user.h",
+        "sha256": "75a2d6e0918ab3353ac2a2da8fad8b3eb94e5dcd38a390b276bd32f025491c37"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/include/iverilog/ivl_target.h",
+        "sha256": "0e53eeea3ecd0b7eebb4744c3cb121cec6e58dbb6fc89883817f8dcbd99fe372"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/include/iverilog/sv_vpi_user.h",
+        "sha256": "1567de8c0b87042a0e0808fbc80d0997ff9b7a4df1dda06c238940a0f92f27df"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/include/iverilog/veriuser.h",
+        "sha256": "b51a60ffa022ca48c095968c01e378a267ad6bd29aa58b0f317e72516a62a8ba"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/include/iverilog/vpi_user.h",
+        "sha256": "109e905f31b6b25dcd3ad784784177baf1bab342a3c1634a82a20abf00516256"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/blif-s.conf",
+        "sha256": "3ce285013d51a0f632be229a513c17d4f8a314319c0e7d7fbbe53a2339580e1c"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/blif.conf",
+        "sha256": "3ce285013d51a0f632be229a513c17d4f8a314319c0e7d7fbbe53a2339580e1c"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/blif.tgt",
+        "sha256": "90eeae8439202db079a3f070c7fba784a72fed24226f2037922b8fdb9321d711"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/include/constants.vams",
+        "sha256": "48cb40767dd73f50a3288c0b8b5fc779a6462b4e27f565dd9aae31a53f4a6f09"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/include/disciplines.vams",
+        "sha256": "6540e1f3f01b64eee3a26239c1bab6fe80db5b1fca30e336fe40189b52add231"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/ivl",
+        "sha256": "bd85dd0a51181d943fdb2d4356874773ce2f16a00f0141df5212c2113df703be"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/ivlpp",
+        "sha256": "540e99b07c0fc5737276053ead2f2130555dd25631049fb8c43c2e344fb93f64"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/null-s.conf",
+        "sha256": "8a4b79342b5d58fcd576238e928403c986bf623e5e9c63fc7e199f5c5bf57fae"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/null.conf",
+        "sha256": "313ef43d707cf69cabac9b02c1cee5223b7179007aa627c0963a567691751cd0"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/null.tgt",
+        "sha256": "9b89dadf9d22a6fd81825ee4b9b5e2cc7e81e3c8ba2de9e519b590fbf0179175"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/pcb-s.conf",
+        "sha256": "2f184346cab431bfa26ef1bf0a906a8d78469aae495f93974896ec952dee3657"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/pcb.conf",
+        "sha256": "5a84492e9e830658590cc28d5c39d8b137124ac2f6e5c111a838d91b99aa3cb9"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/pcb.tgt",
+        "sha256": "5fe3b5e32237e33be2ec4e1a66cedf212190450a7c5dfd236595a7c6fae17c5a"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/sizer-s.conf",
+        "sha256": "03a8f24468995e87b23840915b613abd339843a6ec6d0931b57ea56720ff415d"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/sizer.conf",
+        "sha256": "03a8f24468995e87b23840915b613abd339843a6ec6d0931b57ea56720ff415d"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/sizer.tgt",
+        "sha256": "65ff9b7dcd52f8ec93200cdf0192ffc39017d6c1a193a89766bdadf890045c4e"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/stub-s.conf",
+        "sha256": "ca77cff51d74ad77e33efd589c82fb410823ad88a5933a5e4aca86251250b302"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/stub.conf",
+        "sha256": "03c9241decbe4502f087790fe7eaf6568fb7992788fbf56be0f69737a98c67fb"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/stub.tgt",
+        "sha256": "f5d4aa05d83aae3d5563294a61bac9429d830a2df8d18b408209b4fb9c847a8f"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/system.vpi",
+        "sha256": "98f42db728398ccbbaae527b40a0fb0e3c84436581c68e977ca694b0a0d270c8"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/v2005_math.vpi",
+        "sha256": "a4aee8464b2780462dfb472f1137dc5618182560ec3d0b59d82b2a8ae2c06b2e"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/v2009.vpi",
+        "sha256": "71f0777b6e695db897926c660853ede7b70a15b12e62023bc24625a5987d3f22"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/va_math.vpi",
+        "sha256": "920a8078f29347d4a327d4f97bfe3137a1b2ce44eeac2a4c78035dd136f44e2b"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vhdl-s.conf",
+        "sha256": "d9b3d7de12e25e14c86738110f4e2baf3711f60a161e34ad329104f13ccabc5d"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vhdl.conf",
+        "sha256": "7f8563bd0a386bedf111f5f23ce827b8efd6749cb3b104cf236358324ccd840a"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vhdl.tgt",
+        "sha256": "7a25be1f0bb7fd7f65dac12285321aa470585feaf85bd460b882343a9e36b5f3"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vhdl_sys.vpi",
+        "sha256": "bce1e8936a9c7ade08c203745a6d36b1f64f72197a43e61d592ee54ebd30f2e5"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vhdl_textio.vpi",
+        "sha256": "12ab0fadb31a47c9f551008ef4ba5d1ca2a4417dc9967b43a0b772c403093f09"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vhdlpp",
+        "sha256": "506620555f91baeb6e373e40750441065f0e968faac3d061b48dff134b237fd0"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vlog95-s.conf",
+        "sha256": "f4f09237dc90f1e4e58658b2bb14bb446e93619c911b8ead10cc0240f64cad51"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vlog95.conf",
+        "sha256": "47d4a923819bdf601c5fa62065b6787f81d2ea64cb0e6b33c33c4e9001d356c0"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vlog95.tgt",
+        "sha256": "d89caf3183f2968dd1a4c1bfd375cfd7d3f6a6266c6ce03feece08199d132649"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vpi_debug.vpi",
+        "sha256": "61b9354815d14184eb6c1c25f52f27d8f4b7ab96446a0adc60e77ef812961879"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vvp-s.conf",
+        "sha256": "59ff67d5a0d7038b6eaada6e2e55820a2e4ac590629d38334915b950dd0b5782"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vvp.conf",
+        "sha256": "cc224b8f8dc5e93ba6d9066b1e4d419b9da572609aa955ffc8308ee53d2798e8"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/ivl/vvp.tgt",
+        "sha256": "933ba22f03e8dc66ef62652609686859f88975f541db62a8b7a13a7ebe9de93f"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/lib/libvpi.a",
+        "sha256": "cf44a48b97e3e1e3d7ca09d07189593e9eb81dcf65b8e1defeea057f9d7fc48d"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/sbom.spdx.json",
+        "sha256": "4e4fa460ac63459e98aa19120c1e28f5ccae1f2190d1c7f794b8321dbf9c1715"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/share/man/man1/iverilog-vpi.1",
+        "sha256": "73aacadd8f06786ec38cb9b46279a8eb160c94065dfa58ddb6b9206ae0ccd877"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/share/man/man1/iverilog.1",
+        "sha256": "f9cffd667ceb5aeac0b53bc279b28651e32d450f04b33f8425cdf175fd802933"
+      },
+      {
+        "path": "icarus-13.0/icarus-verilog/13.0/share/man/man1/vvp.1",
+        "sha256": "e675cfa90870f33c1453ea14b08a99a18b9c5eba4780887052b924140c4db9b4"
+      }
+    ]
+  },
+  "ghdl": {
+    "version": "6.0.0 llvm",
+    "upstreamCommit": "e589c698c351369ac5bcfe7abe1f1152ac5d4727",
+    "prefix": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64",
+    "pins": "specs/frontend-spike/tool-pins.json",
+    "libraries": "specs/frontend-probes/ghdl-library-pins.json",
+    "files": [
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/bin/ghdl",
+        "sha256": "776a0225194d9433b08da025276ae485fa9443e15da0a5e5cfaf54ec1d66c17e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/bin/ghdl1-llvm",
+        "sha256": "49cf4b52090a580c374f541bf858a79c0ac7f39b2c09128d5448c10f6c9ccc9e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/bin/ghwdump",
+        "sha256": "3053bd13ba4a188f804d3e9ecb0b85f0028c1752ad43cce4d7cd2005dad7b7af"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/bin/libgcc_s.1.1.dylib",
+        "sha256": "c90c6a9e5d2331b152f578617f6ad6484d22b2d4bcd4e24f151fd4d3a50c2d11"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/include/ghdl/libghw.h",
+        "sha256": "770c2ae74dc9e85fd1fbb6b650244f56d41e2b97af89ae34500dba0eb61e89c7"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/include/ghdl/synth.h",
+        "sha256": "c802c8e00d657a344f2b2d177a42685cf1ae256a26468bd35c3b37f959ecfb36"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/include/ghdl/synth_gates.h",
+        "sha256": "539467039c085da05db87a7e925cf8f73575f220fb101602f50ed72a0b2dead2"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/include/ghdl/vhpi_user.h",
+        "sha256": "dc80461d8a7634a18169fdebb71f5d0083a2238f5e194cb66709e2c92289d7ad"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/include/ghdl/vpi_user.h",
+        "sha256": "6ec3e0d8d9fe696fd494b609db9d83d4f61d7d47458b5a19d3bf6de35f3b4d16"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ansi_color.sh",
+        "sha256": "2732e5da3bd99b511411eed574f7d5b8b3002323b17263e076c38ef7ca44bd5d"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/grt-exec.lst",
+        "sha256": "7aaceabf38b7d8448aa6e92f7d30ffbbf4975b12560b00c91bb18584efc955f2"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/grt-shared.lst",
+        "sha256": "fcfaa6a98295f93358df46c2075380076e4f65b167f235ddbebcc9f56e08de09"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/grt.lst",
+        "sha256": "d9a92670b3f96883dad5f9ea3fc8012952799c716bdfc9190b05a9c246c770b8"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/grt.ver",
+        "sha256": "7d6227c48dd3ae07e97c640bd631b0c51cd1ccc928679b41a9f4ca2503f771ad"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/fixed_float_types.o",
+        "sha256": "fdf3f03b64edda5e2ea85c907b9315e5741825c20f1751cadffc7e140e8465fa"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/fixed_generic_pkg-body.o",
+        "sha256": "ff1f4e33f9a8e81714a77594eb7b27c0a427667ccf099e8914808393ce848de8"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/fixed_generic_pkg.o",
+        "sha256": "9d8f050e1a308cc0d37aa5ef6fb0d0b75dd7661f10b65ba576bbe6eb10e4b542"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/fixed_pkg.o",
+        "sha256": "725d55654b4a676837bf3112793cf021c54b8326fddbea32629ec98bbfdbc859"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/float_generic_pkg-body.o",
+        "sha256": "ebcf6fb22e2df4b1d3e4d51df796e66b05ba4e36cf361839af9a834e9dd46273"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/float_generic_pkg.o",
+        "sha256": "072b3256c8849c96e605f8fc08a5703b6dfbdb5b79b9421788feb76acfe9f8f0"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/float_pkg.o",
+        "sha256": "13d330ebd9cf17322c90693434502897b406a1d4beb02ae9315c44ea8bc4fb10"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/ieee-obj08.cf",
+        "sha256": "baffecd95b8500d3c4e93485d511260fc1941360b315f68836c91e1227fe7238"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/ieee_bit_context.o",
+        "sha256": "20cdb725a94ab2ad93c0a3a13c9e59de747e009a6f391c43cfbd9f579058cd4a"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/ieee_std_context.o",
+        "sha256": "8ac5e816979d6dbf0d74514672b5c8ed8e0ad5516746b71719f1e812fdc5b9a7"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/math_complex-body.o",
+        "sha256": "c0446c692ee82d803093c2876d73980191bac50246d05666ec773a638c5ea879"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/math_complex.o",
+        "sha256": "651dc705ac9163a5472165b188e121c4d844a315c7f9941317e64fcef90c5091"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/math_real-body.o",
+        "sha256": "656b046acc32ffb87ae6416505a11c648163f123d857194120c7f32635eac3ea"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/math_real.o",
+        "sha256": "ce3ef31327696ff7b818304e24adb19d04803c10e3c633e77d6fe2c7bc8318d0"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/memory_b.o",
+        "sha256": "8143088f1cb26098d17f3c45600a7fdf9f57add69ca9d58db44867e34b4e13bc"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/memory_p.o",
+        "sha256": "4502b88261d39a6e2c91e1aacd6ea83ef33cc0e4c24c828d11abf577a3d3876b"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/numeric_bit-body.o",
+        "sha256": "c03e93c639b58613a3afc7f5a29b64956d31dfe9733cd1da5a56afda433eb161"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/numeric_bit.o",
+        "sha256": "739ec37899ac073cd413f761ecaaa07298169810a2e840ebd236435d0899b1ff"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/numeric_bit_unsigned-body.o",
+        "sha256": "d8ad225312c5a05075721fa52dc13b2a1f929b9d85d8a238eb99ce77256094c4"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/numeric_bit_unsigned.o",
+        "sha256": "5e9102de684a297a8231bd7ed5c3700cd4bcf5a2b8219594d1c639a2802abe2a"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/numeric_std-body.o",
+        "sha256": "f415eb517c8be6d2403ae4919ec2c241c5bfe4848b83beb6a198e94c44da3367"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/numeric_std.o",
+        "sha256": "103044dc450e64dad9b319315f5cc21878e9244cc9e86db3557aa9b25ee1e4ea"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/numeric_std_unsigned-body.o",
+        "sha256": "39fb4c4b21bc6f201311eab56dd946a3c029421011391f1f04ad5d3eba129345"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/numeric_std_unsigned.o",
+        "sha256": "bedc473f52228da5ea15a529f9864dca3983c8e5794ee0f3f2fd4090712bddcb"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/prmtvs_b.o",
+        "sha256": "fa3733eb6ef93f3e658bb60141d1093a5f7dc0631fea0e91c63857c8aa42b76e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/prmtvs_p.o",
+        "sha256": "815ccdb530caebe1a73688a74309b7f3de429e819488851ceecae29c4851c20d"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/std_logic_1164-body.o",
+        "sha256": "3a7ac40e067db2fcc9b393f8918bc04431400f35ce84a66f8891af6973e01adb"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/std_logic_1164.o",
+        "sha256": "1dc86731db61d3923754eb6d05085349c1dc8398b7c6bb6c450f51112e07b568"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/std_logic_arith.o",
+        "sha256": "24f49dc8c621a76a046d4dd26bdd23ce8725c88e7437d2d510ea93d26e2d74fd"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/std_logic_misc-body.o",
+        "sha256": "f7421ee841da6d156b0f101ce9a0dad27a3dbbd64d1ff51fca9e66f0c8c6ede8"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/std_logic_misc.o",
+        "sha256": "504bb0eb1a66dafeda2939f6e98b38234bbd82533e8df625c22fecb1784fbca5"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/std_logic_signed.o",
+        "sha256": "cce8f8a15d82d00388f8789e55110e7431b0a725dbd98fc7c4c9aaf7acdadd4e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/std_logic_textio.o",
+        "sha256": "576a90625c62f42383601ebc64bad1010b2a1138d7bdd5c7c624d34399be2ae6"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/std_logic_unsigned.o",
+        "sha256": "243c287c93f0a4729a92f6e53580a1d4c7c55c4e51c95b52afc16cbc6c3fcd3b"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/timing_b.o",
+        "sha256": "7dd0615a07c2555e982daa903acd57e533b9b4f62089e85acddf984b3004fa03"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/timing_p.o",
+        "sha256": "579143c9bd77c3738e2b2d6fc10df33efb49edde193518589a6aa910b0902371"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/upf-body.o",
+        "sha256": "8bfe4834f7696b7d6fd70602c033220dd0fa0566658e7ae86f610e7da05d4a8f"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v08/upf.o",
+        "sha256": "bd5cbcc907e9b83af600aa4e3d0a8f45465a358cf83cf4d350796ca0a8b752b2"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/fixed_float_types.o",
+        "sha256": "2bdeab29de326664c2827a9aca4ae5b7c67a046f307621cf84808db0c1c40b9c"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/fixed_generic_pkg-body.o",
+        "sha256": "6df6cb2fe18ab9aaf5a885e0166bbcc397391d5e4458c0c5f4dfe83f1969fdc8"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/fixed_generic_pkg.o",
+        "sha256": "9d8f050e1a308cc0d37aa5ef6fb0d0b75dd7661f10b65ba576bbe6eb10e4b542"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/fixed_pkg.o",
+        "sha256": "570c0ea9fed51c5cc532d436ccafcabc1ef1614d1c6af6e8186d9c9ec20dd144"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/float_generic_pkg-body.o",
+        "sha256": "c2e7800bfeb2fe6c9410ef3b1598205f1e15923dbc8affdac127fefc7f95fa61"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/float_generic_pkg.o",
+        "sha256": "072b3256c8849c96e605f8fc08a5703b6dfbdb5b79b9421788feb76acfe9f8f0"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/float_pkg.o",
+        "sha256": "eb22d072798c12a260e84fe4fb5c78bb06ccae33ccba60c8e467e13ad9355fdf"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/ieee-obj19.cf",
+        "sha256": "59ffd65aacdbe7f10bc6e31e2e6f45316a7b02c166ccc4dc05d556650f3a60c3"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/ieee_bit_context.o",
+        "sha256": "20cdb725a94ab2ad93c0a3a13c9e59de747e009a6f391c43cfbd9f579058cd4a"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/ieee_std_context.o",
+        "sha256": "8ac5e816979d6dbf0d74514672b5c8ed8e0ad5516746b71719f1e812fdc5b9a7"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/math_complex-body.o",
+        "sha256": "ec84f1ba52431acae2dd3cc98afb4d02e21d64896f57458b1c5f633a4051603f"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/math_complex.o",
+        "sha256": "b4013e5fe0a47bc8fe6f3de7e5c0999ceb83326c1a9e1dd52ae991005f3d0b39"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/math_real-body.o",
+        "sha256": "bdc86d4c8c8f81d2dd8e3d4bf9c8ca1797c1085b8947705d0e2f5c9e59b56d1e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/math_real.o",
+        "sha256": "e9dca9283d9e98bb1682828b35fe5e391abea939b137049541f9802edf3d8429"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/memory_b.o",
+        "sha256": "26e934c588ed4c1dc426e23ba5e68cca10280f2871329b96c30aad898b334f60"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/memory_p.o",
+        "sha256": "918b382e8e87dc2894063bf9d4140a04d8822617db29c28f284d44fb5d4f06ec"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/numeric_bit-body.o",
+        "sha256": "3e540418239ed26ec935cafb30f110dcfb6dc5032e55b2fd76ded3adc4012867"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/numeric_bit.o",
+        "sha256": "11ae73f62ff9db1cfdb891a8ad1841687978dd9ffbd964998a51e0b4b25a5e79"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/numeric_bit_unsigned-body.o",
+        "sha256": "f52ba205fe94e64f4def45225e24b8cc2ebd1a79e2d90138f29ad4459593f1ca"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/numeric_bit_unsigned.o",
+        "sha256": "f14f917b1ed9b1f238500db8f932f48c994749b1eefaac7df7836caba3053ee7"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/numeric_std-body.o",
+        "sha256": "e1929b92f4bae25f6eb076bc244dfe3521d1072b3834e368ec6e399ad96d0916"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/numeric_std.o",
+        "sha256": "20c639e83236446637b3ec11e7f32152f4717155dc121ba2286188e229085f72"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/numeric_std_unsigned-body.o",
+        "sha256": "bc5ea2e7377180bca5762c33a015a63bfdeb05e3b5a3111edfcb04821733ab94"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/numeric_std_unsigned.o",
+        "sha256": "97e94ca122c12c9797a87c9b99123b8b2457d0760a57d7bfe5c3120addfdb1d5"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/prmtvs_b.o",
+        "sha256": "d00088b4ffc29b18c59007790667905e42e1e5a78d4ab11623ed7d2b49906303"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/prmtvs_p.o",
+        "sha256": "e3400b7a4feab336fabfe7d1567e5ae5d827f07db2f4456e99ebaaaaae9f8112"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/std_logic_1164-body.o",
+        "sha256": "2b5f1fcd053263b86aa78bf763852ef4a6e83172f5901db744b1a0b1d6905fa5"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/std_logic_1164.o",
+        "sha256": "5429393e81c880a33aaa518cbe6a6ddce7472dcc403e5e2c6a9c28b5851fe26c"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/std_logic_textio.o",
+        "sha256": "43751e0ff86ee2c26d9d44692d60ee896c25b1a205a65c6cd369c6d8286319f3"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/timing_b.o",
+        "sha256": "57f51361dd6dcb4a97e23c47a6eb02f82077eb8cdbc50b6524a616202bddb5fa"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/timing_p.o",
+        "sha256": "a9c580af4ef91bbb15c07cbbc1a87fa2d6dd3f807be9c45735dc616d53d5e428"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/upf-body.o",
+        "sha256": "56d757364147b7264d4314499477f9b91e5170c35ddd87951ef3c98f961502fc"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v19/upf.o",
+        "sha256": "2920f5453894e745e4a8d4e6f5fc0726d16bfd76dbcdf19837ab77a904e68244"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/ieee-obj87.cf",
+        "sha256": "14c281e7cd873b34081deb8185ee19ebf2253e4a8b205900dfbc032b351b8787"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/numeric_bit-body.o",
+        "sha256": "5e176229df1310d9fe612e5a63791b3156b988c938884bd8bd85123fa7f68940"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/numeric_bit.o",
+        "sha256": "576ae04a92d06eba378f1a3ec7baa477bb1aab33d20cb7580a321ae6e1e38e2d"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/numeric_std-body.o",
+        "sha256": "dcb8a78be7e8f06a561fcfba10733966da52f81db27118b9b7838e89d83f35a9"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/numeric_std.o",
+        "sha256": "49d3f20faf7bbc9b84761611224c50bb74d140e16fd383c60a7993c13e7c6f83"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/std_logic_1164-body.o",
+        "sha256": "72b13a4cf707e0a00883bc7a0ad62b18106e46625c7e85ec898990b41e0e8b5c"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/std_logic_1164.o",
+        "sha256": "f63744484f8112ba892c9f08d226fbd153284cf2f1ae5c718e0aac9a3643a1f9"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/std_logic_arith.o",
+        "sha256": "4e0e66ef4a897393a7761565abccc4c05b3ccaf7d8486869f6065b0a5875d142"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/std_logic_misc-body.o",
+        "sha256": "900a28f1c849905b83eb0dbacc159d93ee778af9a23920c091f553594d3b376a"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/std_logic_misc.o",
+        "sha256": "387f5237284b5596ec40cb0c067cf40621de82f7d432ae37cec8930ec56a5324"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/std_logic_signed.o",
+        "sha256": "9e27b986e9319dac7c15f41108a1ca4973f3425c57c9fbc1048a670ec0c4c1f5"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/std_logic_textio.o",
+        "sha256": "3da48d2cd079a580229f5b163eb336823fb9e06d70181a6e152f062d1c9cb91d"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/std_logic_unsigned.o",
+        "sha256": "1e22527c55e7b5268ee3b41025a0fa443d4464e558cedadd0d91591c389b21c6"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/upf-body.o",
+        "sha256": "a17a9c5a82d8d110ef6853da64b63e39d40455318144185cabf3195aba05d3dd"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/upf.o",
+        "sha256": "bd5e70be768a5f8d50ae721f217f35805f4f64df2e10ada0a4d5564cf26f7b25"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/vital_primitives-body.o",
+        "sha256": "1f1c2d213041beae20388f26a43ff1126394d345fb06977f56be6b628cb4f560"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/vital_primitives.o",
+        "sha256": "ce892269bfb698f966cfe34ec0e46047a6aae0a95a3a31f1fb2c3f2451b00d5d"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/vital_timing-body.o",
+        "sha256": "aa8fc1a22c23a5bb89422da6f9548bc6c44db034d976473c947e6b23492dc10e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v87/vital_timing.o",
+        "sha256": "05e5c87e477e8483d4f129bc85f989a3827be535a849d169c2a71fac83f5a0f3"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/ieee-obj93.cf",
+        "sha256": "78648a817f841b19baa0064b6ba6d870f2d6e3f1e3e46a181e9328a71749aafe"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/math_complex-body.o",
+        "sha256": "87039b26a23ffe42715c9085bf460f21bf03ca3dd7b7eb91e045c15eb3a0df23"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/math_complex.o",
+        "sha256": "1e8b9375741328254bd9ff81d07bfa8eb6a4738b20337c810e6a0f24316dfe98"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/math_real-body.o",
+        "sha256": "5aa0d23541ac60b3b7c4984b0d8d6b2370f4573bd74b29fc345eb77e804b9f5d"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/math_real.o",
+        "sha256": "36700aa888ef35b8672c01201df14ec8e890839e4e06d755eae41e4f2867d4be"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/memory_b.o",
+        "sha256": "ac0d0cf78395b535780fafc86dd6d88822b23d037c7277738252981383a61eaf"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/memory_p.o",
+        "sha256": "fb19fa962f4683e1f1a873692ed3f30aba6d0ec2bbe5d14f523debb97bca03a5"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/numeric_bit-body.o",
+        "sha256": "eb6304297f4ca591cf78fcedf32b6aeb7c8e53588f4117f17b0619bdf195e7d0"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/numeric_bit.o",
+        "sha256": "c3ad2230ce559df1edccce087bde78e160c78e126d56d99286cf9b46ea13cb6c"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/numeric_std-body.o",
+        "sha256": "a46cb41b9a3147aa37b75f2e37832603661eb04241e551dcc0e0d9fdc4479a2e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/numeric_std.o",
+        "sha256": "1f508bfe71d4f9456afb6b1feccad9c47b430eb5dd571c5473828d8db07f5496"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/prmtvs_b.o",
+        "sha256": "2e2b38be4e7381b369d595b4b8be5e0b7f701a986f85acb2773b90d9071379a6"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/prmtvs_p.o",
+        "sha256": "c5a9e885f53fa35b95d8c694eed027c63c82dcde2169097a8f194dc9497480f1"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/std_logic_1164-body.o",
+        "sha256": "d867a2cd7842e0a5592215871cb025417bfb51ecd5bcce0ad9d6121af7ec2ef0"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/std_logic_1164.o",
+        "sha256": "9233d408b070936e7c34625b076c9e19a983fc4a076ee7e0b531e2da400868ee"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/std_logic_arith.o",
+        "sha256": "aee81e2c4b9a75e0c99cc7072755c5fd3bc00fb2ada0da95449dd0dc6e3db0da"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/std_logic_misc-body.o",
+        "sha256": "9be01dfe363158ba2165ecc53fdd7138441e5684404effbf2ec3c342a0a70f0f"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/std_logic_misc.o",
+        "sha256": "ee9263cf89143df9bca0d08045da7c05cfff2fe4e68c85921771005920c9e023"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/std_logic_signed.o",
+        "sha256": "bc697cd8ef0e5aeee151562b454c2a6d0fcf6dfcefaddee4f18c82e9ad782cdb"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/std_logic_textio.o",
+        "sha256": "68a22fa7795db075e485fdea6d969fd73b16e0d452117b47a53c05cb9cbf01c3"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/std_logic_unsigned.o",
+        "sha256": "6940ca129b2b127e478299fd4514bd19e2c62ed831d2b415f1734bea33b098d4"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/timing_b.o",
+        "sha256": "24f5ed65fa2e25fac951a0d937ff76b7da1d0bb55d3e4f5662a9efd1ff65bc93"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/timing_p.o",
+        "sha256": "ef5ab29492c027d9b61a5feae4914cbbfd4d662abefbd43926058002223c581e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/upf-body.o",
+        "sha256": "a8b667bbc28d478dac152bbd7738b5efba90c5c9155e5df2406808b212700f67"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/ieee/v93/upf.o",
+        "sha256": "133909ba1275dcf131db795875d205d2cdab68216b98b4be6c6c312d6e8526c6"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/libgrt.a",
+        "sha256": "a4d09fd9eca1464d7565e99792f29fb504504cc85dd9b558b6e31fa2bccb34ff"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/math_complex-body.vhdl",
+        "sha256": "4f2f523002822b27a721d93f62d4220d3f0f75bc980fdc62c2642de03926029f"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/math_complex.vhdl",
+        "sha256": "deddee8078c0c85f276bd5ebe1a49ac303116fc8fd6a7943c84a80eff73b969a"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/math_real-body.vhdl",
+        "sha256": "ed057e95cd908b547d128d6a29dbfcf243ba64468d6e6cc780090bc9cd79f3b2"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/math_real.vhdl",
+        "sha256": "33fe4fe3fc21cbe6c36ed4969d96ed25549680bb3d936f106078fe47af2fec7b"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v87/numeric_bit-body.vhdl",
+        "sha256": "7126da3c8512ada44115ab219cd7b64c7d2bb9618d2407e2dee631b2ce72d7ba"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v87/numeric_bit.vhdl",
+        "sha256": "0f92339d5699a0e6eb11e418e50f055e282a46eb18887e03c5f38e4c0a0da4bd"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v87/numeric_std-body.vhdl",
+        "sha256": "c4d608aef43de3a1d06661ff97459a97bf7a1d7c7916ef533d5aaf17f32bd7f1"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v87/numeric_std.vhdl",
+        "sha256": "35ffe09472d51ac0022f8726f77878339254af7906248fe0957092b1eaa5f460"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v87/std_logic_1164-body.vhdl",
+        "sha256": "9e425d0d2a3567fd393fa1c5914b3797ca0f8171f7a88e34cd0ca9d08a8e086e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v87/std_logic_1164.vhdl",
+        "sha256": "1b0c056ffbc751edf9b55a38b8ee974e7611bfdffdf0784c898544b32f626d93"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v93/numeric_bit-body.vhdl",
+        "sha256": "1ea2298298ae5ea992444f6152ed1f7df85cfb8f3365c25bb9f7cf13fe65f3f4"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v93/numeric_bit.vhdl",
+        "sha256": "6e4980f3eef88fa029de15f74cf3072d66f11141fbd9dcb78de305cafbcbaf83"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v93/numeric_std-body.vhdl",
+        "sha256": "8fc0e435b380caf682572393220d41669714bcb873821b312f0358f8d3d97376"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v93/numeric_std.vhdl",
+        "sha256": "a6bdfeaf4d7163e3794acf1cc21537305d03b03482da6a90386ed734afdccd8e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v93/std_logic_1164-body.vhdl",
+        "sha256": "80fb36ca88562630b626912c0787643f190e4aa45ff68ba3b2b281de9464a6c9"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee/v93/std_logic_1164.vhdl",
+        "sha256": "7cb8b9877f1017d0143e831d516e0da01f0865b2bb10751939e58bbea550b94f"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/LICENSE",
+        "sha256": "8d956265f883fafeed00f852e2b711b5f912a26fb63d643967489d198fd12e48"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/fixed_float_types.vhdl",
+        "sha256": "649090aaf4dbb7a6bf88a6720a265aaf3be0360f449eb1462777f1c7f48c249e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/fixed_generic_pkg-body.vhdl",
+        "sha256": "e994327cb532981b4c510bb674d8c1f937dc3311294a8713b6d5005360b9a880"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/fixed_generic_pkg.vhdl",
+        "sha256": "76f98d70b4e5e80ee4411f3b669ac44beed112b8ea0d4fb89005a7aedd20ffef"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/fixed_pkg.vhdl",
+        "sha256": "bbd601960c294aa0675a91b4576f1fcfff2d612fe911ad8cc51ca2c10b1565cd"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/float_generic_pkg-body.vhdl",
+        "sha256": "093b095a30ca301968d3a3680c995fee5e59cd34b3b93bdd04bfb1e7b00002d4"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/float_generic_pkg.vhdl",
+        "sha256": "f6bdde6dcd120358d8ce51b2760bdffaebd2e5a0ab5267fe9f7433eec89451d9"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/float_pkg.vhdl",
+        "sha256": "46e9f26610bd457184960dadb39c7d0e9fd5e15a7662414e5c3e2a79e377e05a"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/ieee_bit_context.vhdl",
+        "sha256": "c6e28b5ab8ec5ff9bb2b1b6f0c13c29e2607c2efce7fd425347cedc59a575e05"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/ieee_std_context.vhdl",
+        "sha256": "d1b44965df5028bd5ae0638b818b6688f6ad72cf843e3fdc004fb6a94a52abb5"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/math_complex-body.vhdl",
+        "sha256": "4f2f523002822b27a721d93f62d4220d3f0f75bc980fdc62c2642de03926029f"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/math_complex.vhdl",
+        "sha256": "deddee8078c0c85f276bd5ebe1a49ac303116fc8fd6a7943c84a80eff73b969a"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/math_real-body.vhdl",
+        "sha256": "ed057e95cd908b547d128d6a29dbfcf243ba64468d6e6cc780090bc9cd79f3b2"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/math_real.vhdl",
+        "sha256": "33fe4fe3fc21cbe6c36ed4969d96ed25549680bb3d936f106078fe47af2fec7b"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/numeric_bit-body.vhdl",
+        "sha256": "c1e9fb519b25ed13ce26512cbc3eddc30249d5b658eceb494987679f96619dfb"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/numeric_bit.vhdl",
+        "sha256": "e54a257a6da6141ef2fb0b51dccbde127a665e474e4e8e354f28e720b5d440be"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/numeric_bit_unsigned-body.vhdl",
+        "sha256": "bcf17a63b59f1d739c3f2f29642df97457671338eaef8e9acdb946cfbadd0236"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/numeric_bit_unsigned.vhdl",
+        "sha256": "49bb77a8ad3eb9945040a880b5daf5895f5d98b25ae52565622ebbda1b27d8da"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/numeric_std-body.vhdl",
+        "sha256": "e7148f94642f8f3a5b13d4853b38892b875e3890cea995c10eacdebf1274328b"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/numeric_std.vhdl",
+        "sha256": "318b999d6df570f08b284123348ef5bcfe93720b2471df6905bbbb9b02accd4d"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/numeric_std_unsigned-body.vhdl",
+        "sha256": "dccecb858d476cecfb00048f1495a60c130a7561b9096b864be5a000ca597b19"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/numeric_std_unsigned.vhdl",
+        "sha256": "a39859f391c7d635e26cfec870e601513400796b8cb02f0662094463f4d107e3"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/std_logic_1164-body.vhdl",
+        "sha256": "6534fe4842c1133199db93725e36a9e973ea8e2ab03890433c013af813d5ce2c"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/std_logic_1164.vhdl",
+        "sha256": "2a34c7d7b2c8ba21b1e91153741399cf2cd23c8b04028dcf53765efeea76de55"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/ieee2008/std_logic_textio.vhdl",
+        "sha256": "ed7010d45477c03bf4de54c51c86912d994b0d6d8e751f22ee9baedbea897892"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v08/env-body.vhdl",
+        "sha256": "91100da9501f33b8a6aa9b549882beaeb9f011cd6b88311834d379e6a80df1b2"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v08/env.vhdl",
+        "sha256": "12f797c33e173e311df9c7c39c26fcf2fabd954891a983fa0b7f9b4c5e753cab"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v08/standard.vhdl",
+        "sha256": "064fa65d4cde3dc424c1d63f8a6f1234eccb37158bce439ac8f7f1b70241d034"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v08/textio-body.vhdl",
+        "sha256": "9fe578d1196a828b12cebe763f31caa9221927d0ada2fd86f4e7d35a1d2d78ca"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v08/textio.vhdl",
+        "sha256": "50ff6d570df2f4b93373bf90d01b367f45d08aa94372af888f9b20110ceeb7d1"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v19/env-body.vhdl",
+        "sha256": "851a3d291f3b4048d3da33a340054824e65e8a1b5181aded53dfd0052570ab2c"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v19/env.vhdl",
+        "sha256": "bde9daba1f583471c2983a3d4cda8625eeb379a00065b33c7c98c8266c440894"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v19/textio-body.vhdl",
+        "sha256": "2481717de894aea290002acb8e698ad3bb2553ce3a062215bfcde1f8392909ca"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v19/textio.vhdl",
+        "sha256": "50ff6d570df2f4b93373bf90d01b367f45d08aa94372af888f9b20110ceeb7d1"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v87/standard.vhdl",
+        "sha256": "fc65203c50f43fa42491790327b9155aafd9e26e7c2b74f0e267b3fcd20aadd7"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v87/textio-body.vhdl",
+        "sha256": "4b8b00d0b9ac01ce4427d0057138399cf5a1b67df7ec0b0de54c86210bb1e9c7"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v87/textio.vhdl",
+        "sha256": "86fe8a16849f3f05217af26880ca9694e7375748697aa7a9fdb2d9b7b637c92b"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v93/standard.vhdl",
+        "sha256": "a0ebac6d396f751857848308950fa88a02d47158bb0eead3f1dc49c40c305e8a"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v93/textio-body.vhdl",
+        "sha256": "293fa44114dbdfc5ed85a2c261cf693f8235d1bf96ffb4ceb0205df0df8dbe43"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/std/v93/textio.vhdl",
+        "sha256": "9c1d80220101cae3219982c2b73ec5155b31a728a0cff5a8ffb25e383b12b6ad"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/synopsys/std_logic_arith.vhdl",
+        "sha256": "0526b2af10bbfe5b04b96e76d1ef2befad5727ebf39ebf556e029c6189a0bd32"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/synopsys/std_logic_misc-body.vhdl",
+        "sha256": "86f6b7ce81ab06162fc6ebcb2bec0f661769909726e246be31aa5f6a0a3a6208"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/synopsys/std_logic_misc.vhdl",
+        "sha256": "8e219b1d88524b8f4b0ac0702af01ee783ffea500a2e99069aedae9a957fd093"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/synopsys/std_logic_signed.vhdl",
+        "sha256": "09c3a98061224a9ed272878a99b47936097c39cc5ed32f8e9bcfe1159ca4d81c"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/synopsys/std_logic_textio.vhdl",
+        "sha256": "845e4bfb198bcc009849e8dd94dfd11f27b035949d7ba28dcac52c039d6b56da"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/synopsys/std_logic_unsigned.vhdl",
+        "sha256": "7d1e6c664ed5f697d248640144772bf8bbd1db2ec4d040518e6aa8bfd3b2ca5c"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/synopsys/v08/std_logic_misc-body.vhdl",
+        "sha256": "1697b7d36cc238666c812eb110de29cf5b0551f5b208091d1c2fe245674102dc"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/synopsys/v08/std_logic_misc.vhdl",
+        "sha256": "f458ef156791d25fa5922931587421af69ab3296a067af9372575faa179f0849"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/upf/upf-body.vhdl",
+        "sha256": "6ef1597dcccd03e6e7542ab0d878e69482996e155129ef729c48b7f71c8d2e4e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/upf/upf.vhdl",
+        "sha256": "4b58e646c6589adcc2f61a9cb0483d88b3c533b901519324f611ef88f5e19f15"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/vital2000/memory_b.vhdl",
+        "sha256": "507163c4530ffe894929caf604437c9a24dd8f4b347f0c01949d230fdfcd2825"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/vital2000/memory_p.vhdl",
+        "sha256": "97c652ecc94a9f7eab13be8913776e2a98764f471e5a10dd6b9624eef8c24c11"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/vital2000/prmtvs_b.vhdl",
+        "sha256": "d06dd5f5d5c4f8b19770db8e06b6302f87cb8e30e027feef201cc780152e3b8b"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/vital2000/prmtvs_p.vhdl",
+        "sha256": "69f5f97a439a172b7b516314d28582aa28b8156fc9d826d096ed1e5b6aceb400"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/vital2000/timing_b.vhdl",
+        "sha256": "e0981c345ff83423f1328d9739de652fa58bbc4a30004661e43e152eeb6ebdd7"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/vital2000/timing_p.vhdl",
+        "sha256": "325f57aac8326d685bceecd4f3b05bd45b944cda07eaa7d395ab589e385e14ad"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/vital95/vital_primitives-body.vhdl",
+        "sha256": "d47a39b593e51de219fc855c7a3409f37b583053cd4c270ff46d70052bf7e6d0"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/vital95/vital_primitives.vhdl",
+        "sha256": "85d836b609cc679e40b8dd92544fead69b76e37c2f32b612eacf88e01e186090"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/vital95/vital_timing-body.vhdl",
+        "sha256": "9d926c9ea2b7e74c1dd166b60c26733f5c33025d72c95693e9d2d28c43b918f5"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/src/vital95/vital_timing.vhdl",
+        "sha256": "f1720024396e25bdec03521c4b6e1a3c886222b429bcacab08c4d190febf5a7f"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v08/env-body.o",
+        "sha256": "0bceb69d7eaeb313eec24e97fd1e85577ab996f172402b90be234167fe6401f8"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v08/env.o",
+        "sha256": "1c4f0a8105b007cb023fdbdb1f1959ef9b2825c665906a3e70072f9a8d7f7015"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v08/std-obj08.cf",
+        "sha256": "eecdd641b103ee98e2b4317147a0ddbd51571136719338ce71860a29112ae9ab"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v08/std_standard.o",
+        "sha256": "1e94f4e1a86f70ce911b4c11fa4078dcc6a845baf06f7f0aa3d2900a93e0a016"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v08/textio-body.o",
+        "sha256": "83655fc3bd0c02ff4965d8b0440cba9a30a238cae01406a11aa27f8be506c614"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v08/textio.o",
+        "sha256": "a62c9a4d2857ca4ec9929a2658754d9c3571f447de11f2402fea2d5a127c377f"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v19/env-body.o",
+        "sha256": "386cb5233e0c16de13f709f92a0c1a1e0d4cae5a6f594e8db6ff47bf337c84c2"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v19/env.o",
+        "sha256": "435eb2ab00aab9259c9a38a0271c75a9b2f823501a06c33978f6c61e1254bb88"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v19/std-obj19.cf",
+        "sha256": "d8668c018ebb00203ff1be80d012c312967e4ea92b9bea54f232f2afabb6d0f5"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v19/std_standard.o",
+        "sha256": "b70264a566de1d0738976536aa441bc63d586ad7fdcc973a4789fcd9fefbfc40"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v19/textio-body.o",
+        "sha256": "c3e68086c496af125e84f0312a46e68358c7cf8f1ceb1bb1463c38e82b955560"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v19/textio.o",
+        "sha256": "5d6ccb1b625db596033d6c783502ed77cf0f4bc47bb454f8f51eb540db2d8237"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v87/std-obj87.cf",
+        "sha256": "b8bba5514881eb757f65b994a79e58c2780d38ba7a4e7dba8f1347f7753dd5e6"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v87/std_standard.o",
+        "sha256": "50ada0002e592294cb1bcebfdc46222351f9223a9b335c16ba336cb0511ea49d"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v87/textio-body.o",
+        "sha256": "7c33e651e3d3de9e5d55f6922f09b1d477389567cb31f90b1c7f7de0b1f24be5"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v87/textio.o",
+        "sha256": "e62d1235b40cb3bdb62b8dde36faa9c27732bdd2c16535cb1ce765caca9c8736"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v93/std-obj93.cf",
+        "sha256": "dead60ab22c9454404a1db3cea0b45d66a62f711d633864cdefd876913d08ec7"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v93/std_standard.o",
+        "sha256": "c5556bba0434abb079fbf46dc9475e3c704ae61925524458a2294eb6e869b9db"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v93/textio-body.o",
+        "sha256": "31864ed0d5ef1ae681ca2aff9eb872d2129c73d5af9df6ca802de547dc4ae5bc"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/std/v93/textio.o",
+        "sha256": "0d71119668189aaee101df68a019f72916b53cc98eaf25b93f2f1a00ce2ce1df"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/README.md",
+        "sha256": "0735b3f63fff5dc2598e34e76126574b9ecec6404aa6c23bc1c430ae7c5bda3e"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/compile-altera.ps1",
+        "sha256": "789ca5b36c6770b84b30da9ce31363e050517f284065ffa98ae5a8a58beae18c"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/compile-altera.sh",
+        "sha256": "412204a9863767a0816cff35b37444896121447f6c3730f572010d85ed7da5a7"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/compile-intel.ps1",
+        "sha256": "8e55d751a4258e6fef126563823970e5eaea58d575e94d952259ec86b4ca6459"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/compile-intel.sh",
+        "sha256": "aa57a466cb49c41504a0a34f906b677aef32c3776f363cbf23cfd732548f02af"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/compile-lattice.ps1",
+        "sha256": "8d852a23b3e82e613c555e94f648cafcb9e0251ba08bc88d78d5088b3a970edb"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/compile-lattice.sh",
+        "sha256": "e700d0cb70a5492e5440d66822fd4c47cb4ea59db2d1085daad0ad525e3ac086"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/compile-uvvm.ps1",
+        "sha256": "1c8fe2f21e3517be046020608fb6ab0736fd491d9c7e6ad07be84920100964ea"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/compile-uvvm.sh",
+        "sha256": "8eb846a70095c7df91d3d5c0c8d1ff497d6b22eedad2691243e231222fc02da0"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/compile-xilinx-vivado.ps1",
+        "sha256": "dcf5837167cdf61bb668054640adaf60b45c752acdaa6b22f8ede4c80f3e3c83"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/compile-xilinx-vivado.sh",
+        "sha256": "0fb399ea209a2cdbd9ac5db77fefc9563331c05a46b32c9d18ff674e3ca56b3a"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/config.psm1",
+        "sha256": "eb079871b2e9cc44b016becec85be8c50cc5c37136dcb0a627f0d34776e2c072"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/config.sh",
+        "sha256": "4e010a5d8756e8220e521b1355eaa5a0c7cd27b894245d01cdb29092ce7fd9de"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/filter.analyze.sh",
+        "sha256": "85c92bf9500193c5b43aaacd613163183fdb739beb974906e22bb0e52017a3c7"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/shared.psm1",
+        "sha256": "10bbd30396e94752f61e24883d11f20249193f626249571300f55541c92e8801"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/ghdl/vendors/shared.sh",
+        "sha256": "c348307220ddb8c4d4ef410f94d58ca960d202aca701e120d67ce53b5225915a"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/libgcc_s.1.1.dylib",
+        "sha256": "c90c6a9e5d2331b152f578617f6ad6484d22b2d4bcd4e24f151fd4d3a50c2d11"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/libghdl-6_0_0.dylib",
+        "sha256": "a7bde9a54d6fee34f0a563a2369b1784755a2fe95a989cb237887f30b4eafa23"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/libghdl.a",
+        "sha256": "cf9fd2d715266c5262a70758d0d115d155e01131843cc4ecd10ad61568ef535a"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/libghdl.link",
+        "sha256": "d53b519dd4150f6e72f767d9a74c207a7b91da3ac64c46e22c34902ef91c40ad"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/libghdlvpi.dylib",
+        "sha256": "32369a3d78294ea2a545eda8f674098c8a982485b02d02303ac1dbfe16b76e51"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/libghw.dylib",
+        "sha256": "401a0b82e5bc31c69d7a642407b5f8627204c4af5fcc54c9fc6884d21ef58619"
+      },
+      {
+        "path": "ghdl-6.0.0/ghdl-llvm-6.0.0-macos15-aarch64/lib/libgnat-14.dylib",
+        "sha256": "ee460ebc92fbfc9bcd24be4d72ae1961be54d38c87784a12f825d50761ead1e6"
+      }
+    ]
+  }
+}

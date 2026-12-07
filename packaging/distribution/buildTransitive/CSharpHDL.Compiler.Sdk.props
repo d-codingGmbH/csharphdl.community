@@ -1,0 +1,10 @@
+<Project>
+  <!-- Explicit opt-in: profiles and source roots are chosen by the consumer. -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="CSharpHdlProfile" />
+    <CompilerVisibleProperty Include="CSharpHdlSourceRoot" />
+  </ItemGroup>
+  <PropertyGroup>
+    <WarningsAsErrors>$(WarningsAsErrors);CS8032;CS8784;CS8785;AD0001</WarningsAsErrors>
+  </PropertyGroup>
+</Project>

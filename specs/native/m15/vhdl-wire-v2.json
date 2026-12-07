@@ -1,0 +1,315 @@
+{
+  "schema": "chdl.native.vhdl-wire.v2",
+  "profile": "m15-expanded-vhdl-v2",
+  "dialect": "IEEE1076-2008",
+  "implementation": "src/CSharpHDL.Vhdl/VhdlM15Wire.cs",
+  "nativeProfile": {
+    "schemaVersion": 2,
+    "profile": "m15-v1",
+    "semantics": "m15-semantics-v1",
+    "frontendVersion": "m15-frontend-v1",
+    "contractHash": "7c20236002a3b185e746dc687d121adaba610399855187db9e5562d16571bc79"
+  },
+  "policy": {
+    "closedObjects": true,
+    "requests": "Unsealed explicit expanded export intent; fixed compiled native specialization; no serialized activation or elaborator execution",
+    "records": "Canonical JSON SHA-256 recordIntegrity, never model/tool/publication authority",
+    "legacy": "Known chdl.vhdl.*.v1 dispatched through unchanged VhdlWire; legacy generate origin remains Unavailable",
+    "mixedSchemas": "VhdlEmission admits (map.v1,manifest.v1) or (map.v2,manifest.v2), rejects mixed pairs",
+    "hierarchy": "Expanded concrete closed native hierarchy, no compact HDL generate or editable parameter preservation claim",
+    "mapValidation": "Verify nativeCanonicalIr, complete native tuple/content/config/source identity and exact rederived nativeCatalog/instances/native mapping facts",
+    "mapping": "Generated UTF-8 byte intervals and line/byte-column coordinates bind actual emitted file hashes and exact native IDs/source/origin addresses",
+    "report": "Emission is Exported; tool/comparison NotEvaluated. Actual external qualification is separately bound evidence, never inferred from schema admission",
+    "coreDependencies": "Model and Protocol only; no Runtime/compiler/runner/tool dependency added",
+    "helperClosure": "Frozen chdl_rules package/body plus separately versioned chdl_m15_rules package/body and one root entity/architecture; exact compiled hashes, three files, six units, both imports and ordered analysis",
+    "helperMappings": "Unique exact compiled helperRegions with closed {elementId,regionId} links for every native expression dependency. Full native facts remain in root mappings and nativeCatalog; all non-instance executable elements require root interval coverage."
+  },
+  "identityFields": [
+    "model",
+    "exporterImplementationHash",
+    "configurationHash",
+    "parametersHash"
+  ],
+  "modelIdentityFields": [
+    "modelId",
+    "contentHash",
+    "sourceCatalogHash",
+    "nativeConfigurationHash",
+    "schemaVersion",
+    "profile",
+    "semantics",
+    "nativeRules",
+    "contractHash",
+    "frontendVersion",
+    "rootMetadataName",
+    "catalogVersions"
+  ],
+  "catalogVersions": {
+    "metadata": "chdl.native.metadata.v1",
+    "types": "chdl.native.types.v1",
+    "aggregates": "chdl.native.aggregates.v1",
+    "configuration": "chdl.native.configuration.v1",
+    "origins": "chdl.native.origins.v1"
+  },
+  "configuration": {
+    "requiredFields": [
+      "profile",
+      "dialect",
+      "clockStrategy",
+      "layout",
+      "sourceComments",
+      "initialization",
+      "limits",
+      "domainProfile",
+      "observationProfile",
+      "libraryPolicy"
+    ],
+    "clockStrategy": "exact-event-last-value-v1",
+    "layout": "ReadableFlattened",
+    "initialization": "SourceOrUnknown",
+    "parameters": "Closed empty object; actual native width/source constants and specialization remain in nativeCatalog configuration",
+    "limits": "Exact existing VhdlWire.Limits field inventory. Caller may only reduce every compiled cap; cross-field constraints remain enforced",
+    "domainProfile": "m09-native-01xz-v1",
+    "observationProfile": "m09-vhdl-observation-v1",
+    "libraryPolicy": "selected-fresh-work-v1"
+  },
+  "documents": [
+    {
+      "schema": "chdl.vhdl.request.v2",
+      "sealed": false,
+      "operation": "export",
+      "requiredFields": [
+        "schema",
+        "operation",
+        "resourceId",
+        "model",
+        "exporterImplementationHash",
+        "configuration",
+        "parameters",
+        "artifactId",
+        "toolProfileHash",
+        "comparison"
+      ],
+      "artifactId": null,
+      "toolProfileHash": null,
+      "comparison": null
+    },
+    {
+      "schema": "chdl.vhdl.map.v2",
+      "sealed": true,
+      "requiredFields": [
+        "schema",
+        "identity",
+        "configuration",
+        "parameters",
+        "nativeCanonicalIr",
+        "originAvailability",
+        "nativeCatalog",
+        "sources",
+        "files",
+        "instances",
+        "mappings",
+        "helperRegions",
+        "helperMappings",
+        "recordIntegrity"
+      ],
+      "originAvailability": "Available",
+      "nativeCatalog": "Exact camelCase immutable M15ModelMetadata projection, enums by exact names, including types, aggregates, complete configuration/bindings/evaluations/streams/latencies/resources and construct/context/element origins",
+      "instanceFields": [
+        "instanceId",
+        "path",
+        "declaration",
+        "originId",
+        "contextIds",
+        "bindingIds",
+        "source"
+      ],
+      "mappingFields": [
+        "elementId",
+        "instanceId",
+        "kind",
+        "nativeKey",
+        "type",
+        "nativeTypeId",
+        "canonicalCellId",
+        "source",
+        "aggregateId",
+        "memberPath",
+        "index",
+        "originId",
+        "contextIds",
+        "bindingIds",
+        "key",
+        "generated"
+      ],
+      "generatedFields": [
+        "file",
+        "hash",
+        "fileByteLength",
+        "startByte",
+        "lengthBytes",
+        "line",
+        "column"
+      ],
+      "index": "Actual storage-array index where applicable; structural Repeat index/Select branch remain exact referenced nativeCatalog context facts",
+      "key": "Actual generated symbol; nativeKey and elementId independently retain actual native declaration identity",
+      "helperRegionFields": [
+        "regionId",
+        "function",
+        "generated"
+      ],
+      "helperMappingFields": [
+        "elementId",
+        "regionId"
+      ],
+      "helperRegionIdentity": "IrIdentity.Element(\"vhdl-helper-region\", file, function + \"/\" + invariant StartByte + \"/\" + invariant LengthBytes)",
+      "helperCoverage": "Only required exact compiled dependency regions, sorted by regionId; exact links for all actual native expressions sorted by elementId then regionId. Native facts resolve through complete root mappings. Missing, foreign, duplicate or stale regions/links reject.",
+      "mappingCoverage": "Every non-instance native element has one or more actual root intervals; helper intervals are represented only by compact tables."
+    },
+    {
+      "schema": "chdl.vhdl.manifest.v2",
+      "sealed": true,
+      "requiredFields": [
+        "schema",
+        "identity",
+        "configuration",
+        "parameters",
+        "originAvailability",
+        "sources",
+        "files",
+        "map",
+        "artifactSetHash",
+        "recordIntegrity"
+      ],
+      "artifactSetHash": "Canonical SHA-256 of identity/sources/files/map closure",
+      "map": "Exact kind/id/sha256/byteLength map reference binding full verified native source/configuration/origin closure"
+    },
+    {
+      "schema": "chdl.vhdl.report.v2",
+      "sealed": true,
+      "requiredFields": [
+        "schema",
+        "identity",
+        "status",
+        "exportStage",
+        "toolStage",
+        "comparisonStage",
+        "mapIdentity",
+        "manifestIdentity",
+        "files",
+        "diagnostic",
+        "recordIntegrity"
+      ],
+      "status": "Exported",
+      "exportStage": "Exported",
+      "toolStage": "NotEvaluated",
+      "comparisonStage": "NotEvaluated",
+      "diagnostic": null
+    },
+    {
+      "schema": "chdl.vhdl.plan.v2",
+      "sealed": true,
+      "requiredFields": [
+        "schema",
+        "identity",
+        "structureHash",
+        "structure",
+        "storageCount",
+        "processCount",
+        "recordIntegrity"
+      ],
+      "structureFields": [
+        "profile",
+        "entity",
+        "architecture",
+        "library",
+        "files",
+        "clockId",
+        "storage",
+        "processes",
+        "combinationalOrder"
+      ],
+      "validation": "Closed v2 identity, exact structure hash/counts/canonical owner/alias/type closure and old-helper/new-helper/root analysis file order",
+      "maxBytes": 65536
+    }
+  ],
+  "sourceCatalogFields": [
+    "path",
+    "hash",
+    "utf16Length"
+  ],
+  "sourceSpanFields": [
+    "path",
+    "hash",
+    "sourceUtf16Length",
+    "start",
+    "length",
+    "declaration"
+  ],
+  "generatedFileFields": [
+    "path",
+    "sha256",
+    "byteLength"
+  ],
+  "limits": {
+    "requestBytes": 65536,
+    "generatedBytes": 1048576,
+    "mapBytes": 1048576,
+    "manifestBytes": 65536,
+    "reportBytes": 131072,
+    "modelBytes": 1048576,
+    "modelElements": 8192,
+    "mappingEntries": 8192,
+    "instances": 64,
+    "instanceDepth": 16,
+    "storage": 256,
+    "processes": 128,
+    "valueWidthBits": 4096,
+    "expressionDepth": 64,
+    "loweringWork": 2000000,
+    "loweringMilliseconds": 5000,
+    "jsonDepth": 32,
+    "planBytes": 65536,
+    "minimumGeneratedFilesForSuccess": 3,
+    "minimumDesignUnitsForSuccess": 6,
+    "minimumLibrariesForSuccess": 3,
+    "mappingEntryAccounting": "Combined root interval mappings and element-to-helper links; compiled unique regions remain separately bounded and avoid duplicating native facts"
+  },
+  "implementationFingerprint": "VhdlWire.ImplementationHash from actual compiled CSharpHDL.Vhdl.InputFingerprint.v1 metadata; v1 resources remain frozen",
+  "helperPackages": [
+    {
+      "file": "rtl/chdl_rules.vhd",
+      "version": "m09-vhdl-native-rules-v1",
+      "source": "src/CSharpHDL.Vhdl/Resources/chdl_rules.vhd",
+      "policy": "Frozen existing helper resource, no edits"
+    },
+    {
+      "file": "rtl/chdl_m15_rules.vhd",
+      "version": "m15-vhdl-native-rules-v1",
+      "hashPin": "specs/native/m15/vhdl-helper-v1.json",
+      "policy": "Separate helper resource; only five M15 operators and exact dependency regions"
+    }
+  ],
+  "layoutFields": [
+    "profile",
+    "layout",
+    "sourceGenerateOrigin",
+    "parameterPreserving",
+    "entity",
+    "architecture",
+    "library",
+    "analysisOrder",
+    "units",
+    "libraries",
+    "standardPackages",
+    "contextClauses",
+    "helperVersion",
+    "helperHash",
+    "m15HelperVersion",
+    "m15HelperHash",
+    "observationPort",
+    "observationWidth",
+    "completeSymbols",
+    "completeSources"
+  ]
+}

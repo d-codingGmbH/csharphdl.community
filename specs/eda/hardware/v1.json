@@ -1,0 +1,565 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "chdl.eda.hardware.contracts.v1",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/inventory"
+    },
+    {
+      "$ref": "#/$defs/query"
+    },
+    {
+      "$ref": "#/$defs/status"
+    }
+  ],
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9.-]*$"
+    },
+    "uuid": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "integrity": {
+      "type": "object",
+      "properties": {
+        "algorithm": {
+          "const": "sha256"
+        },
+        "payloadHash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "algorithm",
+        "payloadHash"
+      ],
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "$ref": "#/$defs/id"
+        },
+        "boardRevision": {
+          "$ref": "#/$defs/id"
+        },
+        "deviceModel": {
+          "$ref": "#/$defs/id"
+        },
+        "package": {
+          "$ref": "#/$defs/id"
+        },
+        "speedGrade": {
+          "const": "6"
+        },
+        "programmerId": {
+          "$ref": "#/$defs/id"
+        },
+        "mode": {
+          "const": "VolatileSram"
+        },
+        "idcode": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^0x[0-9a-f]{8}$"
+        },
+        "connectionEpoch": {
+          "$ref": "#/$defs/uuid"
+        },
+        "boardProfileHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "programmerProfileHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "programmerExecutableHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "databaseHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "adapterHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "deviceEvidenceHash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "deviceId",
+        "boardRevision",
+        "deviceModel",
+        "package",
+        "speedGrade",
+        "programmerId",
+        "mode",
+        "idcode",
+        "connectionEpoch",
+        "boardProfileHash",
+        "programmerProfileHash",
+        "programmerExecutableHash",
+        "databaseHash",
+        "adapterHash",
+        "deviceEvidenceHash"
+      ],
+      "additionalProperties": false
+    },
+    "artifact": {
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        },
+        "format": {
+          "const": "Ecp5Bitstream"
+        },
+        "manifestHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "sourceHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "modelHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "rtlHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "configurationHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "constraintsHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "goalHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "parentPlanHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "qualificationHash": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "sha256",
+        "bytes",
+        "format",
+        "manifestHash",
+        "sourceHash",
+        "modelHash",
+        "rtlHash",
+        "configurationHash",
+        "constraintsHash",
+        "goalHash",
+        "parentPlanHash",
+        "qualificationHash"
+      ],
+      "additionalProperties": false
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "wallTimeMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "terminateMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "maxOutputBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        },
+        "maxSamples": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16000000
+        },
+        "maxQueryItems": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "maxQueryBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        }
+      },
+      "required": [
+        "wallTimeMs",
+        "terminateMs",
+        "maxOutputBytes",
+        "maxSamples",
+        "maxQueryItems",
+        "maxQueryBytes"
+      ],
+      "additionalProperties": false
+    },
+    "measurement": {
+      "type": "object",
+      "properties": {
+        "programReceiptHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "setupHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "instrumentProfileHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "expectedBehaviorHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "validityPolicyHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "unit": {
+          "const": "logic"
+        },
+        "samplePeriodPs": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 18,
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "sampleCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16000000
+        },
+        "phase": {
+          "const": "FreeRunningNoReset"
+        }
+      },
+      "required": [
+        "programReceiptHash",
+        "setupHash",
+        "instrumentProfileHash",
+        "expectedBehaviorHash",
+        "validityPolicyHash",
+        "channels",
+        "unit",
+        "samplePeriodPs",
+        "sampleCount",
+        "phase"
+      ],
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.eda.hardware.request.v1"
+        },
+        "operation": {
+          "enum": [
+            "program",
+            "measure"
+          ]
+        },
+        "actionId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "permissionId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "expectedInventoryHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "deviceCandidateId": {
+          "$ref": "#/$defs/id"
+        },
+        "artifactCandidateId": {
+          "$ref": "#/$defs/id"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "artifact": {
+          "$ref": "#/$defs/artifact"
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        },
+        "measurement": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/measurement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "actionId",
+        "permissionId",
+        "expectedInventoryHash",
+        "deviceCandidateId",
+        "artifactCandidateId",
+        "target",
+        "artifact",
+        "limits",
+        "measurement",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "inventory": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.eda.hardware.inventory.v1"
+        },
+        "generationId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "candidateId": {
+                "$ref": "#/$defs/id"
+              },
+              "target": {
+                "$ref": "#/$defs/target"
+              }
+            },
+            "required": [
+              "candidateId",
+              "target"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "candidateId": {
+                "$ref": "#/$defs/id"
+              },
+              "artifact": {
+                "$ref": "#/$defs/artifact"
+              }
+            },
+            "required": [
+              "candidateId",
+              "artifact"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "generationId",
+        "devices",
+        "artifacts",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "query": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.eda.hardware.query.v1"
+        },
+        "operation": {
+          "enum": [
+            "status",
+            "artifacts"
+          ]
+        },
+        "actionId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "requestHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "actionId",
+        "requestHash",
+        "offset",
+        "limit",
+        "maxBytes",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "status": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.eda.hardware.status.v1"
+        },
+        "actionId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "requestHash": {
+          "$ref": "#/$defs/hash"
+        },
+        "operation": {
+          "enum": [
+            "program",
+            "measure"
+          ]
+        },
+        "lifecycle": {
+          "enum": [
+            "Accepted",
+            "EffectStarted",
+            "Completed"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "Pending",
+            "Succeeded",
+            "Rejected",
+            "Failed",
+            "Canceled",
+            "TimedOut",
+            "UnknownAfterInterruption"
+          ]
+        },
+        "effect": {
+          "enum": [
+            "NotStarted",
+            "Possible",
+            "Confirmed"
+          ]
+        },
+        "programReceiptHash": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observationArtifactHash": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verificationOutcome": {
+          "enum": [
+            "NotEvaluated",
+            "Passed",
+            "Failed",
+            "Incomplete"
+          ]
+        },
+        "diagnosticCode": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "actionId",
+        "requestHash",
+        "operation",
+        "lifecycle",
+        "outcome",
+        "effect",
+        "programReceiptHash",
+        "observationArtifactHash",
+        "verificationOutcome",
+        "diagnosticCode",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

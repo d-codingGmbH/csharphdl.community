@@ -1,0 +1,87 @@
+{
+  "schema": "chdl.logic.m31.boundary-profile.v1",
+  "kind": "SelectedFiniteContract_NotQualificationEvidence",
+  "profile": "m31-v1",
+  "profileSha256": "3bec0a3a9ada5709d344694ed80d046ea59537c7dcf58ea0be75e849077ad06b",
+  "tablesSha256": "67392a0e021f3af452d65f89c589e8b2274760bb112a25b4c0f49b9e4545f18a",
+  "canonicalBoundaryVersion": "chdl.native.boundaries.v1",
+  "directions": [
+    "BinaryToLogic4",
+    "BinaryToStdLogic9",
+    "Logic4ToBinary",
+    "Logic4ToStdLogic9",
+    "StdLogic9ToBinary",
+    "StdLogic9ToLogic4"
+  ],
+  "source": {
+    "surface": "Hw.Boundary",
+    "argumentOrder": [
+      "value",
+      "name",
+      "BoundaryMode",
+      "optional xmap"
+    ],
+    "modeRequired": true,
+    "modeValues": [
+      "Strict",
+      "Lossy"
+    ],
+    "xmap": "Lossy binary target requires explicit constant0/1; all other selected policies forbid it",
+    "names": {
+      "minimumLength": 1,
+      "maximumLength": 64,
+      "characters": "A-Z a-z 0-9 _ . -",
+      "uniqueWithin": "actual realized instance"
+    },
+    "maximumBoundaries": 128,
+    "widthMinimum": 1,
+    "widthMaximum": 8,
+    "signed": false,
+    "narrowingInDriverOwner": "Unsupported in Strict and Lossy modes; located DriverBoundaryNarrowing",
+    "driverEmbeddings": [
+      "BinaryToLogic4",
+      "BinaryToStdLogic9",
+      "Logic4ToStdLogic9"
+    ]
+  },
+  "canonicalCompatibility": "Empty boundary metadata omitted; existing boundary-free M31 content/config bytes unchanged",
+  "evaluation": {
+    "success": "Value effects and typed receipt publish in same immutable bank transaction",
+    "failure": "No partial converted value or published loss list; exact first index/bit/symbol",
+    "currentView": "LastCommittedEvaluation is separate from current raw storage",
+    "contextScope": "FullResolvedCatalogSnapshot_NotDependencyClaim",
+    "coordinates": [
+      "EvaluationObservationOrdinal",
+      "EvaluationTime",
+      "EvaluationDelta",
+      "EvaluationPhase"
+    ],
+    "ordinals": "Successful frames are below capture cap; a rejected next-record attempt may equal cap; initial queued time0 is supported"
+  },
+  "operations": [
+    "Not",
+    "And",
+    "Or",
+    "Xor",
+    "ExactEqual",
+    "Mux with known Logic4 select0/1"
+  ],
+  "unsupported": [
+    "new-domain arithmetic",
+    "implicit predicates",
+    "signed conversions",
+    "width-changing conversions",
+    "unselected profile operations",
+    "backend/foreign qualification before the associated contract",
+    "physical or IDE qualification"
+  ],
+  "projection": {
+    "observationSchema": "chdl.logic.m31.boundary-observation.v1",
+    "failureSchema": "chdl.logic.m31.boundary-failure.v1",
+    "authority": "Display/replay data only; no native model/source/run authority",
+    "maximumBytes": 1048576,
+    "maximumSamples": 4096,
+    "maximumSourceFiles": 256,
+    "maximumBoundarySamples": 128
+  }
+}

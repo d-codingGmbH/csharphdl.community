@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Vhdl.Tools/CSharpHDL.Vhdl.Tools.csproj" />
+    <ProjectReference Include="../CSharpHDL.Runtime/CSharpHDL.Runtime.csproj" />
+    <EmbeddedResource Include="../../specs/export/verilog/cases.json" LogicalName="Cases.json" />
+    <EmbeddedResource Include="../../specs/export/verilog/models.json" LogicalName="Models.json" />
+    <EmbeddedResource Include="../../specs/export/verilog/observation.json" LogicalName="Observation.json" />
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Vhdl.Comparison.Tests</_Parameter1></AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Vhdl.SemanticProbe</_Parameter1></AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo"><_Parameter1>CSharpHDL.Vhdl.BoundaryProbe</_Parameter1></AssemblyAttribute>
+  </ItemGroup>
+</Project>

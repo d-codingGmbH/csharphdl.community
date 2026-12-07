@@ -1,0 +1,285 @@
+{
+  "schema": "chdl.kernels.m21.profile.v1",
+  "profileId": "m21-managed-v1",
+  "status": "FrozenSpecification",
+  "inputProfiles": [
+    {
+      "schema": 1,
+      "profile": "m02-v1",
+      "contractSha256": "2d94e9b3077d9f4c3df6041b6c59a8487c05212de68e4c11b6eec7da53fe5ee2",
+      "operations": [
+        "Literal",
+        "Read",
+        "Q",
+        "Local",
+        "Not",
+        "And",
+        "Or",
+        "Xor",
+        "Add",
+        "Equal",
+        "ExactEqual",
+        "Mux",
+        "Is0",
+        "Is1",
+        "IsX",
+        "IsZ",
+        "Slice",
+        "Concat",
+        "ZeroExtend",
+        "SignExtend",
+        "Truncate",
+        "AsSigned",
+        "AsUnsigned"
+      ]
+    },
+    {
+      "schema": 2,
+      "profile": "m15-v1",
+      "contractSha256": "7c20236002a3b185e746dc687d121adaba610399855187db9e5562d16571bc79",
+      "operations": [
+        "Literal",
+        "Read",
+        "Q",
+        "Local",
+        "Not",
+        "And",
+        "Or",
+        "Xor",
+        "Add",
+        "Equal",
+        "ExactEqual",
+        "Mux",
+        "Is0",
+        "Is1",
+        "IsX",
+        "IsZ",
+        "Slice",
+        "Concat",
+        "ZeroExtend",
+        "SignExtend",
+        "Truncate",
+        "AsSigned",
+        "AsUnsigned",
+        "MultiplyFull",
+        "MultiplyNarrow",
+        "ShiftLeft",
+        "LogicalShiftRight",
+        "ArithmeticShiftRight"
+      ]
+    },
+    {
+      "schema": 3,
+      "profile": "m16-v1",
+      "contractSha256": "f0c098cd1972e27d011b2b056399f03b638cce45ec852a53f564a68eca1a7b0b",
+      "operations": [
+        "Literal",
+        "Read",
+        "Q",
+        "Local",
+        "Not",
+        "And",
+        "Or",
+        "Xor",
+        "Add",
+        "Equal",
+        "ExactEqual",
+        "Mux",
+        "Is0",
+        "Is1",
+        "IsX",
+        "IsZ",
+        "Slice",
+        "Concat",
+        "ZeroExtend",
+        "SignExtend",
+        "Truncate",
+        "AsSigned",
+        "AsUnsigned",
+        "MultiplyFull",
+        "MultiplyNarrow",
+        "ShiftLeft",
+        "LogicalShiftRight",
+        "ArithmeticShiftRight"
+      ]
+    },
+    {
+      "schema": 4,
+      "profile": "m17-v1",
+      "contractSha256": "1e79d5665a0f05dc1e3fe64d5cce7239405dca4cf43121828c3b32bf617b5298",
+      "operations": [
+        "Literal",
+        "Read",
+        "Q",
+        "Local",
+        "Not",
+        "And",
+        "Or",
+        "Xor",
+        "Add",
+        "Equal",
+        "ExactEqual",
+        "Mux",
+        "Is0",
+        "Is1",
+        "IsX",
+        "IsZ",
+        "Slice",
+        "Concat",
+        "ZeroExtend",
+        "SignExtend",
+        "Truncate",
+        "AsSigned",
+        "AsUnsigned",
+        "MultiplyFull",
+        "MultiplyNarrow",
+        "ShiftLeft",
+        "LogicalShiftRight",
+        "ArithmeticShiftRight"
+      ]
+    }
+  ],
+  "statementKinds": [
+    "AssignLocal",
+    "Next",
+    "Drive",
+    "If"
+  ],
+  "processKinds": [
+    "Combinational",
+    "Clocked"
+  ],
+  "storageKinds": [
+    "Input",
+    "Output",
+    "Signal",
+    "Register"
+  ],
+  "valueDomains": [
+    "Logic4",
+    "Bits4",
+    "Predicate"
+  ],
+  "generation": {
+    "assembly": "CSharpHDL.ManagedKernels",
+    "backend": "Explicit System.Linq.Expressions Compile(preferInterpretation:false) to managed IL",
+    "plan": "Immutable deterministic inspectable process recipe bound to exact loaded model/content/profile/source mode,generator version and generation limits",
+    "execution": "Closed specialized delegates use prebound metadata and scalar value primitives;no RuntimeInterpreter call or IR-expression dictionary traversal in compiled body.",
+    "noImplicitGenerationAtLoadBuildOrDiscovery": true,
+    "noInterpreterFallback": true,
+    "dynamicCodeRequired": true,
+    "deterministicRecipeNotJitBytes": true,
+    "eagerOperands": true,
+    "noCrossStatementCseOrHoisting": true,
+    "allOrNothingKernelPublication": true
+  },
+  "generationLimits": {
+    "maxProcesses": 512,
+    "maxExpandedExpressionOccurrences": 65536,
+    "maxStatements": 65536,
+    "maxGeneratedExpressionTreeNodes": 1048576,
+    "maxExpressionDepth": 128,
+    "maxStatementDepth": 128,
+    "maxRecipeUtf8Bytes": 4194304
+  },
+  "runtimeLimits": "Existing effective RuntimeLimits,profile bounds,work/live-bit accounting and cancellation remain unchanged. Generation has separate bounds.",
+  "integration": {
+    "publicDefault": "Existing public LoadedModel factories retain signatures and interpreter behavior.",
+    "explicitFactories": "Proposed ManagedKernel.CreateSession and CreateFixedClockStream;kernel is bound to one loaded model.",
+    "runtimePurity": "No Expressions,Reflection,IO,process or external kernel dependency in Runtime;only a narrow internal evaluator contract/friend boundary.",
+    "state": "Per session/stream evaluator;immutable kernel may be shared but bank,locals,proposals,events,work and captures are isolated.",
+    "trustedFixedStreamClone": "Only existing same-HardwareModel/bindings/expressions clone with explicitly tightened capture retention;no arbitrary hash-only rebinding.",
+    "sharedAuthorities": [
+      "scheduling",
+      "snapshot isolation",
+      "ordinal process ordering",
+      "memory/register input validation and proposals",
+      "simultaneous commit/rollback",
+      "delta settling",
+      "capture/lifecycle/diagnostics"
+    ],
+    "compiledScope": "Scalar process evaluation/control flow only;existing memory/register helpers remain shared production implementations,not interpreter fallback."
+  },
+  "semanticRequirements": [
+    "Exact 01XZ state/type/width/sign and eager mux consensus",
+    "Snapshot Read/Q,mutable process locals,last-owner write and missing-clocked-write hold",
+    "Startup fixed point and required final no-change round;absolute deltas and every named phase",
+    "Only exact old0/new1 edge;reset/enable priority and unknown clock history preserved",
+    "Exact UInt128 virtualtime,model/content/instance/logical and canonical signal/source identities",
+    "No partial wave/register publication on late failure;incomplete records/lifecycle/disposal preserved",
+    "Exact logical runtime-work/live-bit charges;lower limits/cancellation are explicit non-success"
+  ],
+  "compileCancellation": "Cooperative before/through planning and between compiled processes;the bounded BCL Compile call is not claimed to be preemptible. Qualification uses an owned external worker deadline and tree cleanup.",
+  "generationDiagnostics": {
+    "unsupportedProfile": "InvalidModel/KernelUnsupportedProfile",
+    "generationBudget": "ResourceLimit/KernelGenerationLimit",
+    "canceled": "Canceled/KernelCanceled",
+    "unavailableDynamicCode": "InvalidOptions/KernelDynamicCodeUnavailable",
+    "mismatchedPlan": "InvalidModel/KernelPlanMismatch"
+  },
+  "qualificationBoundary": "Broader verified input admission is distinct from the finite independently selected corpus and benchmark. No whole-language/all-host/AOT/nine-state/physical qualification.",
+  "normativeFiles": [
+    {
+      "path": "src/CSharpHDL.Model/ProcessIr.cs",
+      "bytes": 18594,
+      "sha256": "e4b39571d7780b1f0066146ea31a490f083df5b4ce4396d8ec91cf908a437df3"
+    },
+    {
+      "path": "docs/runtime/interpreter.md",
+      "bytes": 5301,
+      "sha256": "32f66e39ea6c7c9ad4164a402152b931f8dc081248853a57a79cbeb4a2de2190"
+    },
+    {
+      "path": "docs/runtime/scheduler.md",
+      "bytes": 6966,
+      "sha256": "1e4e101944c64cf3546023934a4a953eeabd2ef2d1ab8167f438dfbb69dc55ab"
+    },
+    {
+      "path": "docs/runtime/values.md",
+      "bytes": 6402,
+      "sha256": "6ad7b2171e196efec62ec1311803649a8b8750fe86a97e0c481b405d7a8afe9c"
+    },
+    {
+      "path": "docs/runner/contracts.md",
+      "bytes": 10453,
+      "sha256": "6d262bf0475e0a17f850d4aa23e8d4546184a64b0d32766bb2401f6685cbdae5"
+    },
+    {
+      "path": "docs/traces/contracts.md",
+      "bytes": 14060,
+      "sha256": "64b9134697a38532abbf2b7f8139a55d08c59199c5b8e10927a9ebf166fbeef0"
+    },
+    {
+      "path": "docs/architecture.md",
+      "bytes": 11350,
+      "sha256": "30300942e1dbe85088af798e0f6e4377ef6ad1e4c3f3d9f76bfd3da0b9d96266"
+    }
+  ],
+  "newSdkOrToolExecutions": 0,
+  "localExecutionSelection": {
+    "profileId": "m21-execution-v1",
+    "allowedBackends": [
+      "interpreter",
+      "managed-kernel"
+    ],
+    "normalPaths": [
+      "Normal R0 TraceHost/controller/owned-worker path through RunnerApplication,with native capture and source-linked trace query",
+      "M17LocalRunner v4 actual-current-source run/fixed-clock where eligible and source-linked trace query;R1 or migrated representative"
+    ],
+    "selection": "Explicit versioned selection in normal trusted local application configuration/request adapter;unknown profile/backend is rejected before execution. Exact API names remain proposed untilCHDL-250.",
+    "defaults": "Existing factories,constructors and strict serialized request/result/trace schemas retain legacy interpreter behavior;additive overload/adapter and separately bound backend evidence.",
+    "compilation": "Managed generation/compilation only for an explicitly selected run;capability,prepare,discovery and query do not implicitly compile or simulate.",
+    "evidence": "Actual backend,profile,deterministic recipe/generator identity and compilation outcome are separate from hardware identity and bind exact request/context/run/receipt/trace hashes. Never infer selected engine from goal success. Selection must survive every options copy and worker transport;end-to-end checks require evidence of actual compiled-wave/process use,not only the requested selection label.",
+    "cache": "No persistent or global kernel cache and no fallback. Explicit immutable compiled-object reuse within its bound context is allowed;changed source/IR/profile/generator/limits rejects stale reuse.",
+    "requiredChecks": [
+      "same normal request and complete trace under both backends",
+      "normal source-linked trace query including actual source/span/instance identities",
+      "unknown backend/profile and wrong expected context reject",
+      "actual selected engine/recipe/generator evidence",
+      "canceled/resource-limited non-success with incomplete data",
+      "current-source changes invalidate prior kernel/trace context"
+    ],
+    "legacySchemasNotWeakened": true,
+    "noFallback": true
+  }
+}

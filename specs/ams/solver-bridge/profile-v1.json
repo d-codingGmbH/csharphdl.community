@@ -1,0 +1,115 @@
+{
+  "dyldSha256": "d4f8b01fe49c4bb8c3696738874254f8f1241e1ec15643d0c57bb27fe1aad07c",
+  "exchange": "ExternalProcessesWithStagedFileAndExactFsEvents",
+  "host": {
+    "architecture": "arm64",
+    "build": "26B131",
+    "system": "Darwin",
+    "version": "27.2.1"
+  },
+  "icarusVersion": "13.0 stable v13_0",
+  "icarusVpiModules": [
+    "system.vpi",
+    "vhdl_sys.vpi",
+    "vhdl_textio.vpi",
+    "v2005_math.vpi",
+    "va_math.vpi"
+  ],
+  "limits": {
+    "fileBytes": 1048576,
+    "processSeconds": 15
+  },
+  "ngspiceVersion": "47",
+  "runtime": "10.0.14",
+  "schema": "chdl.ams.solver-bridge.profile.v1",
+  "scope": "FixedLocalRCEdgeExchangeWitness",
+  "sdk": "10.0.403",
+  "sourceProvenance": {
+    "icarus": "specs/frontend-probes/reference-tool-pins.json",
+    "ngspice": {
+      "appleClt": "27.2.0.0.1792721180",
+      "appleSdkBuild": "26B118",
+      "compiler": "Apple clang 21.0.0 (clang-2100.4.1.1)",
+      "compilerSha256": "fc5e3cbba6ad54059295cad716aacb05ace8235f5f7a6031f1d8c15d24bd6d66",
+      "licenseNoticeSha256": "6d939001e899ede403277fb37124c2af6f1cf92926465cd8f4bf59859e06f579",
+      "linkerFlags": [
+        "-Wl,-S"
+      ],
+      "linkerSha256": "7f7041b1bb30e5e6a815a55edf374065d5c82e1ab93f84d5b6ed5656ded24bcf",
+      "localPatch": "ngspice-47-stdlib.patch",
+      "localPatchSha256": "ba6361506374bfefe98469c3b5683cd96e7a573d82706ae25cefb155de30bdf7",
+      "sha256": "894e649651f1838a14095e5a5439e7d3aa63e87ede14d283173fda4fcdef675f",
+      "sourceDateEpoch": 1782864000,
+      "url": "https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/47/ngspice-47.tar.gz"
+    }
+  },
+  "systemLibraries": {
+    "icarus": [
+      "/usr/lib/libSystem.B.dylib",
+      "/usr/lib/libc++.1.dylib",
+      "/usr/lib/libbz2.1.0.dylib",
+      "/usr/lib/libz.1.dylib",
+      "/usr/lib/libedit.3.dylib",
+      "/usr/lib/libncurses.5.4.dylib"
+    ],
+    "ngspice": [
+      "/usr/lib/libSystem.B.dylib",
+      "/usr/lib/libc++.1.dylib"
+    ]
+  },
+  "toolFiles": {
+    "dotnet": {
+      "dotnet": "09448be14f72ee40d5ddaaf6039e9103c1dfdab1b975982aa68b537c4fad4a9b",
+      "host/fxr/10.0.14/libhostfxr.dylib": "650b36591c9657c205b13b0aa864529fb65671e98c5fd02e971ee8c7ec6cd96e",
+      "sdk/10.0.403/MSBuild.dll": "2cfee41dd7539733d9dbc3f59c9d6683740e739d9c913d71950f0f2ecb162cb3",
+      "sdk/10.0.403/Roslyn/bincore/csc.dll": "28b234f738e80f13ff8a12a4051154713ceeda058c120476e9dcaef8990569ea",
+      "sdk/10.0.403/dotnet.dll": "6fe47d4e23f0785e87809a321eaa0aee3e7efd9499e4eae8c69cfc99b6722c3c",
+      "shared/Microsoft.NETCore.App/10.0.14/System.Private.CoreLib.dll": "f3dbc0161042e1519953162ee8b8ab6908e1377d07b8e88c987a910963c2be33",
+      "shared/Microsoft.NETCore.App/10.0.14/libclrjit.dylib": "099941a2d7566e20444e77eaa515595fa6b135b558a75597965c0a9604f5c037",
+      "shared/Microsoft.NETCore.App/10.0.14/libcoreclr.dylib": "704493d2348cb314bb3a68bb426b7d536f9b84e4ec9ce3c6fc3054c5a35f8921",
+      "shared/Microsoft.NETCore.App/10.0.14/libhostpolicy.dylib": "a340443a097f68169590bdcb1cc357bdd557e83f7e4bc266a5b5def27d9e8e6e"
+    },
+    "icarus": {
+      "COPYING": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+      "bin/iverilog": "a6f6455e79950c70363425360c57f5ef29a3f4888696c7f32744cd8e48144185",
+      "bin/vvp": "d6a883627dda230b3bf0c344643685b46e3d087809f17938ccfd4fd4e8c69547",
+      "lib/ivl/ivl": "bd85dd0a51181d943fdb2d4356874773ce2f16a00f0141df5212c2113df703be",
+      "lib/ivl/ivlpp": "540e99b07c0fc5737276053ead2f2130555dd25631049fb8c43c2e344fb93f64",
+      "lib/ivl/system.vpi": "98f42db728398ccbbaae527b40a0fb0e3c84436581c68e977ca694b0a0d270c8",
+      "lib/ivl/v2005_math.vpi": "a4aee8464b2780462dfb472f1137dc5618182560ec3d0b59d82b2a8ae2c06b2e",
+      "lib/ivl/va_math.vpi": "920a8078f29347d4a327d4f97bfe3137a1b2ce44eeac2a4c78035dd136f44e2b",
+      "lib/ivl/vhdl_sys.vpi": "bce1e8936a9c7ade08c203745a6d36b1f64f72197a43e61d592ee54ebd30f2e5",
+      "lib/ivl/vhdl_textio.vpi": "12ab0fadb31a47c9f551008ef4ba5d1ca2a4417dc9967b43a0b772c403093f09",
+      "lib/ivl/vvp.conf": "cc224b8f8dc5e93ba6d9066b1e4d419b9da572609aa955ffc8308ee53d2798e8",
+      "lib/ivl/vvp.tgt": "933ba22f03e8dc66ef62652609686859f88975f541db62a8b7a13a7ebe9de93f"
+    },
+    "ngspice": {
+      "bin/ngspice": "1a73443396930d843ab50416efcdb56786d938cb7d1d80120a6b2eba1dc1d92d"
+    }
+  },
+  "witness": {
+    "driveEvents": [
+      [
+        0,
+        0
+      ],
+      [
+        10000000,
+        1
+      ],
+      [
+        30000000,
+        0
+      ]
+    ],
+    "edgeFs": 100000,
+    "maxCrossingErrorFs": 65000,
+    "maxRows": 4096,
+    "maxStepFs": 50000,
+    "maxVoltageErrorUv": 75,
+    "stopFs": 50000000,
+    "tauFs": 10000000,
+    "thresholdHighV": "0.5",
+    "thresholdLowV": "0.4"
+  }
+}

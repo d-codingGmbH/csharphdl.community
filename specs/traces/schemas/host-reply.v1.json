@@ -1,0 +1,231 @@
+{
+  "oneOf": [
+    {
+      "$id": "chdl.trace.host-reply-schema.v1",
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.host-reply.v1"
+        },
+        "operation": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "operationResult": {
+          "enum": [
+            "Succeeded",
+            "Incomplete",
+            "NotCaptured",
+            "NotFound",
+            "Stale",
+            "Unsupported",
+            "ResourceLimit",
+            "Canceled",
+            "Unavailable",
+            "ForeignContext",
+            "IntegrityMismatch",
+            "InvalidRequest"
+          ]
+        },
+        "transportAccepted": {
+          "type": "boolean"
+        },
+        "originalGoalSatisfied": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "artifactGoalSatisfied": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "combinedGoalSatisfied": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "runner": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "receipt": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "manifest": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "response": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "window": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "cleanup": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 512
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 512
+        },
+        "recordIntegrity": {
+          "type": "object",
+          "properties": {
+            "algorithm": {
+              "const": "sha256"
+            },
+            "payloadHash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "algorithm",
+            "payloadHash"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema",
+        "operation",
+        "operationResult",
+        "transportAccepted",
+        "originalGoalSatisfied",
+        "artifactGoalSatisfied",
+        "combinedGoalSatisfied",
+        "runner",
+        "receipt",
+        "manifest",
+        "response",
+        "window",
+        "cleanup",
+        "code",
+        "message",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.trace.host-capability.v1"
+        },
+        "operation": {
+          "enum": [
+            "capabilities",
+            "cases"
+          ]
+        },
+        "profile": {
+          "const": "m07-native-trace-v1"
+        },
+        "sdk": {
+          "type": "string"
+        },
+        "nativeDigest": {
+          "type": "string"
+        },
+        "traceImplementationHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "operations": {
+          "type": "array",
+          "minItems": 14,
+          "maxItems": 14,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "cases": {
+          "type": "array",
+          "minItems": 25,
+          "maxItems": 25,
+          "items": {
+            "type": "object"
+          }
+        },
+        "requestSchemas": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "string"
+          }
+        },
+        "runnerCompatibility": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "checkpointResumeUnsupported": {
+          "const": true
+        },
+        "recordIntegrity": {
+          "type": "object",
+          "properties": {
+            "algorithm": {
+              "const": "sha256"
+            },
+            "payloadHash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          "required": [
+            "algorithm",
+            "payloadHash"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "operation",
+        "profile",
+        "sdk",
+        "nativeDigest",
+        "traceImplementationHash",
+        "operations",
+        "cases",
+        "requestSchemas",
+        "runnerCompatibility",
+        "checkpointResumeUnsupported",
+        "recordIntegrity"
+      ]
+    }
+  ]
+}

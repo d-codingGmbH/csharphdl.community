@@ -1,0 +1,480 @@
+{
+  "schema": "chdl.native.m16.profile-contract.v1",
+  "status": "DesignContract_NotProductQualification",
+  "sourceApiStatus": "Proposed_NotImplemented",
+  "publicCapabilityClaimedByThisContract": false,
+  "nativeProfile": "m16-v1",
+  "nativeSchema": 3,
+  "semantics": "m16-semantics-v1",
+  "frontend": "m16-frontend-v1",
+  "nativeRules": "clock=exact-0-to-1;init=X;comb=startup;read=old-snapshot;write=staged-last;commit=simultaneous;phase=intake,pre-commit,commit,propagate,settled;time=uint128-fs;delta=32-final-no-change;reset=sync-active-high-mux-priority;extension=m16-v1",
+  "sourceSelector": "CSharpHdlProfile",
+  "defaultProfileUnchanged": "m02-v1",
+  "descriptorEnvelope": [
+    "Name",
+    "CanonicalIr",
+    "ContentHash",
+    "FrontendVersion"
+  ],
+  "contractHashPolicy": "SHA256 of every exact checked-in UTF-8/LF byte of this file; no own hash field; final qualification and compatibility pins are external",
+  "preservedProfiles": [
+    {
+      "schema": 1,
+      "profile": "m02-v1",
+      "semantics": "m01-v1",
+      "frontend": "m02-frontend-v1",
+      "contractHash": "2d94e9b3077d9f4c3df6041b6c59a8487c05212de68e4c11b6eec7da53fe5ee2"
+    },
+    {
+      "schema": 2,
+      "profile": "m15-v1",
+      "semantics": "m15-semantics-v1",
+      "frontend": "m15-frontend-v1",
+      "contractHash": "7c20236002a3b185e746dc687d121adaba610399855187db9e5562d16571bc79"
+    }
+  ],
+  "preserveM09AndAllOldConsumerSchemas": true,
+  "requiredCompanions": {
+    "contractDocument": "docs/native/m16-profile.md",
+    "compatibilityInputs": "specs/native/m16/compatibility-inputs-v1.json",
+    "independentReference": "specs/native/m16/reference-v1.json",
+    "independentReferenceScript": "tools/native/m16-reference.py",
+    "synthesisDocument": "docs/native/m16-synthesis-profile.md",
+    "synthesisProfile": "specs/native/m16/synthesis-profile-v1.json"
+  },
+  "sourceApi": {
+    "assembly": "CSharpHDL.Abstractions",
+    "binding": "Exact genuine symbol/signature inventory selected only by m16-v1; no reflection or user-code evaluation",
+    "depth": {
+      "marker": "IMemoryDepth",
+      "attribute": "MemoryDepthAttribute(int length)",
+      "declaration": "Empty non-generic readonly struct",
+      "value": "Source-bound constant Int32; 1..1024"
+    },
+    "tokens": [
+      "Ram<W,D>",
+      "Rom<W,D>"
+    ],
+    "constraints": {
+      "W": "struct,IWidth",
+      "D": "struct,IMemoryDepth"
+    },
+    "computedWidths": {
+      "DepthAddress<D>": "max(1,ceil(log2(D)))",
+      "DepthCount<D>": "max(1,ceil(log2(D+1)))"
+    },
+    "compileTimeIntrinsics": [
+      {
+        "signature": "Hw.MemoryCapacity<D>() -> Bits<DepthCount<D>>",
+        "value": "D"
+      },
+      {
+        "signature": "Hw.MemoryLastAddress<D>() -> Bits<DepthAddress<D>>",
+        "value": "D-1"
+      }
+    ],
+    "initialZero": {
+      "attribute": "InitialZeroAttribute()",
+      "target": "Ordinary scalar Register<Bits<W>> only",
+      "effect": "Explicit all-zero declared initialization",
+      "rejectOn": [
+        "Memory token",
+        "Memory-owned readQ",
+        "An existing Initial attribute on the same field"
+      ]
+    },
+    "image": {
+      "attribute": "MemoryImageAttribute(params string[] words)",
+      "arity": "Exactly depth words",
+      "wordEncoding": "Exactly width uppercase 01XZ characters; address0 first; MSB left",
+      "omitted": "RAM only: explicit profile-default all-X contents; ROM omission yields InvalidMemoryImage",
+      "hostConstruction": false,
+      "rom": "Complete MemoryImage required, including explicit all-X words if intended"
+    },
+    "ports": {
+      "attribute": "MemoryPortsAttribute(string clock,string reset,string readEnable,string readAddress,string readQ)",
+      "target": "One Ram<W,D> or Rom<W,D> field",
+      "ramRequiredNamedArguments": [
+        "WriteEnable",
+        "WriteAddress",
+        "WriteData",
+        "Collision"
+      ],
+      "romForbiddenNamedArguments": [
+        "WriteEnable",
+        "WriteAddress",
+        "WriteData",
+        "Collision"
+      ],
+      "endpointGrammar": "Direct same-instance field identifier; genuine constant string/nameof only",
+      "clock": "Logic4 Input; all clocks resolve to one canonical root",
+      "resetAndEnables": "Logic4 Input/Signal/Output",
+      "addresses": "Input/Signal/Output<Bits<DepthAddress<D>>>",
+      "writeData": "Input/Signal/Output<Bits<W>>",
+      "readQ": "Dedicated Register<Bits<W>>; no Initial/InitialZero/Next/other owner"
+    },
+    "fifo": {
+      "attribute": "FifoContractAttribute(string memory,string inputStream,string outputStream)",
+      "target": "Module using actual ordinary generic FIFO C#",
+      "requiredNamedArguments": [
+        "Flush",
+        "Abort"
+      ],
+      "streamGroups": "Existing named genuine Stream declarations; Sink and Source with exact same clock/reset",
+      "capacity": "Derived actual memory depth; source Capacity literal not required",
+      "generatesQueueBehavior": false
+    },
+    "collisionEnum": {
+      "name": "MemoryCollisionMode",
+      "members": {
+        "ReadFirst": 0,
+        "WriteFirst": 1,
+        "NoChange": 2
+      },
+      "otherValues": "Rejected"
+    },
+    "legacyUsePolicy": "Every genuine M16 token, attribute, enum or helper including InitialZero used under older profiles yields located unsupported non-success; no silent ignore; updated abstraction assembly alone preserves unchanged old source"
+  },
+  "memory": {
+    "wordType": "Packed unsigned Bits<W> only",
+    "widthRange": [
+      1,
+      32
+    ],
+    "depthRange": [
+      1,
+      1024
+    ],
+    "clockDomains": 1,
+    "edge": "Exact0To1",
+    "readPorts": 1,
+    "ramWritePorts": 1,
+    "romWritePorts": 0,
+    "readLatencyCycles": 1,
+    "initReadQ": "X",
+    "writeGranularity": "FullWord",
+    "portPatterns": [
+      "IndependentReadWriteAddressAndEnable",
+      "SharedAddressReadWriteSubset",
+      "ReadOnlyRom"
+    ],
+    "collisionModes": {
+      "ReadFirst": "Read old addressed word; write proposed word",
+      "WriteFirst": "Read proposed write word; write proposed word",
+      "NoChange": "Hold old readQ; write proposed word"
+    },
+    "collisionCondition": "readEnable=1 && writeEnable=1 && readAddress=writeAddress",
+    "disabledRead": "HoldReadQ",
+    "nonCollisionRead": "OldAddressedWord",
+    "disabledPortInputs": "Ignored",
+    "reset": {
+      "priority": "Before any enable/address/data validation",
+      "0": "Validate port enables, then enabled addresses",
+      "1": "readQ=0; suppress reads/writes; preserve contents; ignore all other port inputs",
+      "X/Z": "MemoryResetUnknown"
+    },
+    "validationOrder": [
+      "Reset",
+      "ReadEnableThenWriteEnableIfRam",
+      "EnabledReadAddressThenEnabledWriteAddress",
+      "StageAllEffects",
+      "AtomicCombinedCommit"
+    ],
+    "activeUnknownEnable": "MemoryEnableUnknown",
+    "activeUnknownAddress": "MemoryAddressUnknown",
+    "activeOutOfRangeAddress": "MemoryAddressOutOfRange",
+    "payloadAlphabet": "01XZ",
+    "failureAtomicity": "No scalar, memory, readQ or FIFO edge-state proposal is published on failure/cancellation/resource exhaustion; prior stimulus intake is retained",
+    "unsupported": [
+      "AsynchronousRead",
+      "AsynchronousReset",
+      "FallingEdge",
+      "MultipleClockDomains",
+      "MoreThanOneReadPort",
+      "MoreThanOneWritePort",
+      "MultipleWriters",
+      "ByteEnable",
+      "PartialWordWrite",
+      "SignedEnumBundleMemoryWord",
+      "RuntimeClrIndex",
+      "HostImageLoader",
+      "ImplicitImageFillOrTruncation"
+    ],
+    "romImageRequired": true,
+    "ramOmittedImage": "ProfileDefaultX"
+  },
+  "fifo": {
+    "implementation": "Ordinary generic C# module over WriteFirst RAM and existing scalar processes; no builtin host FIFO/queue state",
+    "widthRange": [
+      1,
+      32
+    ],
+    "depthRange": [
+      1,
+      64
+    ],
+    "capacity": "D including cached duplicate head; readQ adds zero entries",
+    "latencyCycles": 1,
+    "initiationInterval": 1,
+    "emptyFallThrough": false,
+    "externalEnable": false,
+    "startup": {
+      "count": 0,
+      "head": 0,
+      "tail": 0,
+      "valid": "0",
+      "data": "ReadQ X; invalid while Valid=0"
+    },
+    "normalEdge": {
+      "pop": "outputValid && outputReady",
+      "inputReady": "!full || pop",
+      "push": "inputValid && inputReady",
+      "outputValid": "!empty",
+      "fullPopPush": "Both accepted; occupancy unchanged",
+      "emptyPushPop": "Push accepted; pop not accepted",
+      "readEnable": "Accepted empty push, or pop needing next head including simultaneous replacement",
+      "readAddress": "Next head on pop; incoming location on empty push"
+    },
+    "clearPriority": [
+      "Reset",
+      "Flush",
+      "Abort",
+      "Transfers"
+    ],
+    "clearEffect": "Suppress all transfers, discard outstanding entries, zero control state synchronously, preserve RAM contents",
+    "clearPortValues": {
+      "inputReady": "0",
+      "outputValid": "0",
+      "timing": "Combinational known-priority gating; state clear remains synchronous",
+      "data": "Unconstrained invalid Q value"
+    },
+    "unknownClear": "Validate only first required priority decision; FifoControlUnknown before any edge commit",
+    "unknownHandshake": "inputValid and outputReady strictly binary every nonclear edge, even when occupancy masks transfer; FifoControlUnknown",
+    "stall": "Outside clear, retain outputValid and exact output word until accepted",
+    "producerAssumption": "Hold inputValid and exact input data while stalled until acceptance or clear",
+    "protocolFailure": "FifoProtocolViolation, distinct from DUT mismatch",
+    "fairness": "No unconditional liveness; bounded progress checks declare explicit source/sink readiness assumptions"
+  },
+  "neutralCatalogProposal": {
+    "status": "Proposed_Immutable_Closed_Schema3",
+    "versions": {
+      "types": "chdl.native.types.v1",
+      "aggregates": "chdl.native.aggregates.v1",
+      "configuration": "chdl.native.configuration.v2",
+      "origins": "chdl.native.origins.v2",
+      "memories": "chdl.native.memories.v1",
+      "fifoContracts": "chdl.native.fifo-contracts.v1"
+    },
+    "newRootGroups": [
+      "memories",
+      "fifoContracts"
+    ],
+    "memoryFields": [
+      "id",
+      "instanceId",
+      "declarationKey",
+      "kind:Ram|Rom",
+      "wordTypeId",
+      "depth",
+      "depthBindingId",
+      "imageId",
+      "readPortId",
+      "writePortId?",
+      "source",
+      "originId"
+    ],
+    "readPortFields": [
+      "id",
+      "memoryId",
+      "declarationKey",
+      "clockId",
+      "resetId",
+      "enableId",
+      "addressId",
+      "resultRegisterId",
+      "latencyCycles:1",
+      "collisionMode?",
+      "source",
+      "originId"
+    ],
+    "writePortFields": [
+      "id",
+      "memoryId",
+      "declarationKey",
+      "clockId",
+      "resetId",
+      "enableId",
+      "addressId",
+      "dataId",
+      "source",
+      "originId"
+    ],
+    "imageFields": [
+      "id",
+      "memoryId",
+      "policy:ExplicitWords|ProfileDefaultX",
+      "encoding:AddressAscendingMsb01xz",
+      "words?",
+      "wordUseSources?",
+      "constantBindingIds",
+      "source",
+      "originId"
+    ],
+    "fifoFields": [
+      "id",
+      "instanceId",
+      "declarationKey",
+      "memoryId",
+      "inputStreamId",
+      "outputStreamId",
+      "resetId",
+      "flushId",
+      "abortId",
+      "capacity",
+      "latencyCycles:1",
+      "initiationInterval:1",
+      "domainGuard",
+      "source",
+      "originId"
+    ],
+    "sourceFacts": "Exact catalog-relative UTF16 spans, file hashes, real symbol declarations, transitive constant dependencies, actual width/depth arguments and ordered structural contexts",
+    "identity": "Stable IrIdentity-style length-prefixed declaration/instance/field/port/address components; exclude source hashes, encounter ordinals and current parameter values",
+    "configurationHash": "Bind all scalar and memory facts, images, contracts, tuple and effective limits; canonical IR hash binds complete payload",
+    "memoryState": "Dedicated typed word banks and read-port results; never scalar-expand every word into HardwareArray storage",
+    "consumerVersions": "New closed v3 M16 run/trace/export contexts; old v1/v2 readers remain exact and reject schema3; parsing grants no authority"
+  },
+  "limits": {
+    "memoryDeclarations": 16,
+    "memoryPorts": 32,
+    "memoryWordSlots": 16384,
+    "totalMemoryBits": 262144,
+    "imageWords": 16384,
+    "imageBits": 262144,
+    "memoryCatalogItems": 100000,
+    "memoryProducerWork": 100000,
+    "memoryDecodedWork": 4194304,
+    "memoryTextCharacters": 4194304,
+    "canonicalCharacters": 16777216,
+    "sourceCatalogCharacters": 16777216,
+    "nativeRuntimeWork": 10000000,
+    "nativeStoredBits": 4194304,
+    "scalarCapsUnchanged": {
+      "widthNative": 1048576,
+      "widthHdl": 4096,
+      "instances": 256,
+      "hierarchyDepth": 32,
+      "aggregateArrayLength": 256,
+      "expansionWork": 100000,
+      "elements": 100000,
+      "expressionDepth": 128
+    },
+    "composition": "Checked depth*width and record/reference/copy products before allocation; memory old/new banks, readQ, proposals, scalar state and scratch jointly charged; cancellation and all-or-nothing result; caller may only reduce frozen caps"
+  },
+  "diagnostics": {
+    "declaration": [
+      "InvalidMemoryDeclaration",
+      "InvalidMemoryImage",
+      "UnsupportedMemoryPattern",
+      "MultipleOwners"
+    ],
+    "memoryEdge": [
+      "MemoryResetUnknown",
+      "MemoryEnableUnknown",
+      "MemoryAddressUnknown",
+      "MemoryAddressOutOfRange"
+    ],
+    "fifoEdge": [
+      "FifoControlUnknown",
+      "FifoProtocolViolation"
+    ],
+    "general": [
+      "ResourceLimit",
+      "StaleSource",
+      "UnsupportedProfile",
+      "Canceled"
+    ],
+    "location": "Actual bound C# source/element/instance; independent reference reports its actual input field, never invented C# spans"
+  },
+  "synthesis": {
+    "profile": "m16-ecp5-single-port-1024x18-v1",
+    "definition": "specs/native/m16/synthesis-profile-v1.json",
+    "scope": "Selected shared-RW1024x18 binary-init positive mapping; every claimed mode needs actual proof",
+    "excludedClaims": [
+      "IndependentAddressMapping",
+      "FifoMapping",
+      "MappedFunction",
+      "Timing",
+      "Programming",
+      "Measurement"
+    ],
+    "budgetSource": "Exact companion profile; do not duplicate or estimate mapped counts here"
+  },
+  "emptyPassForbidden": true,
+  "qualificationAxes": {
+    "sourceAdmission": "Planned",
+    "native": "Planned",
+    "verilogSimulation": "Planned",
+    "vhdlSimulation": "Planned",
+    "independentTransactions": "Planned",
+    "actualMemoryMapping": "Planned",
+    "compatibility": "Planned",
+    "cleanAcceptance": "Planned"
+  },
+  "deviceActionsAuthorizedByContract": 0,
+  "backendV3Limits": {
+    "scope": "Separate initial M16 v3 consumer/export caps; old M15 v2 caps unchanged",
+    "maxNativeArtifactBytes": 2097152,
+    "maxGeneratedHdlBytes": 1048576,
+    "maxMapBytes": 2097152,
+    "maxCombinedElements": 16384,
+    "maxExpressionDepth": 64,
+    "maxWidth": 4096,
+    "maxInstances": 64,
+    "maxHierarchyDepth": 16,
+    "maxScalarStorage": 256,
+    "maxProcesses": 128,
+    "maxLoweringWork": 2000000,
+    "maxLoweringMilliseconds": 5000,
+    "maxCompileMilliseconds": 10000,
+    "maxSimulationMilliseconds": 10000,
+    "maxOperationMilliseconds": 30000,
+    "maxWorkdirBytes": 8388608,
+    "composition": "Count complete scalar/memory/catalog executable elements and payloads before allocation; smaller composed cap may reject first; no promise every hard maximum is simultaneously attainable"
+  },
+  "scalarInheritance": {
+    "profile": "m15-v1",
+    "contractSha256": "7c20236002a3b185e746dc687d121adaba610399855187db9e5562d16571bc79",
+    "operations": [
+      "Literal",
+      "Read",
+      "Q",
+      "Local",
+      "Not",
+      "And",
+      "Or",
+      "Xor",
+      "Add",
+      "Equal",
+      "ExactEqual",
+      "Mux",
+      "Is0",
+      "Is1",
+      "IsX",
+      "IsZ",
+      "Slice",
+      "Concat",
+      "ZeroExtend",
+      "SignExtend",
+      "Truncate",
+      "AsSigned",
+      "AsUnsigned",
+      "MultiplyFull",
+      "MultiplyNarrow",
+      "ShiftLeft",
+      "LogicalShiftRight",
+      "ArithmeticShiftRight"
+    ],
+    "sourceConstructs": "All admitted M15 scalar types, fixed arrays, process loops, bounded hierarchy and exact integer operations retain their rules under M16; only the explicitly declared memory/depth/protocol surface is added.",
+    "newGeneralScalarOperators": false
+  }
+}

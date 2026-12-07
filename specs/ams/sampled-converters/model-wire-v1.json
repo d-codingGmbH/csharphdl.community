@@ -1,0 +1,407 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:csharphdl:ams:sampled-converters:model-wire:v1",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "model",
+        "source",
+        "input",
+        "time",
+        "seed",
+        "samples"
+      ],
+      "properties": {
+        "schema": {
+          "const": "chdl.ams.sampled-converter.request.v1"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9._-]+$"
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "unit"
+          ],
+          "properties": {
+            "unit": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16
+            }
+          }
+        },
+        "time": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "epochFs",
+            "periodFs",
+            "phaseFs"
+          ],
+          "properties": {
+            "epochFs": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 39
+            },
+            "periodFs": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 39
+            },
+            "phaseFs": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 39
+            }
+          }
+        },
+        "seed": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "samples": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "profile",
+        "profileSha256",
+        "model",
+        "source",
+        "channel",
+        "requestSha256",
+        "originalStreamSha256",
+        "seed",
+        "input",
+        "output",
+        "time",
+        "samples",
+        "sampleKind",
+        "derivedPolicy"
+      ],
+      "properties": {
+        "schema": {
+          "const": "chdl.ams.sampled-converter.result.v1"
+        },
+        "profile": {
+          "const": "sampled-converters-v1"
+        },
+        "profileSha256": {
+          "const": "4f27e55652c2e17a7c2c1c4b8b1028db24d76456dc05c5db60a0f54709b5ba4e"
+        },
+        "model": {
+          "enum": [
+            "uniform-adc-8",
+            "uniform-dac-8"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9._-]+$"
+        },
+        "channel": {
+          "enum": [
+            "voltage",
+            "reconstructed"
+          ]
+        },
+        "requestSha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "originalStreamSha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "seed": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10,
+              "pattern": "^[1-9][0-9]{0,9}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input": {
+          "$ref": "#/$defs/axis"
+        },
+        "output": {
+          "$ref": "#/$defs/axis"
+        },
+        "time": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "epochFs",
+            "periodFs",
+            "phaseFs",
+            "latencyCycles",
+            "latencyFs",
+            "samplePhase",
+            "observedPhase",
+            "initialOutput"
+          ],
+          "properties": {
+            "epochFs": {
+              "const": "9007199254740999"
+            },
+            "periodFs": {
+              "const": "10000000"
+            },
+            "phaseFs": {
+              "const": "2500000"
+            },
+            "latencyCycles": {
+              "enum": [
+                1,
+                2
+              ]
+            },
+            "latencyFs": {
+              "enum": [
+                "10000000",
+                "20000000"
+              ]
+            },
+            "samplePhase": {
+              "const": "sample"
+            },
+            "observedPhase": {
+              "const": "settled"
+            },
+            "initialOutput": {
+              "const": "AbsentUntilFirstSettledObservation"
+            }
+          }
+        },
+        "samples": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/sample"
+          }
+        },
+        "sampleKind": {
+          "const": "Original"
+        },
+        "derivedPolicy": {
+          "const": "SeparateFromOriginalSamples"
+        }
+      }
+    },
+    "axis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "quantity",
+        "unit",
+        "precision",
+        "minimum",
+        "maximum"
+      ],
+      "properties": {
+        "quantity": {
+          "enum": [
+            "voltage",
+            "binaryCode"
+          ]
+        },
+        "unit": {
+          "enum": [
+            "uV",
+            "1"
+          ]
+        },
+        "precision": {
+          "const": 1
+        },
+        "minimum": {
+          "type": "integer",
+          "minimum": -1048826,
+          "maximum": 2097402
+        },
+        "maximum": {
+          "type": "integer",
+          "minimum": -1048826,
+          "maximum": 2097402
+        }
+      }
+    },
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "sampleIdentity",
+        "sampleTimeFs",
+        "observedTimeFs",
+        "originalValue",
+        "effectiveValue",
+        "clampedValue",
+        "value",
+        "reconstructedUv",
+        "clipped",
+        "bits",
+        "control",
+        "noiseState",
+        "noiseUv",
+        "quantizationErrorUv"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        },
+        "sampleIdentity": {
+          "$ref": "#/$defs/sha256"
+        },
+        "sampleTimeFs": {
+          "$ref": "#/$defs/timeFs"
+        },
+        "observedTimeFs": {
+          "$ref": "#/$defs/timeFs"
+        },
+        "originalValue": {
+          "type": "integer",
+          "minimum": -1048826,
+          "maximum": 2097402
+        },
+        "effectiveValue": {
+          "type": "integer",
+          "minimum": -1048826,
+          "maximum": 2097402
+        },
+        "clampedValue": {
+          "type": "integer",
+          "minimum": -1048826,
+          "maximum": 2097402
+        },
+        "value": {
+          "type": "integer",
+          "minimum": -1048826,
+          "maximum": 2097402
+        },
+        "reconstructedUv": {
+          "type": "integer",
+          "minimum": -1048826,
+          "maximum": 2097402
+        },
+        "clipped": {
+          "type": "boolean"
+        },
+        "bits": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8,
+              "pattern": "^[01]{8}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "control": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "noiseState": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10,
+              "pattern": "^[1-9][0-9]{0,9}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "noiseUv": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": -1048826,
+              "maximum": 2097402
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quantizationErrorUv": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": -1048826,
+              "maximum": 2097402
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "sha256": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "timeFs": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 39,
+      "pattern": "^(0|[1-9][0-9]*)$"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CSharpHDL.Runtime/CSharpHDL.Runtime.csproj" />
+    <ProjectReference Include="../CSharpHDL.Model/CSharpHDL.Model.csproj" />
+    <ProjectReference Include="../CSharpHDL.ManagedKernels/CSharpHDL.ManagedKernels.csproj" />
+    <EmbeddedResource Include="../../specs/verification/m22/fifo-contract-v1.json" LogicalName="CSharpHDL.Verification.FifoContract" />
+    <InternalsVisibleTo Include="CSharpHDL.Verification.Tests" />
+  </ItemGroup>
+</Project>

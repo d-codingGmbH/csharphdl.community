@@ -1,0 +1,9 @@
+{
+  "schema": "chdl.trace.mixed.profile-extension.v1",
+  "profile": "mixed-solver-originals-v1",
+  "extends": "mixed-original-trace-v1",
+  "baseProfileSha256": "8669b2a55cc910516fb7aff7699b568852d8d0af41452091292af06ef2d554f4",
+  "digitalSample": {"instanceId": "hdl", "signalId": "SENSE", "logicDomain": "Predicate"},
+  "timeProjection": {"unit": "fs", "maximumAbsoluteError": 1},
+  "rawAddress": {"frameOrdinals": {"driver": "0", "out": "1", "hdl": "2"}, "sampleOrdinal": "RawRowOrdinal"}
+}

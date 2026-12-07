@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <TestingPlatformDotnetTestSupport>false</TestingPlatformDotnetTestSupport>
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <RunSettingsFilePath>$(MSBuildThisFileDirectory)tests.runsettings</RunSettingsFilePath>
+    <VSTestTestCaseFilter Condition="'$(VSTestTestCaseFilter)' == ''">FullyQualifiedName!~IntentionalFault</VSTestTestCaseFilter>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../HardwareDemo/HardwareDemo.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="[18.0.1]" PrivateAssets="all" />
+    <PackageReference Include="xunit.v3.mtp-off" Version="[3.2.0]" PrivateAssets="all" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="[3.1.5]" PrivateAssets="all" />
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- The application capture target runs after Build. Copy its actual inputs
+       explicitly rather than relying on transitive content-copy behavior. -->
+  <Target Name="CopyHardwareApplicationCurrentInputs" AfterTargets="Build">
+    <ItemGroup>
+      <_R1Current Include="$(MSBuildThisFileDirectory)../HardwareDemo/bin/$(Configuration)/$(TargetFramework)/Current/**/*" />
+    </ItemGroup>
+    <!--/-:msbuild-conditional:noEmit -->
+    <Error Condition="'@(_R1Current->Count())' == '0'" Text="The application current-input capture must exist before tests build." />
+    <!--/+:msbuild-conditional:noEmit -->
+    <RemoveDir Directories="$(TargetDir)Current" />
+    <Copy SourceFiles="@(_R1Current)" DestinationFiles="@(_R1Current->'$(TargetDir)Current/%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+</Project>

@@ -1,0 +1,47 @@
+<Project>
+  <PropertyGroup>
+    <ManagedKernelRepositoryRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..'))</ManagedKernelRepositoryRoot>
+    <ManagedKernelIdentityTargetsPath>$(MSBuildThisFileFullPath)</ManagedKernelIdentityTargetsPath>
+  </PropertyGroup>
+  <!-- Local declared-input hashing only. No kernel compilation or simulation. -->
+  <Target Name="GenerateManagedKernelInputIdentity" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <_KernelIdentityInput Include="$(MSBuildProjectDirectory)/**/*.cs"
+        Exclude="$(MSBuildProjectDirectory)/obj/**;$(MSBuildProjectDirectory)/bin/**" />
+      <_KernelIdentityInput Include="$(ManagedKernelRepositoryRoot)src/CSharpHDL.Runtime/*.cs;$(ManagedKernelRepositoryRoot)src/CSharpHDL.Model/*.cs;$(ManagedKernelRepositoryRoot)src/CSharpHDL.Abstractions/*.cs" />
+      <_KernelIdentityInput Include="$(ManagedKernelRepositoryRoot)src/CSharpHDL.Runtime/*.csproj;$(ManagedKernelRepositoryRoot)src/CSharpHDL.Runtime/packages.lock.json;$(ManagedKernelRepositoryRoot)src/CSharpHDL.Model/*.csproj;$(ManagedKernelRepositoryRoot)src/CSharpHDL.Model/packages.lock.json;$(ManagedKernelRepositoryRoot)src/CSharpHDL.Abstractions/*.csproj;$(ManagedKernelRepositoryRoot)src/CSharpHDL.Abstractions/packages.lock.json" />
+      <_KernelIdentityInput Include="$(MSBuildProjectFullPath);$(MSBuildProjectDirectory)/packages.lock.json;$(ManagedKernelIdentityTargetsPath);$(ManagedKernelRepositoryRoot)build/Compiler.props;$(ManagedKernelRepositoryRoot)build/Distribution.props;$(ManagedKernelRepositoryRoot)global.json;$(ManagedKernelRepositoryRoot)specs/kernels/m21/profile-v1.json" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_KernelIdentityInput)">
+      <Output TaskParameter="Filtered" ItemName="_KernelUniqueIdentityInput" />
+    </RemoveDuplicates>
+    <ItemGroup>
+      <_KernelUniqueIdentityInput>
+        <LogicalPath>$([MSBuild]::MakeRelative('$(ManagedKernelRepositoryRoot)', '%(Identity)'))</LogicalPath>
+      </_KernelUniqueIdentityInput>
+    </ItemGroup>
+    <GetFileHash Files="@(_KernelUniqueIdentityInput)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_KernelIdentityHash" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)managed-kernel-inputs.identity"
+      Encoding="UTF-8" Lines="@(_KernelIdentityHash->'%(LogicalPath)=%(FileHash)')"
+      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <GetFileHash Files="$(IntermediateOutputPath)managed-kernel-inputs.identity" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Items" ItemName="_KernelAggregateIdentity" />
+    </GetFileHash>
+    <ItemGroup>
+      <_KernelIdentityAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CSharpHDL.ManagedKernels.InputFingerprint.v1</_Parameter1>
+        <_Parameter2>@(_KernelAggregateIdentity->'%(FileHash)')</_Parameter2>
+      </_KernelIdentityAttribute>
+      <_KernelIdentityAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CSharpHDL.Build.SdkVersion.v1</_Parameter1>
+        <_Parameter2>$(NETCoreSdkVersion)</_Parameter2>
+      </_KernelIdentityAttribute>
+    </ItemGroup>
+    <WriteCodeFragment AssemblyAttributes="@(_KernelIdentityAttribute)" Language="C#"
+      OutputFile="$(IntermediateOutputPath)ManagedKernelInputIdentity.g.cs">
+      <Output TaskParameter="OutputFile" ItemName="Compile" />
+    </WriteCodeFragment>
+  </Target>
+</Project>

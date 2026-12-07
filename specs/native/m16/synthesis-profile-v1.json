@@ -1,0 +1,592 @@
+{
+  "schema": "chdl.native.m16.synthesis-profile.v1",
+  "profileId": "m16-ecp5-single-port-1024x18-v1",
+  "status": "DesignContract_NotProductQualification",
+  "publicCapabilityClaimedByThisContract": false,
+  "logicalProfile": {
+    "id": "m16-v1",
+    "schema": 3,
+    "semantics": "m16-semantics-v1",
+    "frontend": "m16-frontend-v1",
+    "specification": "specs/native/m16/profile-v1.json"
+  },
+  "documentation": "docs/native/m16-synthesis-profile.md",
+  "inspection": {
+    "method": "Read-only installed-file hashing and Mach-O load-command inspection; installed memory-rule and techmap review; no native tool invocation.",
+    "synthesisInvocations": 0,
+    "sdkInvocations": 0,
+    "placeRouteInvocations": 0,
+    "deviceActions": 0,
+    "result": "InstalledCandidateInputsPresent_NotExecutedForM16"
+  },
+  "scope": {
+    "required": "Source-derived memory semantics in native and both independently simulated RTL exports, plus actual ECP5 synthesis and mapped-primitive/resource proof for this finite subset.",
+    "physicalSubset": "One shared-address synchronous full-word read/write RAM; general independent-address RAM, ROM and FIFO logical admission is separately specified.",
+    "nativeAndRtlSemanticsDoNotProveMapping": true,
+    "sourceArrayFlatteningDoesNotProveMemoryInference": true,
+    "mappedFunctionalSimulationRequired": false,
+    "timingOrPlaceRouteRequired": false,
+    "programmingOrMeasurementRequired": false,
+    "broaderM16GatesRemainRequired": true
+  },
+  "target": {
+    "family": "ECP5",
+    "device": "LFE5U-45F",
+    "package": "CABGA381",
+    "speedGrade": "6",
+    "part": "LFE5U-45F-6BG381C",
+    "board": "Colorlight i9",
+    "boardRevision": "V7.1",
+    "expectedPrimitive": "DP16KD",
+    "identificationLimit": "Device scan does not infer package/speed, clock quality, rails or carrier conditions. Existing board evidence supplies target identity, not M16 memory qualification.",
+    "synthesisTargetMeaning": "synth_ecp5 selects the ECP5 architecture. This synthesis-only gate records the exact part context but does not claim that package, pin assignments, timing database or clock constraints were consumed by place/route or timing.",
+    "authority": [
+      {
+        "path": "specs/eda/m12/selection-decision.json",
+        "role": "selected-available-target-and-local-tool-path",
+        "sha256": "1e134874f01839e1c6ccf53d793157a330215d2fac6fb1261c8566ec6159ec07"
+      },
+      {
+        "path": "specs/eda/board-binding/declaration.json",
+        "role": "declared-board-part-package-speed",
+        "sha256": "bc4fafa787b82202fb088d7f5b81fabec9e0ec17144375613dfbdac341293470"
+      },
+      {
+        "path": "specs/eda/board-binding/tool-profile.json",
+        "role": "accepted-selected-native-tool-profile",
+        "sha256": "7970735c399502f1b0e675779c5a66f5d40aa83538972147087e0e17739fc9b0"
+      },
+      {
+        "path": "docs/eda/m14-acceptance.md",
+        "role": "historical-bounded-physical-target-observation-not-M16-memory-proof",
+        "sha256": "8b58a7354567de2a90c4465ec5b79a8ef26b17099d0ac0ba93b0d9b1e20e3073"
+      }
+    ]
+  },
+  "kernel": {
+    "memoryCount": 1,
+    "logicalDepth": 1024,
+    "wordBits": 18,
+    "logicalStoredBits": 18432,
+    "addressBits": 10,
+    "valueProfile": "Known binary physical inputs and explicit known binary initialization; native four-state cases remain a separate logical/RTL obligation.",
+    "portKind": "SharedAddressSynchronousReadWrite",
+    "activePrimitivePort": "A",
+    "unusedPrimitivePort": "B",
+    "clockEdge": "PositiveBinaryEdge",
+    "commonEnable": true,
+    "fullWordWriteOnly": true,
+    "independentReadEnable": false,
+    "readLatencyCycles": 1,
+    "readObservation": "The address is sampled on an enabled qualifying edge; the synchronous result is visible in the settled observation after that edge. There is no asynchronous fall-through or extra output pipeline cycle.",
+    "outputRegisterMode": "NOREG",
+    "logicalReadQStartupBits": "XXXXXXXXXXXXXXXXXX",
+    "installedPrimitiveRuleReadInitialBits": "000000000000000000",
+    "startupBoundary": "The installed memory rule advertises rdinit zero and reset-to-zero capability. This is not a source ReadQ initial-zero requirement or proof of primitive/device power-up behavior. Logical source ReadQ starts all X; physical startup and mapped functional equivalence remain NotEvaluated.",
+    "sourceReadQInitialZeroRequired": false,
+    "reset": {
+      "kind": "SynchronousActiveHigh",
+      "priority": "ResetAboveEnable",
+      "outputBits": "000000000000000000",
+      "blocksWrite": true,
+      "clearsOrChangesMemoryContents": false
+    },
+    "disabledEnable": {
+      "readOutput": "Hold",
+      "memoryWrite": "Blocked"
+    },
+    "initialization": {
+      "required": "Exactly 1024 explicitly source-bound 18-bit binary words, with original word order and input bytes/hash retained.",
+      "unknownOrPartialInitializationAdmittedForPhysicalSubset": false,
+      "implicitZeroFillForMissingSourceWords": false,
+      "physicalDeviceStartupQualified": false
+    },
+    "excludedPhysicalPatterns": [
+      "Independent read/write addresses",
+      "Cross-port collision behavior",
+      "Dual or unrelated clocks",
+      "Asynchronous read",
+      "Asymmetric port geometry",
+      "Byte or partial-word writes",
+      "Reset that clears the memory array",
+      "Additional output pipeline register",
+      "Unknown control/address/data or initialization as a physical success claim"
+    ]
+  },
+  "samePortModes": [
+    {
+      "sourcePolicy": "ReadFirst",
+      "expectedWriteMode": "READBEFOREWRITE",
+      "writeEdgeOutput": "OldMemoryWord",
+      "installedRule": "rdwr old",
+      "qualification": "NotExecuted"
+    },
+    {
+      "sourcePolicy": "WriteFirst",
+      "expectedWriteMode": "WRITETHROUGH",
+      "writeEdgeOutput": "NewWriteWord",
+      "installedRule": "rdwr new",
+      "qualification": "NotExecuted"
+    },
+    {
+      "sourcePolicy": "NoChange",
+      "expectedWriteMode": "NORMAL",
+      "writeEdgeOutput": "PriorReadOutput",
+      "installedRule": "rdwr no_change",
+      "qualification": "NotExecuted"
+    }
+  ],
+  "primitiveReconciliation": {
+    "counts": "Count live reachable instances from the actual selected top, not library module definitions or an asserted report total; reconcile actual graph counts with raw Yosys statistics.",
+    "geometry": "One active A port of DATA_WIDTH_A=18 for exactly 1024 words; B must be demonstrably disabled and cannot supply live state, data or another clock domain.",
+    "parameters": {
+      "REGMODE_A": "NOREG",
+      "REGMODE_B": "NOREG",
+      "RESETMODE": "SYNC",
+      "ASYNC_RESET_RELEASE": "SYNC",
+      "CSDECODE_A": "0b000",
+      "CSDECODE_B": "0b000",
+      "WRITEMODE_A": "Exact policy-specific expectedWriteMode"
+    },
+    "dataOrdering": "Logical writeData[17:0] maps bit-for-bit to DIA[17:0]; DOA[17:0] maps bit-for-bit to readData[17:0], allowing only independently verified identity aliases.",
+    "addressOrdering": "Logical address[9:0] maps to ADA[13:4]; ADA[3:2] are alignment zeros. With DATA_WIDTH_A=18, ADA[1:0] carry the two 9-bit byte enables, both active for each full-word write.",
+    "controlOrdering": "Verify actual root-clock, enable, reset and full-word-write cones, reset priority and write suppression. Do not infer these properties from cell count, port names or source comments.",
+    "unusedPort": "Prove port B effective clock-enable/write controls disable it. Any irrelevant unused pins or parameters require explicit structural applicability; they may not conceal an active second port.",
+    "initializationOrdering": "Decode INITVAL_00..INITVAL_3F exactly: each contains 16 slots of 20 bits, with 18 payload bits and two zero padding bits per slot. Slot j in INITVAL_i corresponds to source word 16*i+j. All 18432 payload bits must match the source-bound initialization.",
+    "unknownOrUnresolvedPrimitive": "Reject",
+    "undrivenActivePorts": "Reject",
+    "userModuleShadowingPrimitive": "Reject",
+    "localSourceConfigurationBindings": "Retain exact declaration, memory/instance/type identities, source/catalog/configuration/IR hashes, exported RTL/map/manifest identities and primitive-to-native associations."
+  },
+  "resourceBudget": {
+    "basis": "Proposed fixed pre-execution mapped-synthesis budget; these values are not measured utilization.",
+    "stage": "MappedSynthesis",
+    "exactly": {
+      "DP16KD": 1
+    },
+    "maximum": {
+      "LUT4": 128,
+      "TRELLIS_FF": 64,
+      "CCU2C": 16,
+      "PFUMX": 128,
+      "L6MUX21": 64,
+      "VLO": 1,
+      "VHI": 1
+    },
+    "maximumReachableCells": 512,
+    "zero": [
+      "Distributed-memory primitives including TRELLIS_RAMW, DPR16X4C and SPR16X4C",
+      "Residual generic memory cells including $mem and $mem_v2",
+      "Alternative block-memory primitive types including PDPW16KD",
+      "DSP primitives including MULT18X18D and ALU54B",
+      "PLL primitives including EHXPLLL"
+    ],
+    "allowedAuxiliaryKinds": [
+      "PFUMX",
+      "L6MUX21",
+      "VLO",
+      "VHI"
+    ],
+    "allOtherReachableKinds": "RejectUnlessAlreadyExplicitlyAdmittedByThisProfile",
+    "estimateMaySatisfyBudget": false,
+    "ffOrLutFallbackMaySatisfyRequiredMemory": false,
+    "routedUtilizationClaimed": false
+  },
+  "executionLimits": {
+    "status": "ProposedBeforeExecution_NotMeasured",
+    "synthesisProcessMilliseconds": 120000,
+    "terminationConfirmationMilliseconds": 5000,
+    "aggregateStdoutAndStderrBytes": 16777216,
+    "aggregateMappedJsonAndVerilogBytes": 67108864,
+    "allOwnedWorkBytes": 134217728,
+    "workAccounting": "Includes input/materialized copies, generated files, raw logs, temporary work and retained owned copies; immutable external tool inputs remain read-only.",
+    "boundsMayBeRaisedAfterFailureWithoutNewGoal": false,
+    "automaticRetry": false,
+    "automaticCandidateExploration": false,
+    "implicitExecutionDuringBuildDiscoveryOrPlanning": false,
+    "unconfirmedTermination": "NonSuccess_PreserveRecoveryEvidence"
+  },
+  "recipe": {
+    "status": "FrozenCandidateRecipe_NotExecuted",
+    "actualExecutable": "libexec/yosys",
+    "arguments": [
+      "-Q",
+      "-T",
+      "-s",
+      "scripts/synthesis.ys"
+    ],
+    "synthesisScript": "read_verilog inputs/memory.v\nhierarchy -check -top chdl_m16_memory\nsynth_ecp5 -top chdl_m16_memory -nolutram\ncheck -assert\nwrite_json build/mapped.json\nwrite_verilog -norename -noattr build/mapped.v\ntee -o build/statistics.json stat -json\n",
+    "implementationIntentBinding": {
+      "selection": "BlockRamRequired",
+      "authority": "Explicitly selected source-bound physical request and immutable synthesis/resource goal; not an implicit pure-export capability or a new C# attribute.",
+      "requiredRequestBindings": [
+        "This exact synthesis profile identity",
+        "The actual native memory and instance IDs",
+        "Exact source/catalog/configuration/IR identities",
+        "Shared-port geometry, collision mode and initialization identity",
+        "The unchanged primitive and resource budget goal"
+      ],
+      "loweredAttribute": "ram_style=block on the exact selected memory in the source-bound physical RTL",
+      "validation": "Bind the request/goal to the actual selected source memory, verify that the lowered implementation attribute applies to that memory, and require the actual mapped primitive/resource proof. An attribute alone is not proof.",
+      "newCSharpMemoryImplementationAttributeRequired": false
+    },
+    "forbiddenPositiveOptions": [
+      "-nobram",
+      "-no-rw-check",
+      "no_rw_check memory attribute",
+      "ram_style=logic or distributed",
+      "manual substitution of an asserted resource count"
+    ],
+    "requiredRawOutputs": [
+      "build/mapped.json",
+      "build/mapped.v",
+      "build/statistics.json",
+      "logs/synthesis.stdout.txt",
+      "logs/synthesis.stderr.txt",
+      "actual owned process receipt",
+      "source/configuration/tool/input/output binding manifest"
+    ],
+    "producerIdentity": "An actual live owned process with exact executable/dependency/resource identities, command, source/configuration and artifact hashes; serialized data alone is not execution authority.",
+    "portableLibraryBinding": "Resolve the registered Yosys data directory within the exact archive-bound resource closure. Record actual resolved identities; relocation does not permit changed library bytes."
+  },
+  "installedCandidate": {
+    "logicalRoot": "oss-cad-suite-20261101",
+    "defaultRepositoryRelativeRoot": "artifacts/toolchains/eda-m12/oss-cad-suite-20261101/oss-cad-suite",
+    "host": {
+      "os": "macOS",
+      "architecture": "arm64",
+      "historicalQualifiedOsVersion": "27.0.1",
+      "newM16ExecutionQualified": false
+    },
+    "release": "2026-11-01",
+    "yosysSourceRevision": "63eecf3dd",
+    "archive": {
+      "repositoryRelativePath": "artifacts/toolchains/eda-m12/downloads/oss-cad-suite-darwin-arm64-20261101.tgz",
+      "byteLength": 525260512,
+      "sha256": "bb0be778d91691bec8406bd7c090db3ebbdbc05d09e52cf8f01a7f560808e1d9",
+      "inspection": "Archive bytes rehashed read-only; no extraction or installation performed."
+    },
+    "completeArchiveValidation": {
+      "requiredBeforeAndAfterFutureExecution": true,
+      "members": 22663,
+      "regularFiles": 20015,
+      "symbolicLinks": 403,
+      "policy": "Verify the exact archive-derived installed file/type/mode/link set and bytes, rejecting missing, added, changed or escaping entries. Explicit file pins below supplement, not replace, this complete closure.",
+      "existingReferenceImplementation": "src/CSharpHDL.Eda/Ecp5JobRegistration.cs"
+    },
+    "executables": [
+      {
+        "path": "libexec/yosys",
+        "role": "actual-synthesis-executable",
+        "byteLength": 25908624,
+        "sha256": "2943ccfd0499639a70ff04c89867793eb653fa0a190b8142418a4b4e51bc8c6d"
+      },
+      {
+        "path": "libexec/yosys-abc",
+        "role": "bundled-logic-mapper-executable",
+        "byteLength": 22900992,
+        "sha256": "8446a3909c83c88ce0c6c2a3b01dc2e5e0d5fbdb7861a998e6245a71229c2d30"
+      }
+    ],
+    "wrappers": [
+      {
+        "path": "bin/yosys",
+        "role": "retained-wrapper-not-the-actual-native-entry",
+        "byteLength": 370,
+        "sha256": "8a6175ee88d6412c3d792c47d0750b8707a8e12cc2222c1322546d47cd85edb9"
+      },
+      {
+        "path": "bin/yosys-abc",
+        "role": "retained-logic-mapper-wrapper",
+        "byteLength": 321,
+        "sha256": "91bc02357beb61ace477cf8d8c0a84541ccb44f224c36dab4a8a6f4db689100f"
+      }
+    ],
+    "bundledMachODependencies": [
+      {
+        "path": "lib/libffi.8.dylib",
+        "role": "bundled-Mach-O-load-dependency",
+        "byteLength": 124832,
+        "sha256": "c32f4a6bc3a8c74334cf1dc0a722ed9408acfd4a632f388fa8f2dec3657d9790"
+      },
+      {
+        "path": "lib/libz.1.3.2.dylib",
+        "role": "bundled-Mach-O-load-dependency",
+        "byteLength": 95744,
+        "sha256": "a11087c05301ff38bba9aa619105067c258db61410e65de66451d9a0efac47c8"
+      },
+      {
+        "path": "lib/libreadline.8.3.dylib",
+        "role": "bundled-Mach-O-load-dependency",
+        "byteLength": 303696,
+        "sha256": "3020ada1f773f39b5116e3930fce24f21e26894bbc081f5320042ad8f6a956ce"
+      },
+      {
+        "path": "lib/libncurses.6.dylib",
+        "role": "bundled-Mach-O-load-dependency",
+        "byteLength": 337392,
+        "sha256": "c1f37c01ae0dbfa9879924173136f6273a8b3fcb35b87eea89b143b5036d47a2"
+      }
+    ],
+    "machOLoadCommands": {
+      "libexec/yosys": [
+        "/usr/lib/dyld",
+        "@executable_path/../lib/libffi.8.dylib",
+        "@executable_path/../lib/libz.1.3.2.dylib",
+        "@executable_path/../lib/libreadline.8.3.dylib",
+        "/usr/lib/libc++.1.dylib",
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "libexec/yosys-abc": [
+        "/usr/lib/dyld",
+        "@executable_path/../lib/libreadline.8.3.dylib",
+        "/usr/lib/libc++.1.dylib",
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "lib/libffi.8.dylib": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "lib/libz.1.3.2.dylib": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "lib/libreadline.8.3.dylib": [
+        "@executable_path/../lib/libncurses.6.dylib",
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "lib/libncurses.6.dylib": [
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    "osSystemDependencies": "The recorded /usr/lib loader and system libraries are qualified-host assumptions, not redistributable bundled tool bytes. A different host requires its own readiness/qualification decision.",
+    "synthesisResourcePins": [
+      {
+        "path": "share/yosys/lattice/brams_16kd.txt",
+        "role": "memory-library-rules",
+        "byteLength": 812,
+        "sha256": "faf42a66c03a939808f09e1ef580d647133d8c81863eb625c3cb65268f98ecb5"
+      },
+      {
+        "path": "share/yosys/lattice/brams_map_16kd.v",
+        "role": "DP16KD-and-PDPW16KD-techmap",
+        "byteLength": 11907,
+        "sha256": "a18f1fba714c81c8e469a20fc0fae0dcd93cfb56cf27037e3d0a11573f3595b4"
+      },
+      {
+        "path": "share/yosys/lattice/lutrams_trellis.txt",
+        "role": "distributed-memory-rules-considered-by-family-pass",
+        "byteLength": 145,
+        "sha256": "60bc6b886d5323b7ba3e54508287b129d55afbd34a5b84ff15a65222b927730b"
+      },
+      {
+        "path": "share/yosys/lattice/lutrams_map_trellis.v",
+        "role": "family-pass-memory-techmap-input",
+        "byteLength": 519,
+        "sha256": "0e36e11b61bbca96d424c83d991745bee2422453645431c3f72a370517984b3c"
+      },
+      {
+        "path": "share/yosys/lattice/cells_sim_ecp5.v",
+        "role": "primitive-declarations-DP16KD-is-blackbox",
+        "byteLength": 11868,
+        "sha256": "26a9e84042ec9f5ecbbe1dcacc34e610c0cadfe9a83d52193a6d2be83191f11d"
+      },
+      {
+        "path": "share/yosys/lattice/cells_bb_ecp5.v",
+        "role": "family-primitive-blackbox-declarations",
+        "byteLength": 62108,
+        "sha256": "7bae1bac3c17da25d2a17eff7747ed924bf1ffd8787871eddc145e52319207e2"
+      },
+      {
+        "path": "share/yosys/lattice/common_sim.vh",
+        "role": "primitive-definition-include",
+        "byteLength": 9490,
+        "sha256": "3d55fcb1b659f9a99e081d0e8cd3e0a74fb8d659644103db9ad10b04a64ce75d"
+      },
+      {
+        "path": "share/yosys/lattice/ccu2c_sim.vh",
+        "role": "primitive-definition-include",
+        "byteLength": 1624,
+        "sha256": "178b1310b2e70768114e1c795118529055799df1ad650a09d0613b3856a81ccc"
+      },
+      {
+        "path": "share/yosys/lattice/cells_ff.vh",
+        "role": "flip-flop-definition-include",
+        "byteLength": 6129,
+        "sha256": "9d3c49d7a470d87a8888ffef5312334f5a4b9567d71bffb33782f88a59c296f4"
+      },
+      {
+        "path": "share/yosys/lattice/cells_io.vh",
+        "role": "IO-definition-include",
+        "byteLength": 2055,
+        "sha256": "bbc7bb1406ed0d249ac588f1216c3c3964eb98a802816a4a21b14703d8dae62b"
+      },
+      {
+        "path": "share/yosys/lattice/cells_map_trellis.v",
+        "role": "logic-and-flip-flop-techmap",
+        "byteLength": 15010,
+        "sha256": "ea608cada6e640bf555afb9a5328dfddf23e03137bf1e67ba80d195c113d2126"
+      },
+      {
+        "path": "share/yosys/lattice/latches_map.v",
+        "role": "family-latch-techmap-input",
+        "byteLength": 258,
+        "sha256": "57937005a20c2faf1e3a5843694254b3c5be82045e3e33ec0ed527de69d2a5aa"
+      },
+      {
+        "path": "share/yosys/lattice/arith_map_ccu2c.v",
+        "role": "carry-techmap",
+        "byteLength": 2592,
+        "sha256": "46f63e58251d21088783e817c609aed5ecdf075b938d038de1b310c4ee89bbe6"
+      },
+      {
+        "path": "share/yosys/lattice/dsp_map_18x18.v",
+        "role": "family-pass-DSP-techmap-input-not-a-DSP-success-claim",
+        "byteLength": 1436,
+        "sha256": "aa05c8ea6efc57dd51cdf6a94d2af6fc7675f3a93325ec5cae8abc5ed97f2b44"
+      },
+      {
+        "path": "share/yosys/techmap.v",
+        "role": "generic-techmap",
+        "byteLength": 16627,
+        "sha256": "9cae09999a99182452bd7a2b384bdf7508e0e8a745df7044a95dd0174665d847"
+      },
+      {
+        "path": "share/yosys/cmp2lut.v",
+        "role": "generic-comparison-techmap",
+        "byteLength": 2644,
+        "sha256": "f1abb22f2a305b98c6a1cd63f3ac53361d2307bd19c8f318275eb4e6d140fb4e"
+      },
+      {
+        "path": "share/yosys/mul2dsp.v",
+        "role": "family-pass-arithmetic-techmap-input",
+        "byteLength": 9201,
+        "sha256": "81a976a44f2141267dc91b95837d8bd753f4274bef7a456328d39568a24c99bd"
+      },
+      {
+        "path": "share/yosys/abc9_model.v",
+        "role": "ABC9-model-input",
+        "byteLength": 764,
+        "sha256": "abb7c5f89ef4f775ffc1a34ffe17762e69249f020ccb6e860a3b12b715109bf3"
+      },
+      {
+        "path": "share/yosys/abc9_map.v",
+        "role": "ABC9-mapping-input",
+        "byteLength": 1206,
+        "sha256": "08ccfbdf50bb0712cf1eda7e0fdd60bfed6fe90d7a6eb5effa245e40218a3d62"
+      },
+      {
+        "path": "share/yosys/abc9_unmap.v",
+        "role": "ABC9-unmapping-input",
+        "byteLength": 751,
+        "sha256": "8ba479716c52bf075bd4bdfbb3346a62cbd9844e4d65c092be20365de43577ee"
+      },
+      {
+        "path": "share/yosys/ecp5/cells_sim.v",
+        "role": "legacy-family-alias-DP16KD-is-blackbox",
+        "byteLength": 11868,
+        "sha256": "26a9e84042ec9f5ecbbe1dcacc34e610c0cadfe9a83d52193a6d2be83191f11d"
+      },
+      {
+        "path": "share/yosys/ecp5/cells_bb.v",
+        "role": "legacy-family-alias-primitive-declarations",
+        "byteLength": 62108,
+        "sha256": "7bae1bac3c17da25d2a17eff7747ed924bf1ffd8787871eddc145e52319207e2"
+      },
+      {
+        "path": "share/yosys/ecp5/common_sim.vh",
+        "role": "legacy-family-alias-include",
+        "byteLength": 9490,
+        "sha256": "3d55fcb1b659f9a99e081d0e8cd3e0a74fb8d659644103db9ad10b04a64ce75d"
+      },
+      {
+        "path": "share/yosys/ecp5/ccu2c_sim.vh",
+        "role": "legacy-family-alias-include",
+        "byteLength": 1624,
+        "sha256": "178b1310b2e70768114e1c795118529055799df1ad650a09d0613b3856a81ccc"
+      },
+      {
+        "path": "share/yosys/ecp5/cells_ff.vh",
+        "role": "legacy-family-alias-include",
+        "byteLength": 6129,
+        "sha256": "9d3c49d7a470d87a8888ffef5312334f5a4b9567d71bffb33782f88a59c296f4"
+      },
+      {
+        "path": "share/yosys/ecp5/cells_io.vh",
+        "role": "legacy-family-alias-include",
+        "byteLength": 2055,
+        "sha256": "bbc7bb1406ed0d249ac588f1216c3c3964eb98a802816a4a21b14703d8dae62b"
+      }
+    ],
+    "resourcePinMeaning": "Prospective family-pass, include and mapping resources plus compatibility aliases are hashed. This design-only inspection does not assert which files an unexecuted M16 synthesis actually consumed. Complete archive validation covers additional consumed dependencies.",
+    "packageBuildManifest": {
+      "path": "share/manifest.json",
+      "role": "bundled-package-build-manifest",
+      "byteLength": 132318,
+      "sha256": "93dc4ecd3fe9e030362e28e2c85ea91e8a13bcd3ec1a18fb4d3b47601a092bff"
+    }
+  },
+  "requiredLaterWitnesses": [
+    {
+      "id": "S01",
+      "kind": "ActualPositiveSynthesis",
+      "goal": "Run the ordinary-source/native/RTL-correct shared-port kernel in all three declared same-port modes. Each fresh actual synthesis must produce the expected mode/configuration/initialization/wiring and exactly one reachable DP16KD within the unchanged budget.",
+      "status": "NotExecuted"
+    },
+    {
+      "id": "S02",
+      "kind": "IndependentSemanticSentinel",
+      "goal": "Prepare old memory[a]=5 and prior output=9, then write 7 at a on an active edge: outputs are 5/7/9 for ReadFirst/WriteFirst/NoChange; the next enabled nonwrite read returns 7. Run through native and both actual RTL simulators with reset/enable/hold/initialization checks.",
+      "status": "NotExecuted"
+    },
+    {
+      "id": "S03",
+      "kind": "ActualForcedLogicFallback",
+      "goal": "Synthesize a valid explicitly identified logic-memory mutant to an actual mapped netlist. Apply the unchanged required-one-DP16KD/resource goal; logic/FF/distributed fallback must fail. A text change, preflight/schema rejection or deliberately invalid tool option alone does not establish this witness.",
+      "status": "NotExecuted"
+    },
+    {
+      "id": "S04",
+      "kind": "EvidenceAndResourceNonSuccess",
+      "goal": "Missing/malformed output, missing primitive, unexpected extra memory, wrong geometry/mode/init/control/address/data, raw-statistics mismatch, exceeded budget, wrong tool/database/source/configuration or stale/resealed evidence remains structured non-success.",
+      "status": "NotExecuted"
+    },
+    {
+      "id": "S05",
+      "kind": "BoundedExecutionAndCompatibility",
+      "goal": "Actual interruption/deadline/finite-output/work controls confirm owned termination and no successful partial report; preserve failures and old M12-M15 profiles. Complete clean reproduction and a separate acceptance decision remain required.",
+      "status": "NotExecuted"
+    }
+  ],
+  "claimBoundary": {
+    "actualM16SynthesisResourceQualification": "NotEvaluated",
+    "mappedNetlistFunctionalBehavior": "NotEvaluated",
+    "primitiveModelFact": "Installed ECP5 DP16KD declarations are black boxes, not a behavioral memory model.",
+    "newPrimitiveBehavioralModelRequiredByThisContract": false,
+    "setupHoldOrFmax": "NotEvaluated",
+    "placeRouteOrBitstream": "NotEvaluated",
+    "programmingOrMeasurement": "NotEvaluated",
+    "M16TransactionQualificationGranted": false,
+    "milestoneAccepted": false
+  },
+  "primaryReferences": [
+    {
+      "title": "Lattice ECP5 and ECP5-5G Memory User Guide FPGA-TN-02204-1.6",
+      "url": "https://www.latticesemi.com/-/media/LatticeSemi/Documents/ApplicationNotes/EH/FPGA-TN-02204-1-6-ECP5-and-ECP5-5G-Memory-Usage-Guide.ashx?document_id=50466",
+      "scope": "Geometry and documented memory mode context; source-declared device behavior is not new executed qualification."
+    },
+    {
+      "title": "Yosys memory handling",
+      "url": "https://yosyshq.readthedocs.io/projects/yosys/en/latest/using_yosys/synthesis/memory.html",
+      "scope": "Inference, synchronous patterns and explicit implementation intent; installed pinned bytes govern this candidate."
+    },
+    {
+      "title": "Yosys DP16KD memory rules",
+      "url": "https://raw.githubusercontent.com/YosysHQ/yosys/main/techlibs/lattice/brams_16kd.txt",
+      "scope": "Primary-source explanatory link; the pinned installed local file, not mutable main, is normative."
+    },
+    {
+      "title": "Yosys DP16KD techmap",
+      "url": "https://raw.githubusercontent.com/YosysHQ/yosys/main/techlibs/lattice/brams_map_16kd.v",
+      "scope": "Primary-source explanatory link; the pinned installed local file, not mutable main, is normative."
+    }
+  ]
+}

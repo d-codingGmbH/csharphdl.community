@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../build/Compiler.props" />
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><LangVersion>14.0</LangVersion><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../CSharpHDL.Verilog.Comparison/CSharpHDL.Verilog.Comparison.csproj" /><ProjectReference Include="../CSharpHDL.Verilog.Host/CSharpHDL.Verilog.Host.csproj" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="../../specs/export/verilog/schemas/application-reports.v1.json" LogicalName="ApplicationReports.json" /></ItemGroup>
+</Project>

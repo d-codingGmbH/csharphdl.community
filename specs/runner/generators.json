@@ -1,0 +1,99 @@
+{
+  "schema": "chdl-m06-independent-generators-v1",
+  "seedEncoding": "canonical unsigned UInt64 decimal string; default explicitly recorded, no ambient randomness",
+  "clockPolicy": "Clock seed0; deliberate reset+0-to1 batch at t0; i>=1 falls at2i-1, rises at2i; never synthesize edge from initialization; no fractional time",
+  "eventOrder": [
+    "exact UInt128 time",
+    "ordinal target ID",
+    "ordinal unique event ID"
+  ],
+  "generators": [
+    {
+      "id": "literal",
+      "version": "1",
+      "definition": "Exact predeclared typed seeds/events/intake actions."
+    },
+    {
+      "id": "counter-clock",
+      "version": "1",
+      "definition": "Reset at t0; deassert at t1; 1..256 fall/rise pairs, fixed declared Enable."
+    },
+    {
+      "id": "chdl-lcg64",
+      "version": "1",
+      "definition": "x0=UInt64(seed); x(i+1)=(6364136223846793005*x(i)+1442695040888963407) mod2^64; Enable_i=MSB(x_i) for i>=1; Reset only initial edge; Q_i=sum(Enable_1..i) mod256. Integer recurrence is a named local test-input algorithm, not an ambient Random implementation.",
+      "cyclesRange": [
+        1,
+        256
+      ]
+    }
+  ],
+  "vectorAuthorship": "Pre-product unbounded-integer modular equations; literals are frozen and must be checked by later stimulus implementation.",
+  "vectors": [
+    {
+      "seed": "0",
+      "states": [
+        "1442695040888963407",
+        "1876011003808476466",
+        "11166244414315200793",
+        "7401132627792533940"
+      ],
+      "enableBits": [
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      "expectedFinalCount": "00000001"
+    },
+    {
+      "seed": "1",
+      "states": [
+        "7806831264735756412",
+        "9396908728118811419",
+        "11960119808228829710",
+        "7062582979898595269"
+      ],
+      "enableBits": [
+        "0",
+        "1",
+        "1",
+        "0"
+      ],
+      "expectedFinalCount": "00000010"
+    },
+    {
+      "seed": "2",
+      "states": [
+        "14170967488582549417",
+        "16917806452429146372",
+        "12753995202142458627",
+        "6724033332004656598"
+      ],
+      "enableBits": [
+        "1",
+        "1",
+        "1",
+        "0"
+      ],
+      "expectedFinalCount": "00000011"
+    },
+    {
+      "seed": "18446744073709551615",
+      "states": [
+        "13525302890751722018",
+        "12801857353207693129",
+        "10372369020401571876",
+        "7739682275686472611"
+      ],
+      "enableBits": [
+        "1",
+        "1",
+        "1",
+        "0"
+      ],
+      "expectedFinalCount": "00000011"
+    }
+  ],
+  "identity": "Every actual normalized typed seed/event and accepted intake decision is content-bound; a seed is additional provenance, not a replacement for captured input."
+}

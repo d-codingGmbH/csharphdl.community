@@ -1,0 +1,1732 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "chdl.eda.offline-planner.v1",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/result"
+    }
+  ],
+  "$defs": {
+    "c_hash": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "c_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9.-]*$"
+    },
+    "c_uuid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "c_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 192,
+      "pattern": "^[A-Za-z0-9_./-]+$"
+    },
+    "c_stageId": {
+      "enum": [
+        "synthesis",
+        "placeRoute",
+        "bitstream"
+      ]
+    },
+    "c_integrity": {
+      "type": "object",
+      "properties": {
+        "algorithm": {
+          "const": "sha256"
+        },
+        "payloadHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "algorithm",
+        "payloadHash"
+      ],
+      "additionalProperties": false
+    },
+    "c_limits": {
+      "type": "object",
+      "properties": {
+        "wallTimeMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000
+        },
+        "terminateMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "processCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "memoryBytes": {
+          "type": "integer",
+          "minimum": 1048576,
+          "maximum": 17179869184
+        },
+        "storageBytes": {
+          "type": "integer",
+          "minimum": 1048576,
+          "maximum": 34359738368
+        },
+        "stdoutBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        },
+        "stderrBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777216
+        },
+        "parallelJobs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "licenseSlots": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "maxArtifacts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "maxQueryItems": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        }
+      },
+      "required": [
+        "wallTimeMs",
+        "terminateMs",
+        "processCount",
+        "memoryBytes",
+        "storageBytes",
+        "stdoutBytes",
+        "stderrBytes",
+        "parallelJobs",
+        "licenseSlots",
+        "maxArtifacts",
+        "maxQueryItems"
+      ],
+      "additionalProperties": false
+    },
+    "c_artifact": {
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "attemptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "candidateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "planHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "kind": {
+          "enum": [
+            "plan",
+            "log",
+            "netlist",
+            "bitstream",
+            "report",
+            "qualification",
+            "result"
+          ]
+        },
+        "stage": {
+          "enum": [
+            "job",
+            "synthesis",
+            "placeRoute",
+            "bitstream"
+          ]
+        },
+        "logicalPath": {
+          "$ref": "#/$defs/c_path"
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 34359738368
+        }
+      },
+      "required": [
+        "ownerId",
+        "jobId",
+        "attemptId",
+        "candidateId",
+        "planHash",
+        "kind",
+        "stage",
+        "logicalPath",
+        "sha256",
+        "bytes"
+      ],
+      "additionalProperties": false
+    },
+    "c_requirement": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "stage": {
+          "enum": [
+            "synthesis",
+            "placeRoute",
+            "bitstream"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "functional",
+            "coverage",
+            "setup",
+            "hold",
+            "resource"
+          ]
+        },
+        "scopeHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "reportPath": {
+          "$ref": "#/$defs/c_path"
+        }
+      },
+      "required": [
+        "id",
+        "stage",
+        "kind",
+        "scopeHash",
+        "reportPath"
+      ],
+      "additionalProperties": false
+    },
+    "c_context": {
+      "type": "object",
+      "properties": {
+        "sourceHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "modelHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "exportHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "targetHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "boardProfileHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "toolProfileHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "databaseHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "libraryHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "optionsHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "constraintsHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "goalHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "requirementsHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "limitsHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "adapterHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "sourceHash",
+        "modelHash",
+        "exportHash",
+        "targetHash",
+        "boardProfileHash",
+        "toolProfileHash",
+        "databaseHash",
+        "libraryHash",
+        "optionsHash",
+        "constraintsHash",
+        "goalHash",
+        "requirementsHash",
+        "limitsHash",
+        "adapterHash"
+      ],
+      "additionalProperties": false
+    },
+    "c_stage": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "enum": [
+            "synthesis",
+            "placeRoute",
+            "bitstream"
+          ]
+        },
+        "toolId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "toolHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "expectedOutputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/c_path"
+          },
+          "minItems": 1,
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "id",
+        "toolId",
+        "toolHash",
+        "expectedOutputs"
+      ],
+      "additionalProperties": false
+    },
+    "c_options": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-z][a-zA-Z0-9]*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[A-Za-z0-9_+.-]+$"
+      },
+      "maxProperties": 16
+    },
+    "c_plan": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.eda.plan.v1"
+        },
+        "profile": {
+          "const": "m12-eda-contract-v1"
+        },
+        "context": {
+          "$ref": "#/$defs/c_context"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "candidateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "parentCandidateId": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          ]
+        },
+        "profileState": {
+          "enum": [
+            "Unavailable",
+            "Provisional",
+            "Unsupported",
+            "Qualified"
+          ]
+        },
+        "qualificationEvidenceHash": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          ]
+        },
+        "seed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "options": {
+          "$ref": "#/$defs/c_options"
+        },
+        "limits": {
+          "$ref": "#/$defs/c_limits"
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/c_stage"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/c_requirement"
+          },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "writeSet": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/c_path"
+          },
+          "minItems": 1,
+          "maxItems": 48
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/c_integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "profile",
+        "context",
+        "ownerId",
+        "candidateId",
+        "parentCandidateId",
+        "profileState",
+        "qualificationEvidenceHash",
+        "seed",
+        "options",
+        "limits",
+        "stages",
+        "requirements",
+        "writeSet",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "c_metric": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "stage": {
+          "enum": [
+            "synthesis",
+            "placeRoute",
+            "bitstream"
+          ]
+        },
+        "unit": {
+          "enum": [
+            "count",
+            "ns",
+            "ms",
+            "bytes"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+        },
+        "evidenceHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "id",
+        "stage",
+        "unit",
+        "value",
+        "evidenceHash"
+      ],
+      "additionalProperties": false
+    },
+    "c_stageResult": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "enum": [
+            "synthesis",
+            "placeRoute",
+            "bitstream"
+          ]
+        },
+        "lifecycle": {
+          "enum": [
+            "NotStarted",
+            "Running",
+            "Completed",
+            "Failed",
+            "Canceled",
+            "TimedOut",
+            "Unsupported",
+            "Unknown"
+          ]
+        },
+        "exitCode": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": -255,
+              "maximum": 255
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "lifecycle",
+        "exitCode"
+      ],
+      "additionalProperties": false
+    },
+    "c_check": {
+      "type": "object",
+      "properties": {
+        "requirementId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9.-]*$"
+        },
+        "status": {
+          "enum": [
+            "Passed",
+            "Failed",
+            "Missing",
+            "Unsupported",
+            "Unknown"
+          ]
+        },
+        "reportHash": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          ]
+        }
+      },
+      "required": [
+        "requirementId",
+        "status",
+        "reportHash"
+      ],
+      "additionalProperties": false
+    },
+    "c_result": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.eda.result.v1"
+        },
+        "plan": {
+          "$ref": "#/$defs/c_plan"
+        },
+        "planHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "attemptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "lifecycle": {
+          "enum": [
+            "Queued",
+            "Running",
+            "Completed",
+            "Failed",
+            "Canceled",
+            "TimedOut",
+            "Abandoned"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "Passed",
+            "Failed",
+            "Unsupported",
+            "Incomplete",
+            "Canceled",
+            "TimedOut",
+            "Unknown"
+          ]
+        },
+        "goalSatisfied": {
+          "type": "boolean"
+        },
+        "stopCause": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "CallerCancel",
+                "Deadline",
+                "ProcessFailure",
+                "MissingEvidence",
+                "UnavailableProfile",
+                "Unknown",
+                "AgentLost",
+                "VerificationFailure"
+              ]
+            }
+          ]
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/c_stageResult"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/c_check"
+          },
+          "minItems": 0,
+          "maxItems": 32
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/c_artifact"
+          },
+          "minItems": 0,
+          "maxItems": 32
+        },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/c_metric"
+          },
+          "minItems": 0,
+          "maxItems": 32
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/c_integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "plan",
+        "planHash",
+        "jobId",
+        "attemptId",
+        "lifecycle",
+        "outcome",
+        "goalSatisfied",
+        "stopCause",
+        "stages",
+        "checks",
+        "artifacts",
+        "metrics",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "c_status": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.eda.status.v1"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "candidateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "attemptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "planHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "lifecycle": {
+          "enum": [
+            "Queued",
+            "Running",
+            "Completed",
+            "Failed",
+            "Canceled",
+            "TimedOut",
+            "Abandoned"
+          ]
+        },
+        "outcome": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "Passed",
+                "Failed",
+                "Unsupported",
+                "Incomplete",
+                "Canceled",
+                "TimedOut",
+                "Unknown"
+              ]
+            }
+          ]
+        },
+        "terminalResult": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/c_artifact"
+            }
+          ]
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/c_integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "ownerId",
+        "candidateId",
+        "jobId",
+        "attemptId",
+        "planHash",
+        "lifecycle",
+        "outcome",
+        "terminalResult",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "c_request": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "chdl.eda.request.v1"
+            },
+            "operation": {
+              "const": "capabilities"
+            },
+            "recordIntegrity": {
+              "$ref": "#/$defs/c_integrity"
+            }
+          },
+          "required": [
+            "schema",
+            "operation",
+            "recordIntegrity"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "chdl.eda.request.v1"
+            },
+            "operation": {
+              "enum": [
+                "plan",
+                "start"
+              ]
+            },
+            "plan": {
+              "$ref": "#/$defs/c_plan"
+            },
+            "expectedPlanHash": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "recordIntegrity": {
+              "$ref": "#/$defs/c_integrity"
+            }
+          },
+          "required": [
+            "schema",
+            "operation",
+            "plan",
+            "expectedPlanHash",
+            "idempotencyKey",
+            "recordIntegrity"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "chdl.eda.request.v1"
+            },
+            "operation": {
+              "enum": [
+                "status",
+                "cancel"
+              ]
+            },
+            "ownerId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "candidateId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "jobId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "attemptId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "planHash": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "recordIntegrity": {
+              "$ref": "#/$defs/c_integrity"
+            }
+          },
+          "required": [
+            "schema",
+            "operation",
+            "ownerId",
+            "candidateId",
+            "jobId",
+            "attemptId",
+            "planHash",
+            "recordIntegrity"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "chdl.eda.request.v1"
+            },
+            "operation": {
+              "const": "artifacts"
+            },
+            "ownerId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "candidateId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "jobId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "attemptId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "planHash": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "recordIntegrity": {
+              "$ref": "#/$defs/c_integrity"
+            }
+          },
+          "required": [
+            "schema",
+            "operation",
+            "ownerId",
+            "candidateId",
+            "jobId",
+            "attemptId",
+            "planHash",
+            "offset",
+            "limit",
+            "recordIntegrity"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "c_capability": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.eda.capability.v1"
+        },
+        "profile": {
+          "const": "m12-eda-contract-v1"
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "plan",
+              "start",
+              "status",
+              "cancel",
+              "artifacts"
+            ]
+          },
+          "minItems": 5,
+          "maxItems": 5
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "synthesis",
+              "placeRoute",
+              "bitstream"
+            ]
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "count",
+              "ns",
+              "ms",
+              "bytes"
+            ]
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "profileStates": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "Unavailable",
+              "Provisional",
+              "Unsupported",
+              "Qualified"
+            ]
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "executionAvailable": {
+          "const": false
+        },
+        "programmingAvailable": {
+          "const": false
+        },
+        "checkpointResume": {
+          "const": "Unsupported"
+        },
+        "retry": {
+          "const": "NewAttemptAfterRevalidation"
+        },
+        "duplicateStart": {
+          "const": "SameKeySameIdentitySameJob;DifferentIdentityConflict"
+        },
+        "cancel": {
+          "const": "IdempotentOwnedAttemptOnly"
+        },
+        "limits": {
+          "$ref": "#/$defs/c_limits"
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/c_integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "profile",
+        "operations",
+        "stages",
+        "metrics",
+        "profileStates",
+        "executionAvailable",
+        "programmingAvailable",
+        "checkpointResume",
+        "retry",
+        "duplicateStart",
+        "cancel",
+        "limits",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "c_artifacts": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.eda.artifacts.v1"
+        },
+        "ownerId": {
+          "$ref": "#/$defs/c_uuid"
+        },
+        "candidateId": {
+          "$ref": "#/$defs/c_uuid"
+        },
+        "jobId": {
+          "$ref": "#/$defs/c_uuid"
+        },
+        "attemptId": {
+          "$ref": "#/$defs/c_uuid"
+        },
+        "planHash": {
+          "$ref": "#/$defs/c_hash"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "totalCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/c_artifact"
+          },
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "hasMore": {
+          "type": "boolean"
+        },
+        "nextOffset": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            }
+          ]
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/c_integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "ownerId",
+        "candidateId",
+        "jobId",
+        "attemptId",
+        "planHash",
+        "offset",
+        "limit",
+        "totalCount",
+        "items",
+        "hasMore",
+        "nextOffset",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.eda.offline-request.v1"
+        },
+        "profile": {
+          "const": "m12-offline-planner-v1"
+        },
+        "ownerId": {
+          "$ref": "#/$defs/c_uuid"
+        },
+        "candidateId": {
+          "$ref": "#/$defs/c_uuid"
+        },
+        "parentCandidateId": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/c_uuid"
+            }
+          ]
+        },
+        "bindingHash": {
+          "$ref": "#/$defs/c_hash"
+        },
+        "timingHash": {
+          "$ref": "#/$defs/c_hash"
+        },
+        "modelHash": {
+          "$ref": "#/$defs/c_hash"
+        },
+        "libraryHash": {
+          "$ref": "#/$defs/c_hash"
+        },
+        "adapterHash": {
+          "$ref": "#/$defs/c_hash"
+        },
+        "adapter": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/c_id"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1
+            },
+            "stages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/c_stageId"
+                  },
+                  "toolId": {
+                    "$ref": "#/$defs/c_id"
+                  },
+                  "toolHash": {
+                    "$ref": "#/$defs/c_hash"
+                  },
+                  "sideEffect": {
+                    "const": "BuildOnly"
+                  },
+                  "inputArtifactId": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "#/$defs/c_id"
+                      }
+                    ]
+                  },
+                  "handoffId": {
+                    "$ref": "#/$defs/c_id"
+                  },
+                  "arguments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "Literal",
+                            "Source",
+                            "Export",
+                            "Constraints",
+                            "Output",
+                            "Parameter",
+                            "Seed",
+                            "Option"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 256,
+                          "pattern": "^[^\\x00-\\x1f{}]*$"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 64
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/$defs/c_id"
+                        },
+                        "logicalPath": {
+                          "$ref": "#/$defs/c_path"
+                        },
+                        "kind": {
+                          "enum": [
+                            "netlist",
+                            "report",
+                            "log",
+                            "bitstream"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "logicalPath",
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 16
+                  },
+                  "checks": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "$ref": "#/$defs/c_id"
+                        },
+                        "kind": {
+                          "enum": [
+                            "functional",
+                            "coverage",
+                            "setup",
+                            "hold",
+                            "resource"
+                          ]
+                        },
+                        "reportOutputId": {
+                          "$ref": "#/$defs/c_id"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "reportOutputId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 16
+                  }
+                },
+                "required": [
+                  "id",
+                  "toolId",
+                  "toolHash",
+                  "sideEffect",
+                  "inputArtifactId",
+                  "handoffId",
+                  "arguments",
+                  "outputs",
+                  "checks"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "id",
+            "version",
+            "stages"
+          ],
+          "additionalProperties": false
+        },
+        "sourceFiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "logicalPath": {
+                "$ref": "#/$defs/c_path"
+              },
+              "sha256": {
+                "$ref": "#/$defs/c_hash"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1048576
+              }
+            },
+            "required": [
+              "logicalPath",
+              "sha256",
+              "bytes"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "exportFiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "logicalPath": {
+                "$ref": "#/$defs/c_path"
+              },
+              "sha256": {
+                "$ref": "#/$defs/c_hash"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1048576
+              }
+            },
+            "required": [
+              "logicalPath",
+              "sha256",
+              "bytes"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "parameters": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][A-Za-z0-9]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.]*$"
+          },
+          "maxProperties": 16
+        },
+        "options": {
+          "$ref": "#/$defs/c_options"
+        },
+        "seed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "limits": {
+          "$ref": "#/$defs/c_limits"
+        },
+        "stageCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "environmentState": {
+          "enum": [
+            "Unavailable",
+            "Provisional",
+            "Unsupported"
+          ]
+        },
+        "constraintsPath": {
+          "$ref": "#/$defs/c_path"
+        },
+        "manifestPath": {
+          "$ref": "#/$defs/c_path"
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/c_integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "profile",
+        "ownerId",
+        "candidateId",
+        "parentCandidateId",
+        "bindingHash",
+        "timingHash",
+        "modelHash",
+        "libraryHash",
+        "adapterHash",
+        "adapter",
+        "sourceFiles",
+        "exportFiles",
+        "parameters",
+        "options",
+        "seed",
+        "limits",
+        "stageCount",
+        "environmentState",
+        "constraintsPath",
+        "manifestPath",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "chdl.eda.offline-plan.v1"
+        },
+        "profile": {
+          "const": "m12-offline-planner-v1"
+        },
+        "inputHash": {
+          "$ref": "#/$defs/c_hash"
+        },
+        "bindingHash": {
+          "$ref": "#/$defs/c_hash"
+        },
+        "timingHash": {
+          "$ref": "#/$defs/c_hash"
+        },
+        "validationHash": {
+          "$ref": "#/$defs/c_hash"
+        },
+        "plan": {
+          "$ref": "#/$defs/c_plan"
+        },
+        "planHash": {
+          "$ref": "#/$defs/c_hash"
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/c_stageId"
+              },
+              "toolId": {
+                "$ref": "#/$defs/c_id"
+              },
+              "toolHash": {
+                "$ref": "#/$defs/c_hash"
+              },
+              "constraintsHash": {
+                "$ref": "#/$defs/c_hash"
+              },
+              "arguments": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512,
+                  "pattern": "^[^\\x00-\\x1f]*$"
+                },
+                "minItems": 1,
+                "maxItems": 64
+              },
+              "expectedOutputs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/c_path"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              }
+            },
+            "required": [
+              "id",
+              "toolId",
+              "toolHash",
+              "constraintsHash",
+              "arguments",
+              "expectedOutputs"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "logicalPath": {
+                "$ref": "#/$defs/c_path"
+              },
+              "sha256": {
+                "$ref": "#/$defs/c_hash"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 131072
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 131072
+              }
+            },
+            "required": [
+              "logicalPath",
+              "sha256",
+              "bytes",
+              "content"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "startAllowed": {
+          "const": false
+        },
+        "blockedReasons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/c_id"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "recordIntegrity": {
+          "$ref": "#/$defs/c_integrity"
+        }
+      },
+      "required": [
+        "schema",
+        "profile",
+        "inputHash",
+        "bindingHash",
+        "timingHash",
+        "validationHash",
+        "plan",
+        "planHash",
+        "stages",
+        "files",
+        "startAllowed",
+        "blockedReasons",
+        "recordIntegrity"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

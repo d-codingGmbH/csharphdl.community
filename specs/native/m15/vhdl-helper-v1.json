@@ -1,0 +1,25 @@
+{
+  "schema": "chdl.native.m15.vhdl-helper-pins.v1",
+  "profile": "m15-expanded-vhdl-v2",
+  "helperVersion": "m15-vhdl-native-rules-v1",
+  "package": "chdl_m15_rules",
+  "resource": {
+    "path": "src/CSharpHDL.Vhdl/Resources/chdl_m15_rules.vhd",
+    "logicalName": "CSharpHDL.Vhdl.M15.Rules.v1.vhd",
+    "generatedPath": "rtl/chdl_m15_rules.vhd",
+    "sha256": "c7435189a90e926d623b88c758acdcd060ff784f8c0e35e9d8668024c85cc7c6",
+    "bytes": 5243
+  },
+  "frozenLegacy": {
+    "path": "src/CSharpHDL.Vhdl/Resources/chdl_rules.vhd",
+    "sha256": "0cd0d9b1cf4a8cef8ca984b8914e71c9d7f0ae92da20c4d0c526ee498bb3bac9"
+  },
+  "operations": {
+    "MultiplyFull": "chdl_m15_multiply_full",
+    "MultiplyNarrow": "chdl_m15_multiply_narrow",
+    "ShiftLeft": "chdl_m15_shift_left",
+    "LogicalShiftRight": "chdl_m15_logical_shift_right",
+    "ArithmeticShiftRight": "chdl_m15_arithmetic_shift_right"
+  },
+  "policy": "Separate bounded pure functions; complete unsigned count checked for unknowns before saturating magnitude. Helpers never allocate registers, cycles or hidden signal/delta stages. Full product is formed before explicit low K selection. Actual compiled resource and this contract are included in exporter input fingerprint. Native and backend limits remain independent."
+}
