@@ -64,12 +64,14 @@ public static partial class RuntimeValues
             return ApplyM15(operation, arguments, resultType, limits, cancellationToken);
         if (operation is "ShiftLeft" or "ShiftRight" or "LogicalShiftRight" or "ArithmeticShiftRight" or "RotateLeft" or "RotateRight")
             throw Invalid("UnsupportedShift", "Shifts/rotations are outside the native profile.");
-        if (operation is "Subtract" or "Negate" or "Multiply" or "Divide" or "Remainder" or "SaturatingAdd" or "LessThan" or "GreaterThan")
+        if (operation is "Negate" or "Multiply" or "Divide" or "Remainder" or "SaturatingAdd" or "GreaterThan" ||
+            !IrProfile.IsM17(profile) && (operation is "Subtract" or "LessThan"))
             throw Invalid("UnsupportedArithmetic", "Arithmetic/ordering operation is outside the native profile.");
         if (!Enum.TryParse<IrOp>(operation, false, out var op) || !Enum.IsDefined(op) || operation != op.ToString() ||
             !profile.Operations.Contains(operation, StringComparer.Ordinal) || op is IrOp.Literal or IrOp.Read or IrOp.Q or IrOp.Local)
             throw Invalid("UnsupportedOperation", "Not an admitted context-free value operation.");
-        var arity = op == IrOp.Mux ? 3 : op is IrOp.And or IrOp.Or or IrOp.Xor or IrOp.Add or IrOp.Equal or IrOp.ExactEqual or IrOp.Concat ? 2 : 1;
+        var arity = op == IrOp.Mux ? 3 : op is IrOp.And or IrOp.Or or IrOp.Xor or IrOp.Add or IrOp.Subtract or
+            IrOp.LessThan or IrOp.GreaterThanOrEqual or IrOp.Equal or IrOp.ExactEqual or IrOp.Concat ? 2 : 1;
         Same(arguments.Count == arity);
         if (resultType.Width < 1 && op is IrOp.ZeroExtend or IrOp.SignExtend or IrOp.Truncate)
             throw Invalid("InvalidResize", "Resize target must be positive.");
@@ -84,8 +86,11 @@ public static partial class RuntimeValues
             case IrOp.And: case IrOp.Or: case IrOp.Xor:
                 Same(a.Type.Equals(b!.Type) && resultType.Equals(a.Type));
                 break;
-            case IrOp.Add:
+            case IrOp.Add: case IrOp.Subtract:
                 Same(a.Type.Domain == IrDomain.Bits4 && a.Type.Equals(b!.Type) && resultType.Equals(a.Type));
+                break;
+            case IrOp.LessThan: case IrOp.GreaterThanOrEqual:
+                Same(a.Type.Domain == IrDomain.Bits4 && a.Type.Equals(b!.Type) && resultType.Equals(IrType.Logic));
                 break;
             case IrOp.Equal: case IrOp.ExactEqual:
                 Same(a.Type.Domain != IrDomain.Predicate && a.Type.Equals(b!.Type) && resultType.Equals(IrType.Logic));
@@ -134,14 +139,28 @@ public static partial class RuntimeValues
             }
             return Result(unknown ? "X" : "1");
         }
+        if (op is IrOp.LessThan or IrOp.GreaterThanOrEqual)
+        {
+            int order = 0;
+            for (int i = 0; i < a.Type.Width; i++)
+            {
+                if ((i & 255) == 0) CheckCancellation(cancellationToken);
+                char left = a.Bits[i], right = b!.Bits[i];
+                if (left is 'X' or 'Z' || right is 'X' or 'Z') return Result("X");
+                if (order == 0 && left != right)
+                    order = i == 0 && a.Type.Signed ? right - left : left - right;
+            }
+            return Result((op == IrOp.LessThan ? order < 0 : order >= 0) ? "1" : "0");
+        }
         if (op is IrOp.AsSigned or IrOp.AsUnsigned) return Result(a.Bits);
         var output = new char[resultType.Width];
         bool carry = false;
         bool arithmeticUnknown = false;
+        bool fromLeastSignificant = op is IrOp.Add or IrOp.Subtract;
         for (int position = 0; position < output.Length; position++)
         {
             if ((position & 255) == 0) CheckCancellation(cancellationToken);
-            int i = op == IrOp.Add ? output.Length - 1 - position : position;
+            int i = fromLeastSignificant ? output.Length - 1 - position : position;
             switch (op)
             {
                 case IrOp.Not: output[i] = a.Bits[i] == '0' ? '1' : a.Bits[i] == '1' ? '0' : 'X'; break;
@@ -152,6 +171,11 @@ public static partial class RuntimeValues
                     if (a.Bits[i] is 'X' or 'Z' || b!.Bits[i] is 'X' or 'Z') arithmeticUnknown = true;
                     int sum = (a.Bits[i] == '1' ? 1 : 0) + (b!.Bits[i] == '1' ? 1 : 0) + (carry ? 1 : 0);
                     output[i] = (sum & 1) == 1 ? '1' : '0'; carry = sum >= 2;
+                    break;
+                case IrOp.Subtract:
+                    if (a.Bits[i] is 'X' or 'Z' || b!.Bits[i] is 'X' or 'Z') arithmeticUnknown = true;
+                    int difference = (a.Bits[i] == '1' ? 1 : 0) - (b!.Bits[i] == '1' ? 1 : 0) - (carry ? 1 : 0);
+                    output[i] = (difference & 1) == 1 ? '1' : '0'; carry = difference < 0;
                     break;
                 case IrOp.Mux:
                     char x = b!.Bits[i], y = arguments[2].Bits[i];

@@ -54,10 +54,12 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
         if (request.Schema != "chdl.vhdl.request.v4") throw new VhdlContractException("RequestSchema", "An explicit closed M17 VHDL request is required.");
         if (!IrProfile.IsM17(model.Profile)) throw new VhdlContractException("NativeProfile", "The exact M17 native tuple is required.", VhdlStatus.UnsupportedModel);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(request.Data.GetProperty("configuration").GetProperty("limits").GetProperty("maxLoweringMilliseconds").GetInt32());
+        int milliseconds = request.Data.GetProperty("configuration").GetProperty("limits").GetProperty("maxLoweringMilliseconds").GetInt32();
+        if (milliseconds > 0) deadline.CancelAfter(milliseconds);
         var job = new Job(model, currentSources, request, deadline.Token, cancellationToken, m17: true);
         try { return job.Build(); }
-        catch (OperationCanceledException) { throw job.Stopped(); }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested) { throw job.Stopped(); }
+        catch (VhdlContractException e) when (e.Status == VhdlStatus.Canceled && deadline.IsCancellationRequested) { throw job.Stopped(); }
         catch (ProtocolContractException e) when (e.Code == "PayloadLimit") { throw job.Failure("PlanEncodingBudget", "Complete M17 plan exceeds its encoding budget.", VhdlStatus.ResourceLimit); }
     }
 
@@ -118,11 +120,25 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
             var e = origin ?? at ?? model.Instances.OrderBy(i => i.Id, StringComparer.Ordinal).FirstOrDefault(i => i.Instance == model.Root);
             return new(code, message, status, e?.Id, e?.Instance, e?.Source);
         }
-        internal VhdlAdmissionException Stopped() => Failure(userToken.IsCancellationRequested ? "Canceled" : "PlanningDeadline", "VHDL admission canceled or exceeded its deadline.", userToken.IsCancellationRequested ? VhdlStatus.Canceled : VhdlStatus.ResourceLimit);
+        internal VhdlAdmissionException Stopped()
+            {
+                if (!m17) return Failure(userToken.IsCancellationRequested ? "Canceled" : "PlanningDeadline", "VHDL admission canceled or exceeded its deadline.", userToken.IsCancellationRequested ? VhdlStatus.Canceled : VhdlStatus.ResourceLimit);
+                string module = model.Metadata.Configuration.RootMetadataName;
+                if (userToken.IsCancellationRequested)
+                    return Failure("Canceled", $"VHDL admission for {module} was canceled by the caller after {timer.ElapsedMilliseconds} ms.", VhdlStatus.Canceled);
+                return Failure("PlanningDeadline", $"VHDL admission for {module} exceeded its explicit limit of {Cap("maxLoweringMilliseconds")} ms after {timer.ElapsedMilliseconds} ms.", VhdlStatus.ResourceLimit);
+            }
         private void Charge(long amount = 1)
         {
             if (token.IsCancellationRequested) throw Stopped();
-            if (amount < 0 || amount > Cap("maxLoweringWork") - work || timer.ElapsedMilliseconds > Cap("maxLoweringMilliseconds")) throw Failure("PlanningBudget", "Complete native planning exceeds its finite work/time cap.", VhdlStatus.ResourceLimit);
+            int maximum = Cap("maxLoweringWork");
+            if (!m17 && (amount < 0 || amount > maximum - work || timer.ElapsedMilliseconds > Cap("maxLoweringMilliseconds")))
+                throw Failure("PlanningBudget", "Complete native planning exceeds its finite work/time cap.", VhdlStatus.ResourceLimit);
+                if (amount < 0 || amount > maximum - work)
+                    throw Failure("PlanningBudget", $"VHDL admission for {model.Metadata.Configuration.RootMetadataName} exceeded its work limit of {maximum} units (used {work}, requested {amount}, elapsed {timer.ElapsedMilliseconds} ms).", VhdlStatus.ResourceLimit);
+                int milliseconds = Cap("maxLoweringMilliseconds");
+                if (milliseconds > 0 && timer.ElapsedMilliseconds > milliseconds)
+                    throw Stopped();
             work += amount;
         }
         private void Text(string? value, int maximum)
@@ -311,11 +327,19 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
             var regions = elements.OrderBy(e => e.Id, StringComparer.Ordinal).Select(e => new VhdlOriginRegion(e.Id, instances[e.Instance], VhdlNativeRegisters.Kind(e), symbols[e.Id], file, e.Source));
             estimated += VhdlHelpers.File.ByteLength + 1024L + elements.Count * 384L + symbols.Values.Sum(s => (long)s.Length) * 8 + model.Storage.Sum(s => (long)s.Type.Width * 4) + model.Expressions.Sum(e => (long)(e.Bits?.Length ?? 0));
             if (extended) { Charge(VhdlStructuredHelpers.File.ByteLength); estimated += VhdlStructuredHelpers.File.ByteLength; }
-            if (estimated > Cap("maxGeneratedBytes")) throw Failure("OutputExpansion", "Planned complete VHDL expansion exceeds its byte cap.", VhdlStatus.ResourceLimit);
-            var shape = CanonicalJson.Parse(JsonSerializer.Serialize(new { entity, architecture = "rtl", library = "chdl_work", files = extended ? new[] { "rtl/chdl_rules.vhd", VhdlStructuredHelpers.File.Path, file } : new[] { "rtl/chdl_rules.vhd", file }, clockId = clock,
+            if (!m17 && estimated > Cap("maxGeneratedBytes")) throw Failure("OutputExpansion", "Planned complete VHDL expansion exceeds its byte cap.", VhdlStatus.ResourceLimit);
+            if (m17)
+            {
+                int helperBytes = VhdlHelpers.File.ByteLength + VhdlStructuredHelpers.File.ByteLength;
+                int cap = Cap("maxGeneratedBytes");
+                if (helperBytes >= cap)
+                    throw Failure("OutputExpansion", $"VHDL admission for {model.Metadata.Configuration.RootMetadataName} requires {helperBytes} helper bytes before the module, against a limit of {cap} bytes.", VhdlStatus.ResourceLimit);
+            }
+            var shapeData = new { entity, architecture = "rtl", library = "chdl_work", files = extended ? new[] { "rtl/chdl_rules.vhd", VhdlStructuredHelpers.File.Path, file } : new[] { "rtl/chdl_rules.vhd", file }, clockId = clock,
                 storage = bindings.Values.Select(b => new { elementId = b.Original.Id, instanceId = instances[b.Original.Instance], canonicalCellId = b.CanonicalId, name = b.Name, canonicalName = b.CanonicalName, type = new { width = b.Original.Type.Width, signed = b.Original.Type.Signed, domain = b.Original.Type.Domain.ToString() }, port = b.Port.ToString(), owner = b.Owner.ToString(), ownerId = b.OwnerId,
                     source = new { path = b.Original.Source.Path, hash = b.Original.Source.Hash, sourceUtf16Length = model.Sources.Single(s => s.Path == b.Original.Source.Path).Utf16Length, start = b.Original.Source.Start, length = b.Original.Source.Length } }),
-                processes = model.Processes.Select(p => p.Id).Order(StringComparer.Ordinal), combinationalOrder = order }));
+                processes = model.Processes.Select(p => p.Id).Order(StringComparer.Ordinal), combinationalOrder = order };
+            var shape = m17 ? JsonSerializer.SerializeToElement(shapeData) : CanonicalJson.Parse(JsonSerializer.Serialize(shapeData));
             if (extended)
             {
                 var fields = shape.EnumerateObject().ToDictionary(p => p.Name, p => (object)p.Value.Clone(), StringComparer.Ordinal);
@@ -331,7 +355,6 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
                         data.Add("valueName", byId[row.GetProperty("elementId").GetString()!].ValueName); return data;
                     }).ToArray();
                     estimated += bindings.Values.Where(b => !b.IsAlias && b.ValueName != b.CanonicalName).Sum(b => (long)b.ValueName.Length * 3 + b.Original.Type.Width + 128);
-                    if (estimated > Cap("maxGeneratedBytes")) throw Failure("OutputExpansion", "Initialized output cells exceed the selected complete output cap.", VhdlStatus.ResourceLimit);
                 }
                 if (memoryMode)
                 {
@@ -376,7 +399,7 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
                     Charge(); if (cache.TryGetValue(id, out var known)) return known;
                     var e = expressions[id]; estimated += 192 + symbolsLength(e) + e.Arguments.Count * 128L + (e.Bits?.Length ?? 0);
                     if (extended) Charge(VhdlStructuredOperations.Work(e, expressions));
-                    if (estimated > Cap("maxGeneratedBytes")) throw Failure("OutputExpansion", "Expression-use expansion exceeds its byte cap.", VhdlStatus.ResourceLimit, e);
+                    if (!m17 && estimated > Cap("maxGeneratedBytes")) throw Failure("OutputExpansion", "Expression-use expansion exceeds its byte cap.", VhdlStatus.ResourceLimit, e);
                     HashSet<string> result = e.Op is IrOp.Read or IrOp.Q ? Join([canonical[e.Target!]]) : e.Op == IrOp.Local ? Join(flow.Locals[e.Target!]) : Join(e.Arguments.SelectMany(Reads));
                     cache.Add(id, result); return result;
                 }

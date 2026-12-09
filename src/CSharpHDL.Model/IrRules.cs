@@ -12,6 +12,9 @@ namespace CSharpHDL.Model
                 case IrOp.Q: return "M01-STATE-WRITE";
                 case IrOp.Local: return "M01-STATE-LOCAL";
                 case IrOp.Add: return "M01-VEC-ADD";
+                case IrOp.Subtract: return "M17-VEC-SUBTRACT";
+                case IrOp.LessThan:
+                case IrOp.GreaterThanOrEqual: return "M17-VEC-ORDERING";
                 case IrOp.MultiplyFull: return "M15-VEC-MUL-FULL";
                 case IrOp.MultiplyNarrow: return "M15-VEC-MUL-NARROW";
                 case IrOp.ShiftLeft: return "M15-VEC-SHL";

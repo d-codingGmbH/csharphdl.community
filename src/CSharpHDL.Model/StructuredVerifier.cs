@@ -12,7 +12,7 @@ namespace CSharpHDL.Model
         internal static IReadOnlyList<IrFinding> Verify(HardwareModel model, CancellationToken token, IrVerificationLimits requested, NativeAuditBudget budget = null)
         {
             try { return new Audit(model, token, requested, budget).Run(); }
-            catch (NativeBudgetException) { return new[] { new IrFinding("ResourceLimit", "Composed M17 metadata verification exceeds its selected work cap.", model.Id, model.Instances.FirstOrDefault()?.Source) }; }
+            catch (NativeBudgetException error) { return new[] { error.Finding(model, "structured audit") }; }
             catch (WorkLimitException error)
             {
                 return new[] { new IrFinding("ResourceLimit", "M15 catalog work " + error.Total.ToString(CultureInfo.InvariantCulture) +
@@ -146,7 +146,19 @@ namespace CSharpHDL.Model
                 foreach (var c in metadata.Origins.Contexts) { Register(c.Id, "Context"); if (c.Id != null && !contexts.ContainsKey(c.Id)) contexts.Add(c.Id, c); }
                 foreach (var c in metadata.Origins.Contexts) Context(c);
                 if (findings.Count != 0) return findings;
-                foreach (var o in metadata.Origins.Elements) { Register(o.Id, "Origin", o.Source); if (o.ElementId == null || origins.ContainsKey(o.ElementId)) Error("DuplicateMetadataId", "Every element has one exact origin.", o.ElementId, o.Source); else origins.Add(o.ElementId, o); Origin(o); }
+                foreach (var o in metadata.Origins.Elements)
+                {
+                    Register(o.Id, "Origin", o.Source);
+                    if (o.ElementId == null || origins.ContainsKey(o.ElementId)) Error("DuplicateMetadataId", "Every element has one exact origin.", o.ElementId, o.Source);
+                    else origins.Add(o.ElementId, o);
+                    if (!M17) Origin(o);
+                }
+                if (M17)
+                {
+                    var instanceIds = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var instance in instances.Values) { Check(); instanceIds.Add(instance.Instance, instance.Id); }
+                    foreach (var origin in metadata.Origins.Elements) Origin(origin, instanceIds);
+                }
                 if (!new HashSet<string>(elements.Keys.Concat(aggregates.Keys), StringComparer.Ordinal).SetEquals(origins.Keys)) Error("InvalidOrigin", "Origin closure must cover exactly the executable elements and aggregates.");
                 foreach (var a in metadata.Aggregates)
                 { StructuredElementOrigin origin; if (!origins.TryGetValue(a.Id, out origin) || origin.Id != a.OriginId || !StructuredProfiles.SameSource(origin.Source, a.Source)) Error("InvalidOrigin", "Aggregate origin does not bind its exact declaration.", a.Id, a.Source); }
@@ -220,7 +232,10 @@ namespace CSharpHDL.Model
                     switch (e.Op)
                     {
                         case IrOp.Read: case IrOp.Q: case IrOp.Local: if (e.TypeId != StructuredProfiles.TypeId(elements[e.Target])) Error("NominalTypeMismatch", "Read/local must retain its target's exact nominal type.", e.Id, e.Source); break;
-                        case IrOp.Not: case IrOp.And: case IrOp.Or: case IrOp.Xor: case IrOp.Add: if (!scalar || !same) Error("NominalTypeMismatch", "Scalar operation requires exact nominal operand/result types.", e.Id, e.Source); break;
+                        case IrOp.Not: case IrOp.And: case IrOp.Or: case IrOp.Xor: case IrOp.Add: case IrOp.Subtract:
+                            if (!scalar || !same) Error("NominalTypeMismatch", "Scalar operation requires exact nominal operand/result types.", e.Id, e.Source); break;
+                        case IrOp.LessThan: case IrOp.GreaterThanOrEqual:
+                            if (!scalar || args[0].TypeId != args[1].TypeId) Error("NominalTypeMismatch", "Ordering requires matching scalar nominal operand types.", e.Id, e.Source); break;
                         case IrOp.MultiplyFull: case IrOp.MultiplyNarrow:
                             if (!scalar) Error("NominalTypeMismatch", "Multiplication accepts scalar bitvectors with explicit operand/result widths, never enums or bundles.", e.Id, e.Source); break;
                         case IrOp.ShiftLeft: case IrOp.LogicalShiftRight: case IrOp.ArithmeticShiftRight:
@@ -275,7 +290,7 @@ namespace CSharpHDL.Model
                     else if (leaves.ContainsKey(leaf.StorageId)) Error("InvalidAggregate", "Storage is owned by more than one aggregate leaf.", a.Id, a.Source); else leaves.Add(leaf.StorageId, leaf);
                 }
             }
-            private void References<T>(IEnumerable<string> references, IReadOnlyDictionary<string, T> candidates, string kind, string id)
+            private HashSet<string> References<T>(IEnumerable<string> references, IReadOnlyDictionary<string, T> candidates, string kind, string id)
             {
                 // Candidate dictionaries were already registered and charged once.
                 // Each actual reference pays for its lookup and duplicate check;
@@ -287,6 +302,7 @@ namespace CSharpHDL.Model
                     if (reference == null || !candidates.ContainsKey(reference)) Error("DanglingMetadataReference", "Missing " + kind + " reference.", id);
                     else if (!seen.Add(reference)) Error("DuplicateMetadataId", "Repeated " + kind + " reference.", id);
                 }
+                return seen;
             }
             private void Binding(StructuredBinding b)
             {
@@ -356,16 +372,25 @@ namespace CSharpHDL.Model
                 while (current != null)
                 { Check(); if (!seen.Add(current.Id)) { Error("InvalidOrigin", "Context parent cycle.", c.Id); break; } if (seen.Count > limits.MaxDepth) { Error("ResourceLimit", "Origin contexts exceed the depth cap.", c.Id); break; } if (current.ParentContextId == null) break; if (!contexts.TryGetValue(current.ParentContextId, out current)) { Error("DanglingMetadataReference", "Context parent is absent.", c.Id); break; } }
             }
-            private void Origin(StructuredElementOrigin o)
+            private void Origin(StructuredElementOrigin o, IReadOnlyDictionary<string, string> instanceIds = null)
             {
-                Check(); Source(o.Source, o.Id); IrElement element; StructuredAggregate aggregate; string instance;
+                Check(); Source(o.Source, o.Id); IrElement element; StructuredAggregate aggregate = null; string instance;
                 if (elements.TryGetValue(o.ElementId ?? "", out element))
                 { instance = element.Instance; if (o.DeclarationKey != element.Key || !StructuredProfiles.SameSource(o.Source, element.Source)) Error("InvalidOrigin", "Element origin must retain its exact original source/declaration.", o.Id, o.Source); }
                 else if (aggregates.TryGetValue(o.ElementId ?? "", out aggregate))
                 { instance = instances.ContainsKey(aggregate.InstanceId) ? instances[aggregate.InstanceId].Instance : ""; if (o.DeclarationKey != aggregate.DeclarationKey || !StructuredProfiles.SameSource(o.Source, aggregate.Source)) Error("InvalidOrigin", "Aggregate origin must retain its exact original source/declaration.", o.Id, o.Source); }
                 else { Error("DanglingMetadataReference", "Origin element is absent.", o.Id, o.Source); return; }
                 if (o.Id != StructuredIdentity.Origin(o.ElementId, o.DeclarationKey)) Error("InvalidMetadataIdentity", "Origin logical identity is inconsistent.", o.Id, o.Source);
-                References(o.BindingIds, bindingReferences, "origin binding", o.Id); References(o.ContextIds, contexts, "origin context", o.Id);
+                var actualBindings = References(o.BindingIds, bindingReferences, "origin binding", o.Id);
+                if (instanceIds != null)
+                {
+                    // Reuse the validated membership set while this origin is in scope.
+                    // The owner index is complete even when its row comes later.
+                    var owner = BindingOwner(element, aggregate, instanceIds);
+                    if (owner != null && origins.TryGetValue(owner, out var ownerOrigin))
+                        CheckBindingPrefix(ownerOrigin, o, actualBindings);
+                }
+                References(o.ContextIds, contexts, "origin context", o.Id);
                 // Connections are declared in the containing module while their
                 // actual endpoints can enter a generated child. One real endpoint
                 // must justify the complete structural prefix, never a mixture
@@ -430,11 +455,11 @@ namespace CSharpHDL.Model
                 {
                     Check(); var origin = origins[element.Id]; var owner = model.Instances.Single(i => i.Instance == element.Instance); var ownerOrigin = origins[owner.Id];
                     if (!(element is IrInstance) && !origin.ContextIds.Take(ownerOrigin.ContextIds.Count).SequenceEqual(ownerOrigin.ContextIds, StringComparer.Ordinal)) Error("InvalidOrigin", "Every element retains its instance's complete structural origin prefix.", origin.Id, origin.Source);
-                    if (MemoryProfile && !(element is IrInstance)) BindingPrefix(ownerOrigin, origin);
+                    if (MemoryProfile && !M17 && !(element is IrInstance)) BindingPrefix(ownerOrigin, origin);
                     if (!(element is IrInstance) || element.Instance == model.Root) continue;
                     int slash = element.Instance.LastIndexOf('/'); var parent = model.Instances.Single(i => i.Instance == element.Instance.Substring(0, slash)); var parentOrigin = origins[parent.Id];
                     if (!origin.ContextIds.Take(parentOrigin.ContextIds.Count).SequenceEqual(parentOrigin.ContextIds, StringComparer.Ordinal)) Error("InvalidOrigin", "Child instances retain the full parent context prefix.", origin.Id, origin.Source);
-                    if (MemoryProfile) BindingPrefix(parentOrigin, origin);
+                    if (MemoryProfile && !M17) BindingPrefix(parentOrigin, origin);
                     var parts = element.Instance.Substring(slash + 1).Split('~'); int at = 1;
                     if (!Identifier(parts[0])) { Error("InvalidOrigin", "Instance segment has no bound identifier.", origin.Id, origin.Source); continue; }
                     if (parts.Length > at && parts[at] == "b")
@@ -457,7 +482,7 @@ namespace CSharpHDL.Model
                 {
                     Check(); var origin = origins[aggregate.Id]; var ownerOrigin = origins[aggregate.InstanceId];
                     if (!origin.ContextIds.Take(ownerOrigin.ContextIds.Count).SequenceEqual(ownerOrigin.ContextIds, StringComparer.Ordinal)) Error("InvalidOrigin", "Every aggregate retains its instance's complete structural origin prefix.", origin.Id, origin.Source);
-                    if (MemoryProfile) BindingPrefix(ownerOrigin, origin);
+                    if (MemoryProfile && !M17) BindingPrefix(ownerOrigin, origin);
                     if (aggregate.Kind != StructuredAggregateKind.Array) continue;
                     Check(); var declarations = constructs.Values.Where(c => c.Kind == StructuredConstructKind.Array && c.OwnerId == aggregate.InstanceId && c.DeclarationKey == aggregate.DeclarationKey).ToArray();
                     if (declarations.Length != 1 || !evaluations.ContainsKey(declarations[0].Id) || evaluations[declarations[0].Id].Count != aggregate.ArrayLength)
@@ -467,10 +492,22 @@ namespace CSharpHDL.Model
                     { Check(); if (!origins[leaf.StorageId].ContextIds.Any(id => contexts[id].ConstructId == construct.Id && contexts[id].Index == leaf.Index)) Error("InvalidOrigin", "Array leaf lacks its actual source-index context.", leaf.StorageId, aggregate.Source); }
                 }
             }
+            private string BindingOwner(IrElement element, StructuredAggregate aggregate, IReadOnlyDictionary<string, string> instanceIds)
+            {
+                if (element == null) return aggregate.InstanceId;
+                if (!(element is IrInstance)) return instanceIds[element.Instance];
+                if (element.Instance == model.Root) return null;
+                int parentEnd = element.Instance.LastIndexOf('/');
+                return instanceIds[element.Instance.Substring(0, parentEnd)];
+            }
             private void BindingPrefix(StructuredElementOrigin owner, StructuredElementOrigin origin)
             {
                 var actual = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var id in origin.BindingIds) { Check(); actual.Add(id); }
+                CheckBindingPrefix(owner, origin, actual);
+            }
+            private void CheckBindingPrefix(StructuredElementOrigin owner, StructuredElementOrigin origin, HashSet<string> actual)
+            {
                 foreach (var id in owner.BindingIds)
                 { Check(); if (!actual.Contains(id)) Error("InvalidOrigin", "Every M16 element/aggregate retains its complete actual instance/parent binding closure.", origin.Id, origin.Source); }
             }

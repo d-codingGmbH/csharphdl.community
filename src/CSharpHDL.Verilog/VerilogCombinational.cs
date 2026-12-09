@@ -76,7 +76,16 @@ public static class VerilogCombinational
         private void Check(IrElement at,long count=1)
         {
             if(token.IsCancellationRequested)throw Error("Canceled","Combinational lowering canceled.",at,VerilogStatus.Canceled);
-            if(count>workLimit-work||elapsed.ElapsedMilliseconds>Limit("maxLoweringMilliseconds"))throw Error("CombinationalWork","Combinational lowering exceeded its finite work/time budget.",at,VerilogStatus.ResourceLimit);
+            if (!IrProfile.IsM17(input.Model.Profile) && (count>workLimit-work||elapsed.ElapsedMilliseconds>Limit("maxLoweringMilliseconds")))
+                throw Error("CombinationalWork","Combinational lowering exceeded its finite work/time budget.",at,VerilogStatus.ResourceLimit);
+            if (IrProfile.IsM17(input.Model.Profile))
+            {
+                if (count < 0 || count > workLimit - work)
+                    throw Error("CombinationalWork", $"Verilog combinational lowering for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its work limit of {workLimit} units (used {work}, requested {count}, elapsed {elapsed.ElapsedMilliseconds} ms).", at, VerilogStatus.ResourceLimit);
+                int milliseconds = Limit("maxLoweringMilliseconds");
+                if (milliseconds > 0 && elapsed.ElapsedMilliseconds > milliseconds)
+                    throw Error("CombinationalDeadline", $"Verilog combinational lowering for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its explicit limit of {milliseconds} ms after {elapsed.ElapsedMilliseconds} ms.", at, VerilogStatus.ResourceLimit);
+            }
             work+=count;
         }
         private void Append(string data,IrElement at,string kind)

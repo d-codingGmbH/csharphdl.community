@@ -68,10 +68,23 @@ public sealed partial class VhdlEmitter : IVhdlEmitter
             throw new VhdlContractException("ExportRequest", "Explicit admitted M17 VHDL export required.");
         if (CanonicalJson.Canonical(VhdlNativeWire.Identity(request.Data)) != CanonicalJson.Canonical(model.Identity))
             throw new VhdlContractException("ForeignContext", "M17 request differs from its admitted native/options context.", VhdlStatus.ForeignContext);
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); deadline.CancelAfter(model.Configuration.GetProperty("limits").GetProperty("maxLoweringMilliseconds").GetInt32());
+        int milliseconds = model.Configuration.GetProperty("limits").GetProperty("maxLoweringMilliseconds").GetInt32();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var elapsed = Stopwatch.StartNew();
+        if (milliseconds > 0) deadline.CancelAfter(milliseconds);
+        string module = model.Model.Metadata.Configuration.RootMetadataName;
+        var root = model.Model.Instances.Single(i => i.Instance == model.Model.Root);
+        VhdlAdmissionException Stopped(string? elementId, string? instance, IrSource? source)
+            => cancellationToken.IsCancellationRequested
+                ? new("Canceled", $"VHDL emission for {module} was canceled by the caller after {elapsed.ElapsedMilliseconds} ms.", VhdlStatus.Canceled, elementId, instance, source)
+                : new("EmissionDeadline", $"VHDL emission for {module} exceeded its explicit limit of {milliseconds} ms after {elapsed.ElapsedMilliseconds} ms.", VhdlStatus.ResourceLimit, elementId, instance, source);
         try { return new Assembly(model, request, deadline.Token, m17: true).Run(); }
-        catch (VhdlAdmissionException e) when (e.Status == VhdlStatus.Canceled && !cancellationToken.IsCancellationRequested)
-        { throw new VhdlAdmissionException("EmissionDeadline", "Complete M17 VHDL assembly exceeded its deadline.", VhdlStatus.ResourceLimit, e.ElementId, e.Instance, e.OriginalSource); }
+        catch (VhdlAdmissionException e) when (e.Status == VhdlStatus.Canceled && deadline.IsCancellationRequested)
+        { throw Stopped(e.ElementId, e.Instance, e.OriginalSource); }
+        catch (VhdlContractException e) when (e.Status == VhdlStatus.Canceled && deadline.IsCancellationRequested)
+        { throw Stopped(root.Id, root.Instance, root.Source); }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        { throw Stopped(root.Id, root.Instance, root.Source); }
         catch (ProtocolContractException e) when (e.Code == "PayloadLimit")
         { throw new VhdlAdmissionException("EmissionRecordBudget", "Complete M17 map/manifest exceeds its encoding cap.", VhdlStatus.ResourceLimit, model.Model.Id, model.Model.Root, model.Model.Instances.Single(i => i.Instance == model.Model.Root).Source); }
     }
@@ -111,6 +124,31 @@ public sealed partial class VhdlEmitter : IVhdlEmitter
         return new Assembly(model, request, deadline.Token, m30: true).Run();
     }
 
+    private const string VectorSubtract = """
+        function chdl_vector_subtract(a, b : std_ulogic_vector) return std_ulogic_vector is
+            variable result : std_ulogic_vector(a'range);
+        begin
+            if is_x(a) or is_x(b) then
+                result := (others => 'X');
+                return result;
+            end if;
+            return std_ulogic_vector(unsigned(a) - unsigned(b));
+        end function;
+        """;
+
+    private const string VectorOrdering = """
+        function chdl_vector_less(a, b : std_ulogic_vector; signed_values : boolean) return std_ulogic is
+        begin
+            if is_x(a) or is_x(b) then
+                return 'X';
+            end if;
+            if signed_values then
+                return chdl_bool(signed(a) < signed(b));
+            end if;
+            return chdl_bool(unsigned(a) < unsigned(b));
+        end function;
+        """;
+
     private sealed class Assembly(VerifiedVhdlModel input, VhdlDocument request, CancellationToken token, bool m15 = false, bool m16 = false, bool m17 = false, bool m30 = false)
     {
         private readonly bool extended = m15 || m16 || m17 || m30;
@@ -126,7 +164,14 @@ public sealed partial class VhdlEmitter : IVhdlEmitter
         private void Check(long amount = 1)
         {
             if (token.IsCancellationRequested) throw Error("Canceled", "Complete VHDL assembly canceled.", VhdlStatus.Canceled);
-            if (amount < 0 || amount > Limit("maxLoweringWork") - work || timer.ElapsedMilliseconds > Limit("maxLoweringMilliseconds")) throw Error("EmissionWork", "Complete VHDL assembly exceeds its work/time cap.");
+            int maximum = Limit("maxLoweringWork");
+            if (!m17 && (amount > maximum - work || timer.ElapsedMilliseconds > Limit("maxLoweringMilliseconds")))
+                throw Error("EmissionWork", "Complete VHDL assembly exceeds its work/time cap.");
+            if (amount < 0 || amount > maximum - work)
+                throw Error("EmissionWork", $"VHDL emission for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its work limit of {maximum} units (used {work}, requested {amount}, elapsed {timer.ElapsedMilliseconds} ms).");
+            int milliseconds = Limit("maxLoweringMilliseconds");
+            if (milliseconds > 0 && timer.ElapsedMilliseconds > milliseconds)
+                throw Error("EmissionDeadline", $"VHDL emission for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its explicit limit of {milliseconds} ms after {timer.ElapsedMilliseconds} ms.");
             work += amount;
         }
         private void Add(IrElement e, string key, string file, int start, int end, int column, IrSource? source = null)
@@ -134,7 +179,11 @@ public sealed partial class VhdlEmitter : IVhdlEmitter
         private void Append(string value, IrElement? e = null, string? key = null)
         {
             int size = Encoding.UTF8.GetByteCount(value); Check(size + 1L);
-            if (size > Limit("maxGeneratedBytes") - bytes) throw Error("EmissionBytes", "Complete helper/root bytes exceed their aggregate cap.");
+            int cap = Limit("maxGeneratedBytes");
+            if (size > cap - bytes)
+                throw Error("EmissionBytes", m17
+                    ? $"VHDL emission for {input.Model.Metadata.Configuration.RootMetadataName} would require {(long)bytes + size} bytes against a limit of {cap} bytes."
+                    : "Complete helper/root bytes exceed their aggregate cap.");
             int start = line; output.Append(value); line += value.Count(c => c == '\n'); bytes += size;
             if (e is not null) Add(e, key ?? input.Plan.Symbols[e.Id], input.Plan.File, start, line - 1, Encoding.UTF8.GetByteCount(value.TrimEnd('\n').Split('\n')[^1]) + 1);
         }
@@ -196,6 +245,10 @@ public sealed partial class VhdlEmitter : IVhdlEmitter
                 Append("  " + p.Name + ": " + (p.Port == VhdlPortDirection.Input ? "in " : "out ") + VhdlExpressions.TypeText(p.Original.Type) + " := " + VhdlExpressions.Literal(p.Original.Type, p.Original.Initial ?? new string('X', p.Original.Type.Width)) + ";\n", p.Original);
             Append("  " + VhdlLayout.ObservationPort + ": out std_ulogic_vector(" + (observationWidth - 1).ToString(CultureInfo.InvariantCulture) + " downto 0) := (others=>'X')\n);\nend entity;\n");
             Append(context + "architecture rtl of " + input.Plan.EntityName + " is\n");
+            if (m17 && input.Model.Expressions.Any(e => e.Op == IrOp.Subtract))
+                Append(VectorSubtract + "\n");
+            if (m17 && input.Model.Expressions.Any(e => e.Op is IrOp.LessThan or IrOp.GreaterThanOrEqual))
+                Append(VectorOrdering + "\n");
             if (fixedPoint)
             {
                 var expressions = input.Model.Expressions.ToDictionary(e => e.Id, StringComparer.Ordinal);

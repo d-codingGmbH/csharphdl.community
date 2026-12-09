@@ -34,12 +34,24 @@ public static class VhdlSequential
         int cap = maxBytes ?? Limit("maxGeneratedBytes"); long workCap = maxWork ?? Limit("maxLoweringWork");
         var root = input.Model.Instances.Single(i => i.Instance == input.Model.Root);
         if (cap < 1 || cap > Limit("maxGeneratedBytes") || workCap < 1 || workCap > Limit("maxLoweringWork")) throw Error("SequentialBudget", "Remaining sequential caps must fit the admitted request.", root, VhdlStatus.ResourceLimit);
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(Limit("maxLoweringMilliseconds"));
+        bool m17 = IrProfile.IsM17(input.Model.Profile);
+        int milliseconds = Limit("maxLoweringMilliseconds");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        if (milliseconds > 0) deadline.CancelAfter(milliseconds);
         var timer = Stopwatch.StartNew(); var declarations = new StringBuilder(); var regions = new List<VhdlRtlRegion>(); var initial = new Dictionary<string,VhdlValue>(StringComparer.Ordinal); long work = 0; int bytes = 0, line = 1;
         void Check(IrElement e, long amount = 1)
         {
             if (token.IsCancellationRequested) throw Error("Canceled", "Sequential lowering canceled.", e, VhdlStatus.Canceled);
-            if (deadline.IsCancellationRequested || timer.ElapsedMilliseconds > Limit("maxLoweringMilliseconds") || amount > workCap - work) throw Error("SequentialWork", "Complete sequential lowering exceeds its finite work/time cap.", e, VhdlStatus.ResourceLimit);
+            if (!m17 && (deadline.IsCancellationRequested || timer.ElapsedMilliseconds > milliseconds || amount > workCap - work))
+                throw Error("SequentialWork", "Complete sequential lowering exceeds its finite work/time cap.", e, VhdlStatus.ResourceLimit);
+            if (m17)
+            {
+                string module = input.Model.Metadata.Configuration.RootMetadataName;
+                if (deadline.IsCancellationRequested)
+                    throw Error("SequentialDeadline", $"VHDL sequential lowering for {module} exceeded its explicit limit of {milliseconds} ms after {timer.ElapsedMilliseconds} ms.", e, VhdlStatus.ResourceLimit);
+                if (amount < 0 || amount > workCap - work)
+                    throw Error("SequentialWork", $"VHDL sequential lowering for {module} exceeded its work limit of {workCap} units (used {work}, requested {amount}, elapsed {timer.ElapsedMilliseconds} ms).", e, VhdlStatus.ResourceLimit);
+            }
             work += amount;
         }
         foreach (var b in input.Plan.Storage.Values.Where(s => !s.IsAlias && s.Original.Kind == IrStorageKind.Register).OrderBy(s => s.CanonicalId, StringComparer.Ordinal))
@@ -51,7 +63,7 @@ public static class VhdlSequential
             if (size > cap - bytes) throw Error("SequentialBytes", "Complete initialization exceeds its byte cap.", b.Original, VhdlStatus.ResourceLimit);
             declarations.Append(data); bytes += size; regions.Add(new(b.Original.Id, b.Original.Instance, b.Original.Initial is null ? "UnknownInitialization" : "SourceInitialization", b.Original.Source, line, line, size)); line++;
         }
-        bool m17 = IrProfile.IsM17(input.Model.Profile); bool m16 = IrProfile.IsM16(input.Model.Profile) || m17;
+        bool m16 = IrProfile.IsM16(input.Model.Profile) || m17;
         if (m16)
         {
             Check(root, VhdlMemory.Work(input.Model));

@@ -26,8 +26,8 @@ namespace CSharpHDL.Model
                 if (bank == null) throw Invalid(bank);
                 return Derive(model, bank, budget);
             }
-            catch (NativeBudgetException)
-            { throw new InvalidIrException(new[] { new IrFinding("ResourceLimit", "M17 projection construction exceeded its selected finite budget.", bank?.Id ?? "", bank?.Source) }); }
+            catch (NativeBudgetException error)
+            { throw new InvalidIrException(new[] { error.Finding(model, "register projection") }); }
         }
 
         internal static string Reconcile(HardwareModel model, NativeRegisterBank bank, string submittedJson, NativeAuditBudget budget)

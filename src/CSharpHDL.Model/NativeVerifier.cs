@@ -7,7 +7,23 @@ using System.Threading;
 
 namespace CSharpHDL.Model
 {
-    internal sealed class NativeBudgetException : Exception { }
+    internal sealed class NativeBudgetException : Exception
+    {
+        private readonly string counter;
+        private readonly long used, charge, maximum;
+
+        internal NativeBudgetException(string counter, long used, long charge, long maximum)
+        { this.counter = counter; this.used = used; this.charge = charge; this.maximum = maximum; }
+
+        internal IrFinding Finding(HardwareModel model, string phase)
+        {
+            var root = model.Instances.FirstOrDefault(instance => instance.Instance == model.Root);
+            string top = model.Metadata?.Configuration?.RootMetadataName ?? root?.Key ?? model.Root;
+            string message = FormattableString.Invariant(
+                $"M17 whole-model verification for {top} exceeded {counter} during {phase} (used {used}, attempted charge {charge}, maximum {maximum}).");
+            return new IrFinding("ResourceLimit", message, model.Id, root?.Source);
+        }
+    }
     internal sealed class NativeAuditBudget
     {
         private readonly CancellationToken token; private readonly long maxWork, maxProducer;
@@ -22,10 +38,19 @@ namespace CSharpHDL.Model
             // included before the three audit passes share this ledger.
             work += producer;
         }
-        internal void Check(long count = 1)
-        { token.ThrowIfCancellationRequested(); if (count < 0 || producer > maxProducer || work > maxWork || count > maxProducer - producer || count > maxWork - work) throw new NativeBudgetException(); producer += count; work += count; }
-        internal void Text(long count)
-        { token.ThrowIfCancellationRequested(); if (count < 0 || producer > maxProducer || work > maxWork || count > maxWork - work) throw new NativeBudgetException(); work += count; }
+        internal void Check(long count = 1) => Charge(count, count);
+        internal void Text(long count) => Charge(0, count);
+
+        private void Charge(long producerCharge, long workCharge)
+        {
+            token.ThrowIfCancellationRequested();
+            if (producerCharge < 0 || producerCharge > maxProducer - producer)
+                throw new NativeBudgetException(nameof(NativeLimits.MaxProducerWork), producer, producerCharge, maxProducer);
+            if (workCharge < 0 || workCharge > maxWork - work)
+                throw new NativeBudgetException(nameof(NativeLimits.MaxDecodedWork), work, workCharge, maxWork);
+            producer += producerCharge;
+            work += workCharge;
+        }
     }
 
     internal static class NativeVerifier
@@ -46,8 +71,12 @@ namespace CSharpHDL.Model
             // M15 WorkCount is exactly ItemCount plus decoded text lengths;
             // copies have their separate producer ledger and do not add text.
             long scalarText = model.Metadata.WorkCount - model.Metadata.ItemCount;
-            if (items > l.MaxCatalogItems || decoded + producer > l.MaxDecodedWork || producer > l.MaxProducerWork || scalarText + model.MemoryMetadata.TextCharacters + r.TextCharacters > l.MaxTextCharacters || r.Banks.Count > l.MaxBanks || r.Artifacts.Count > l.MaxArtifacts || r.Words.Count > (long)l.MaxBanks * l.MaxWordsPerBank || r.Contracts.Count > l.MaxBanks)
-                return Fail("ResourceLimit", "Composed M17 catalog records, text, work, banks or words exceed selected limits before indexing.");
+            if (producer > l.MaxProducerWork)
+                return new[] { new NativeBudgetException(nameof(l.MaxProducerWork), 0, producer, l.MaxProducerWork).Finding(model, "catalog preflight") };
+            if (decoded + producer > l.MaxDecodedWork)
+                return new[] { new NativeBudgetException(nameof(l.MaxDecodedWork), 0, decoded + producer, l.MaxDecodedWork).Finding(model, "catalog preflight") };
+            if (items > l.MaxCatalogItems || scalarText + model.MemoryMetadata.TextCharacters + r.TextCharacters > l.MaxTextCharacters || r.Banks.Count > l.MaxBanks || r.Artifacts.Count > l.MaxArtifacts || r.Words.Count > (long)l.MaxBanks * l.MaxWordsPerBank || r.Contracts.Count > l.MaxBanks)
+                return Fail("ResourceLimit", "Composed M17 catalog records, text, banks or words exceed selected limits before indexing.");
             long generated = 0, sourceChars = 0;
             foreach (var a in r.Artifacts) { token.ThrowIfCancellationRequested(); generated += a.Utf8ByteLength; if (a.Utf8ByteLength > l.MaxGeneratedFileBytes || generated > l.MaxGeneratedTotalBytes) return Fail("ResourceLimit", "Generated source bytes exceed selected limits."); }
             foreach (var f in model.Sources) { token.ThrowIfCancellationRequested(); sourceChars += f.Utf16Length; if (f.Utf16Length > l.MaxSourceFileBytes || sourceChars > l.MaxSourceCatalogCharacters) return Fail("ResourceLimit", "Source catalog characters exceed the selected cap; actual byte bounds additionally belong to the source producer."); }
@@ -71,8 +100,15 @@ namespace CSharpHDL.Model
         }
         internal static IReadOnlyList<IrFinding> Verify(HardwareModel model, CancellationToken token, IrVerificationLimits requested, NativeAuditBudget budget = null)
         {
-            try { return new Audit(model, token, budget ?? new NativeAuditBudget(model, token)).Run(); }
-            catch (NativeBudgetException) { return new[] { new IrFinding("ResourceLimit", "Composed M17 verification exceeds the selected work/copy budget.", model.Id, model.Instances.FirstOrDefault()?.Source) }; }
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                // The required empty catalog still passes preflight. There are no
+                // register rows, decoder paths or generated associations to check.
+                if (model.RegisterMetadata.RowCount == 0) return Array.Empty<IrFinding>();
+                return new Audit(model, token, budget ?? new NativeAuditBudget(model, token)).Run();
+            }
+            catch (NativeBudgetException error) { return new[] { error.Finding(model, "register audit") }; }
             catch (InvalidIrException e) { return e.Findings; }
             catch (Exception e) when (e is ArgumentException || e is FormatException || e is OverflowException || e is EncoderFallbackException)
             { return new[] { new IrFinding("InvalidRegisterDeclaration", "Malformed register catalog encoding or value.", model.Id, model.Instances.FirstOrDefault()?.Source) }; }

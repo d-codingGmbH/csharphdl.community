@@ -92,6 +92,7 @@ namespace CSharpHDL
         public static Bits<TWidth> operator |(Bits<TWidth> left, Bits<TWidth> right) => throw new DescriptionOnlyException();
         public static Bits<TWidth> operator ^(Bits<TWidth> left, Bits<TWidth> right) => throw new DescriptionOnlyException();
         public static Bits<TWidth> operator +(Bits<TWidth> left, Bits<TWidth> right) => throw new DescriptionOnlyException();
+        public static Bits<TWidth> operator -(Bits<TWidth> left, Bits<TWidth> right) => throw new DescriptionOnlyException();
         public static Bits<TWidth> operator ~(Bits<TWidth> value) => throw new DescriptionOnlyException();
     }
     public readonly struct SignedBits<TWidth> : IHardwareValue where TWidth : struct, IWidth
@@ -100,6 +101,7 @@ namespace CSharpHDL
         public static SignedBits<TWidth> operator |(SignedBits<TWidth> left, SignedBits<TWidth> right) => throw new DescriptionOnlyException();
         public static SignedBits<TWidth> operator ^(SignedBits<TWidth> left, SignedBits<TWidth> right) => throw new DescriptionOnlyException();
         public static SignedBits<TWidth> operator +(SignedBits<TWidth> left, SignedBits<TWidth> right) => throw new DescriptionOnlyException();
+        public static SignedBits<TWidth> operator -(SignedBits<TWidth> left, SignedBits<TWidth> right) => throw new DescriptionOnlyException();
         public static SignedBits<TWidth> operator ~(SignedBits<TWidth> value) => throw new DescriptionOnlyException();
     }
 

@@ -56,11 +56,12 @@ namespace CSharpHDL.Model
             FixedPointContractDigest, NativeContract + ";fixed=integer;round=before-overflow;unknown=all-X");
         private static readonly IReadOnlyList<string> inheritedOperations = Array.AsReadOnly(new[] { "Literal", "Read", "Q", "Local", "Not", "And", "Or", "Xor", "Add", "Equal", "ExactEqual", "Mux", "Is0", "Is1", "IsX", "IsZ", "Slice", "Concat", "ZeroExtend", "SignExtend", "Truncate", "AsSigned", "AsUnsigned" });
         private static readonly IReadOnlyList<string> m15Operations = Array.AsReadOnly(inheritedOperations.Concat(new[] { "MultiplyFull", "MultiplyNarrow", "ShiftLeft", "LogicalShiftRight", "ArithmeticShiftRight" }).ToArray());
+        private static readonly IReadOnlyList<string> m17Operations = Array.AsReadOnly(m15Operations.Concat(new[] { "Subtract", "LessThan", "GreaterThanOrEqual" }).ToArray());
         private static readonly IReadOnlyList<string> m31Operations = Array.AsReadOnly(m15Operations.Concat(new[] { "BinaryToLogic4", "BinaryToStdLogic9", "Logic4ToBinary", "Logic4ToStdLogic9", "StdLogic9ToBinary", "StdLogic9ToLogic4" }).ToArray());
         private static readonly IReadOnlyList<string> fixedPointOperations = Array.AsReadOnly(inheritedOperations.Concat(
             new[] { "FixedAdd", "FixedSubtract", "FixedMultiply", "FixedConvert" }).ToArray());
         private static readonly IReadOnlyList<string> unsupportedOperations = Array.AsReadOnly(new string[0]);
-        public IReadOnlyList<string> Operations => IsFixedPoint(this) ? fixedPointOperations : IsM31(this) ? m31Operations : IsM15(this) || IsM16(this) || IsM17(this) || IsM30(this) ? m15Operations : Same(this, Current) || IsAsyncRegisterReset(this) ? inheritedOperations : unsupportedOperations;
+        public IReadOnlyList<string> Operations => IsFixedPoint(this) ? fixedPointOperations : IsM31(this) ? m31Operations : IsM17(this) ? m17Operations : IsM15(this) || IsM16(this) || IsM30(this) ? m15Operations : Same(this, Current) || IsAsyncRegisterReset(this) ? inheritedOperations : unsupportedOperations;
         public static bool IsSupported(IrProfile profile) => Same(profile, Current) || Same(profile, M15) || Same(profile, M16) || Same(profile, M17) || Same(profile, M30) || Same(profile, M31) || IsAsyncRegisterReset(profile) || IsFixedPoint(profile);
         public static bool IsFixedPoint(IrProfile profile) => Same(profile, FixedPoint);
         public static bool IsAsyncRegisterReset(IrProfile profile) => Same(profile, AsyncRegisterReset);
@@ -143,7 +144,7 @@ namespace CSharpHDL.Model
         public string TypeId { get; }
     }
 
-    public enum IrOp { Literal, Read, Q, Local, Not, And, Or, Xor, Add, Equal, ExactEqual, Mux, Is0, Is1, IsX, IsZ, Slice, Concat, ZeroExtend, SignExtend, Truncate, AsSigned, AsUnsigned, MultiplyFull, MultiplyNarrow, ShiftLeft, LogicalShiftRight, ArithmeticShiftRight, BinaryToLogic4, BinaryToStdLogic9, Logic4ToBinary, Logic4ToStdLogic9, StdLogic9ToBinary, StdLogic9ToLogic4, FixedAdd, FixedSubtract, FixedMultiply, FixedConvert }
+    public enum IrOp { Literal, Read, Q, Local, Not, And, Or, Xor, Add, Equal, ExactEqual, Mux, Is0, Is1, IsX, IsZ, Slice, Concat, ZeroExtend, SignExtend, Truncate, AsSigned, AsUnsigned, MultiplyFull, MultiplyNarrow, ShiftLeft, LogicalShiftRight, ArithmeticShiftRight, BinaryToLogic4, BinaryToStdLogic9, Logic4ToBinary, Logic4ToStdLogic9, StdLogic9ToBinary, StdLogic9ToLogic4, FixedAdd, FixedSubtract, FixedMultiply, FixedConvert, Subtract, LessThan, GreaterThanOrEqual }
     public sealed class IrExpression : IrElement
     {
         public IrExpression(string instance, string key, IrSource source, string process, IrOp op, IrType type,

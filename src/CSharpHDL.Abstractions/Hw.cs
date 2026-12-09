@@ -32,6 +32,12 @@ namespace CSharpHDL
         public static T Xor<T>(T a, T b) where T : struct, IHardwareValue => throw new DescriptionOnlyException();
         public static Bits<W> Add<W>(Bits<W> a, Bits<W> b) where W : struct, IWidth => throw new DescriptionOnlyException();
         public static SignedBits<W> Add<W>(SignedBits<W> a, SignedBits<W> b) where W : struct, IWidth => throw new DescriptionOnlyException();
+        public static Bits<W> Subtract<W>(Bits<W> a, Bits<W> b) where W : struct, IWidth => throw new DescriptionOnlyException();
+        public static SignedBits<W> Subtract<W>(SignedBits<W> a, SignedBits<W> b) where W : struct, IWidth => throw new DescriptionOnlyException();
+        public static Logic4 UnsignedLessThan<W>(Bits<W> a, Bits<W> b) where W : struct, IWidth => throw new DescriptionOnlyException();
+        public static Logic4 UnsignedGreaterThanOrEqual<W>(Bits<W> a, Bits<W> b) where W : struct, IWidth => throw new DescriptionOnlyException();
+        public static Logic4 SignedLessThan<W>(SignedBits<W> a, SignedBits<W> b) where W : struct, IWidth => throw new DescriptionOnlyException();
+        public static Logic4 SignedGreaterThanOrEqual<W>(SignedBits<W> a, SignedBits<W> b) where W : struct, IWidth => throw new DescriptionOnlyException();
         public static Logic4 Equal<T>(T a, T b) where T : struct, IHardwareValue => throw new DescriptionOnlyException();
         public static Logic4 ExactEqual<T>(T a, T b) where T : struct, IHardwareValue => throw new DescriptionOnlyException();
         public static T Mux<T>(Logic4 select, T whenOne, T whenZero) where T : struct, IHardwareValue => throw new DescriptionOnlyException();

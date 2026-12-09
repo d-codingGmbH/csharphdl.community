@@ -58,10 +58,12 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
         if (request.Schema != "chdl.verilog.request.v4") throw new VerilogContractException("RequestSchema", "An explicit validated M17 export request is required.");
         if (!IrProfile.IsM17(model.Profile)) throw new VerilogContractException("NativeProfile", "The exact M17 native tuple is required.", VerilogStatus.UnsupportedModel);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(request.Data.GetProperty("configuration").GetProperty("limits").GetProperty("maxLoweringMilliseconds").GetInt32());
+        int milliseconds = request.Data.GetProperty("configuration").GetProperty("limits").GetProperty("maxLoweringMilliseconds").GetInt32();
+        if (milliseconds > 0) deadline.CancelAfter(milliseconds);
         var planner = new Planner(model, currentSources, request, deadline.Token, cancellationToken, m17: true);
         try { return planner.Run(); }
-        catch (OperationCanceledException) { throw planner.Stop(); }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested) { throw planner.Stop(); }
+        catch (VerilogContractException e) when (e.Status == VerilogStatus.Canceled && deadline.IsCancellationRequested) { throw planner.Stop(); }
         catch (ProtocolContractException e) when (e.Code == "PayloadLimit") { throw planner.PlanSize(); }
     }
 
@@ -146,7 +148,14 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
 
         internal Planner(HardwareModel model, IReadOnlyDictionary<string, IrSourceFile> current, VerilogDocument request, CancellationToken token, CancellationToken userToken, bool m15 = false, bool m16 = false, bool m17 = false, bool m30 = false, bool m31 = false, VerilogExportEnvelope? envelope = null, bool asyncReset = false, bool fixedPoint = false)
         { this.asyncReset = asyncReset; this.fixedPoint = fixedPoint; this.model = model; this.current = current; this.request = request; this.token = token; this.userToken = userToken; this.m15 = m15 || m16 || m17 || m30 || m31; this.m16 = m16 || m17; this.m17 = m17; this.m30 = m30; this.m31 = m31; this.envelope = m31 ? envelope ?? VerilogExportEnvelope.M31 : null; limits = request.Data.GetProperty("configuration").GetProperty("limits"); }
-        internal VerilogAdmissionException Stop() => Error(userToken.IsCancellationRequested ? "Canceled" : "PlanningDeadline", "Model planning canceled or exceeded its deadline.", userToken.IsCancellationRequested ? VerilogStatus.Canceled : VerilogStatus.ResourceLimit);
+        internal VerilogAdmissionException Stop()
+        {
+            if (!m17) return Error(userToken.IsCancellationRequested ? "Canceled" : "PlanningDeadline", "Model planning canceled or exceeded its deadline.", userToken.IsCancellationRequested ? VerilogStatus.Canceled : VerilogStatus.ResourceLimit);
+            string module = model.Metadata.Configuration.RootMetadataName;
+            if (userToken.IsCancellationRequested)
+                return Error("Canceled", $"Verilog admission for {module} was canceled by the caller after {elapsed.ElapsedMilliseconds} ms.", VerilogStatus.Canceled);
+            return Error("PlanningDeadline", $"Verilog admission for {module} exceeded its explicit limit of {Limit("maxLoweringMilliseconds")} ms after {elapsed.ElapsedMilliseconds} ms.", VerilogStatus.ResourceLimit);
+        }
         internal VerilogAdmissionException PlanSize() => Error("PlanEncodingBudget", "Canonical plan encoding exceeds its finite byte budget.", VerilogStatus.ResourceLimit);
         private int Limit(string name) => limits.GetProperty(name).GetInt32();
         private VerilogAdmissionException Error(string code, string message, VerilogStatus status = VerilogStatus.UnsupportedModel, IrElement? at = null)
@@ -157,8 +166,14 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
         private void Charge(long count)
         {
             if (token.IsCancellationRequested) throw Stop();
-            if (count < 0 || count > Limit("maxLoweringWork") - work || elapsed.ElapsedMilliseconds > Limit("maxLoweringMilliseconds"))
+            int maximum = Limit("maxLoweringWork");
+            if (!m17 && (count < 0 || count > maximum - work || elapsed.ElapsedMilliseconds > Limit("maxLoweringMilliseconds")))
                 throw Error("PlanningBudget", "Model planning exceeded its finite work/time budget.", VerilogStatus.ResourceLimit);
+            if (count < 0 || count > maximum - work)
+                throw Error("PlanningBudget", $"Verilog admission for {model.Metadata.Configuration.RootMetadataName} exceeded its work limit of {maximum} units (used {work}, requested {count}, elapsed {elapsed.ElapsedMilliseconds} ms).", VerilogStatus.ResourceLimit);
+            int milliseconds = Limit("maxLoweringMilliseconds");
+            if (milliseconds > 0 && elapsed.ElapsedMilliseconds > milliseconds)
+                throw Stop();
             work += count;
         }
         private void Metadata(string? text, int max)
@@ -363,14 +378,16 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
             object TypeData(IrType type) => new { width = type.Width, signed = type.Signed, domain = type.Domain.ToString() };
             IEnumerable<IrStatement> StatementNodes(IEnumerable<IrStatement> body)
             { foreach (var statement in body) { yield return statement; foreach (var nested in StatementNodes(statement.WhenTrue)) yield return nested; foreach (var nested in StatementNodes(statement.WhenFalse)) yield return nested; } }
-            var shape = CanonicalJson.Parse(JsonSerializer.Serialize(new
+            var shapeData = new
             {
                 profile = fixedPoint ? VerilogWire.FixedPointProfile : asyncReset ? VerilogWire.AsyncResetProfile : m31 ? envelope!.Profile : m30 ? VerilogClockedWire.Profile : m17 ? VerilogNativeWire.Profile : m16 ? VerilogMemoryWire.Profile : m15 ? VerilogStructuredWire.Profile : VerilogWire.Profile, module, file, clock, symbols = symbols.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new { id = x.Key, name = x.Value }),
                 storage = bindings.Values.Select(b => new { b.Original.Id, kind = b.Original.Kind.ToString(), type = TypeData(b.Original.Type), initial = b.Original.Initial, b.Name, b.CanonicalId, b.CanonicalName, port = b.Port.ToString(), owner = b.Owner.ToString(), b.OwnerId }),
                 expressions = model.Expressions.OrderBy(e => e.Id, StringComparer.Ordinal).Select(e => new { e.Id, e.Process, op = e.Op.ToString(), type = TypeData(e.Type), arguments = e.Arguments, e.Target, e.Bits, e.High, e.Low }),
                 processes = model.Processes.OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => new { p.Id, kind = p.Kind.ToString(), trigger = p.Trigger.ToString(), p.Clock, locals = p.Locals.OrderBy(l => l.Id, StringComparer.Ordinal).Select(l => new { l.Id, type = TypeData(l.Type) }), body = p.Body.Select(s => s.Id), statements = StatementNodes(p.Body).OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => new { s.Id, kind = s.Kind.ToString(), s.Value, s.Target, whenTrue = s.WhenTrue.Select(c => c.Id), whenFalse = s.WhenFalse.Select(c => c.Id) }) }),
                 connections = model.Connections.OrderBy(c => c.Id, StringComparer.Ordinal).Select(c => new { c.Id, c.From, c.To }), combinationalOrder = order
-            }), ReferenceEquals(envelope, VerilogExportEnvelope.M32) ? envelope!.DocumentBytes : 1048576);
+            };
+            var shape = m17 ? JsonSerializer.SerializeToElement(shapeData) :
+                CanonicalJson.Parse(JsonSerializer.Serialize(shapeData), ReferenceEquals(envelope, VerilogExportEnvelope.M32) ? envelope!.DocumentBytes : 1048576);
             if (m16)
             {
                 Charge(memoryPlans.Count);
@@ -379,6 +396,15 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
                 { id = m.Original.Id, m.Name, kind = m.Original.Kind.ToString(), depth = m.Original.Depth, type = TypeData(m.WordType),
                     readPortId = m.ReadPort.Id, writePortId = m.WritePort?.Id, imageId = m.Image.Id, collisionMode = m.ReadPort.CollisionMode?.ToString() })));
                 shape = JsonSerializer.SerializeToElement(shapeFields);
+            }
+            if (m17)
+            {
+                // The in-memory plan stays within the selected native-model
+                // document budget, independent of the legacy JSON reader.
+                long planBytes = VerilogNativeWire.PlanBytes(shape, token);
+                int cap = VerilogNativeWire.Limits.GetProperty("maxModelBytes").GetInt32();
+                if (planBytes > cap)
+                    throw Error("PlanEncodingBudget", $"Verilog admission for {model.Metadata.Configuration.RootMetadataName} measured {planBytes} canonical plan bytes against a limit of {cap} bytes.", VerilogStatus.ResourceLimit);
             }
             if(m30)
             {

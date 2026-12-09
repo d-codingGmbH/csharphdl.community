@@ -283,6 +283,7 @@ namespace CSharpHDL.Model
                 if (!Defined(e.Op) || !model.Profile.Operations.Contains(e.Op.ToString(), StringComparer.Ordinal)) { Error("UnsupportedExpression", "Unsupported operation for this profile.", e); return; }
                 int arity = e.Op == IrOp.Literal || e.Op == IrOp.Read || e.Op == IrOp.Q || e.Op == IrOp.Local ? 0 : e.Op == IrOp.Mux ? 3 :
                     e.Op == IrOp.And || e.Op == IrOp.Or || e.Op == IrOp.Xor || e.Op == IrOp.Add || e.Op == IrOp.Equal || e.Op == IrOp.ExactEqual || e.Op == IrOp.Concat ||
+                    e.Op == IrOp.Subtract || e.Op == IrOp.LessThan || e.Op == IrOp.GreaterThanOrEqual ||
                     e.Op == IrOp.MultiplyFull || e.Op == IrOp.MultiplyNarrow || e.Op == IrOp.ShiftLeft || e.Op == IrOp.LogicalShiftRight || e.Op == IrOp.ArithmeticShiftRight || (IrFixedPoint.IsOperation(e.Op) && e.Op != IrOp.FixedConvert) ? 2 : 1;
                 if (e.Arguments.Count != arity) { Error("InvalidExpression", "Wrong operand count.", e); return; }
                 var args = new List<IrExpression>();
@@ -331,8 +332,10 @@ namespace CSharpHDL.Model
                 {
                     case IrOp.Not: case IrOp.And: case IrOp.Or: case IrOp.Xor:
                         valid = args.All(x => x.Type.Equals(a)) && e.Type.Equals(a); break;
-                    case IrOp.Add:
+                    case IrOp.Add: case IrOp.Subtract:
                         valid = a.Domain == IrDomain.Bits4 && args.All(x => x.Type.Equals(a)) && e.Type.Equals(a); break;
+                    case IrOp.LessThan: case IrOp.GreaterThanOrEqual:
+                        valid = a.Domain == IrDomain.Bits4 && a.Equals(args[1].Type) && e.Type.Equals(IrType.Logic); break;
                     case IrOp.MultiplyFull: case IrOp.MultiplyNarrow:
                         valid = a.Domain == IrDomain.Bits4 && args[1].Type.Domain == IrDomain.Bits4 && e.Type.Domain == IrDomain.Bits4 &&
                             a.Signed == args[1].Type.Signed && e.Type.Signed == a.Signed &&

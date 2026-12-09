@@ -52,15 +52,31 @@ public static class VhdlCombinational
         private void Check(IrElement at, long amount = 1)
         {
             if (token.IsCancellationRequested) throw Error("Canceled", "Combinational lowering canceled.", at, VhdlStatus.Canceled);
-            if (amount < 0 || amount > workCap - work || timer.ElapsedMilliseconds > Limit("maxLoweringMilliseconds")) throw Error("CombinationalWork", "Complete process lowering exceeds its work/time cap.", at, VhdlStatus.ResourceLimit);
+            if (!IrProfile.IsM17(input.Model.Profile) && (amount < 0 || amount > workCap - work || timer.ElapsedMilliseconds > Limit("maxLoweringMilliseconds")))
+                throw Error("CombinationalWork", "Complete process lowering exceeds its work/time cap.", at, VhdlStatus.ResourceLimit);
+            if (IrProfile.IsM17(input.Model.Profile))
+            {
+                if (amount < 0 || amount > workCap - work)
+                    throw Error("CombinationalWork", $"VHDL combinational lowering for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its work limit of {workCap} units (used {work}, requested {amount}, elapsed {timer.ElapsedMilliseconds} ms).", at, VhdlStatus.ResourceLimit);
+                int milliseconds = Limit("maxLoweringMilliseconds");
+                if (milliseconds > 0 && timer.ElapsedMilliseconds > milliseconds)
+                    throw Error("CombinationalDeadline", $"VHDL combinational lowering for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its explicit limit of {milliseconds} ms after {timer.ElapsedMilliseconds} ms.", at, VhdlStatus.ResourceLimit);
+            }
             work += amount;
         }
         private void Append(string data, IrElement at, string kind)
         {
             Check(at); int size = Encoding.UTF8.GetByteCount(data);
-            if (size > cap - bytes) throw Error("CombinationalBytes", "Complete process lowering exceeds its byte cap.", at, VhdlStatus.ResourceLimit);
+            if (size > cap - bytes) throw ByteLimit(at, bytes + size, "Complete process lowering exceeds its byte cap.");
             int start = line; text.Append(data); bytes += size; line += data.Count(c => c == '\n');
             regions.Add(new(at.Id, at.Instance, kind, at.Source, start, line - 1, Encoding.UTF8.GetByteCount(data.TrimEnd('\n').Split('\n')[^1]) + 1));
+        }
+        private VhdlAdmissionException ByteLimit(IrElement at, long required, string legacyMessage)
+        {
+            string message = IrProfile.IsM17(input.Model.Profile)
+                ? $"VHDL process lowering for {input.Model.Metadata.Configuration.RootMetadataName} would require {required} bytes against its remaining output limit of {cap} bytes."
+                : legacyMessage;
+            return Error("CombinationalBytes", message, at, VhdlStatus.ResourceLimit);
         }
         internal VhdlCombinationalFragment Run()
         {
@@ -103,7 +119,7 @@ public static class VhdlCombinational
             void Part(StringBuilder target, List<VhdlRtlRegion> targetRegions, ref int cursor, string value, IrElement origin, string kind, IrSource? source = null)
             {
                 int size = Encoding.UTF8.GetByteCount(value); Check(origin, size + 1L); if (size + processBytes + bytes > cap)
-                    throw Error("CombinationalBytes", "Complete process buffers exceed the remaining byte cap.", origin, VhdlStatus.ResourceLimit);
+                    throw ByteLimit(origin, size + processBytes + bytes, "Complete process buffers exceed the remaining byte cap.");
                 processBytes += size;
                 int start = cursor; target.Append(value); cursor += value.Count(c => c == '\n');
                 targetRegions.Add(new(origin.Id, origin.Instance, kind, source ?? origin.Source, start, cursor - 1, Encoding.UTF8.GetByteCount(value.TrimEnd('\n').Split('\n')[^1]) + 1));

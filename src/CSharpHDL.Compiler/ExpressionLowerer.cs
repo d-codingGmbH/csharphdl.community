@@ -224,6 +224,15 @@ namespace CSharpHDL.Compiler
             if (options.IsM31 && api.IsM31Boundary(method)) return Boundary(call, args, type, depth);
             if (options.IsM31 && !new[] { "Not", "And", "Or", "Xor", "ExactEqual", "Mux" }.Contains(method.Name, StringComparer.Ordinal) && (ResolvedLogicTypes.IsNewDomain(type.Domain) || args.Any(a => a.Type != null && ValueShape(a.Type) != null && ResolvedLogicTypes.IsNewDomain(ValueShape(a.Type).PackedType.Domain))))
                 return Fail("UnsupportedResolutionOperation", "This new-domain operation is outside the explicit bitwise/exact-equality/checked-Mux selection.", operation.Syntax, "M31-OPERATION");
+            switch (method.Name)
+            {
+                case "UnsignedLessThan":
+                case "SignedLessThan":
+                    return LowerOperation(operation, args, IrOp.LessThan, type, depth);
+                case "UnsignedGreaterThanOrEqual":
+                case "SignedGreaterThanOrEqual":
+                    return LowerOperation(operation, args, IrOp.GreaterThanOrEqual, type, depth);
+            }
             IrOp op;
             if (!Enum.TryParse(method.Name, out op) || op == IrOp.Literal || op == IrOp.Read || op == IrOp.Q || op == IrOp.Local)
                 return Fail("UnsupportedExpression", "Intrinsic is not a value expression in this stage.", operation.Syntax, "M01-VEC-TYPE");

@@ -73,10 +73,23 @@ public sealed class VerilogEmitter : IVerilogEmitter
             throw new VerilogContractException("ExportRequest","An explicitly admitted M17 v4 export is required.");
         if(CanonicalJson.Canonical(VerilogNativeWire.Identity(request.Data))!=CanonicalJson.Canonical(model.Identity))
             throw new VerilogContractException("ForeignContext","M17 export request differs from its admitted native/configuration context.",VerilogStatus.ForeignContext);
-        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);deadline.CancelAfter(model.Configuration.GetProperty("limits").GetProperty("maxLoweringMilliseconds").GetInt32());
-        try{return new Assembly(model,request,deadline.Token,m17:true).Run();}
-        catch(VerilogAdmissionException e)when(e.Status==VerilogStatus.Canceled&&!cancellationToken.IsCancellationRequested)
-        {throw new VerilogAdmissionException("EmissionDeadline","Complete M17 assembly exceeded its finite deadline.",VerilogStatus.ResourceLimit,e.ElementId,e.Instance,e.OriginalSource);}
+        int milliseconds = model.Configuration.GetProperty("limits").GetProperty("maxLoweringMilliseconds").GetInt32();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var elapsed = Stopwatch.StartNew();
+        if (milliseconds > 0) deadline.CancelAfter(milliseconds);
+        string module = model.Model.Metadata.Configuration.RootMetadataName;
+        var root = model.Model.Instances.Single(i => i.Instance == model.Model.Root);
+        VerilogAdmissionException Stopped(string? elementId, string? instance, IrSource? source)
+            => cancellationToken.IsCancellationRequested
+                ? new("Canceled", $"Verilog emission for {module} was canceled by the caller after {elapsed.ElapsedMilliseconds} ms.", VerilogStatus.Canceled, elementId, instance, source)
+                : new("EmissionDeadline", $"Verilog emission for {module} exceeded its explicit limit of {milliseconds} ms after {elapsed.ElapsedMilliseconds} ms.", VerilogStatus.ResourceLimit, elementId, instance, source);
+        try { return new Assembly(model, request, deadline.Token, m17: true).Run(); }
+        catch (VerilogAdmissionException e) when (e.Status == VerilogStatus.Canceled && deadline.IsCancellationRequested)
+        { throw Stopped(e.ElementId, e.Instance, e.OriginalSource); }
+        catch (VerilogContractException e) when (e.Status == VerilogStatus.Canceled && deadline.IsCancellationRequested)
+        { throw Stopped(root.Id, root.Instance, root.Source); }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        { throw Stopped(root.Id, root.Instance, root.Source); }
         catch(ProtocolContractException e)when(e.Code=="PayloadLimit")
         {throw new VerilogAdmissionException("EmissionRecordBudget","Complete M17 map/manifest encoding exceeds its finite budget.",VerilogStatus.ResourceLimit,model.Model.Id,model.Model.Root,model.Model.Instances.Single(i=>i.Instance==model.Model.Root).Source);}
     }
@@ -150,7 +163,15 @@ public sealed class VerilogEmitter : IVerilogEmitter
         private void Check(long charge=1)
         {
             if(token.IsCancellationRequested)throw Error("Canceled","Complete module assembly canceled.",VerilogStatus.Canceled);
-            if(charge>Limit("maxLoweringWork")-work||elapsed.ElapsedMilliseconds>Limit("maxLoweringMilliseconds"))throw Error("EmissionWork","Complete module assembly exceeds its finite work/time budget.");work+=charge;
+            int maximum = Limit("maxLoweringWork");
+            if (!m17 && (charge > maximum - work || elapsed.ElapsedMilliseconds > Limit("maxLoweringMilliseconds")))
+                throw Error("EmissionWork", "Complete module assembly exceeds its finite work/time budget.");
+            if (charge < 0 || charge > maximum - work)
+                throw Error("EmissionWork", $"Verilog emission for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its work limit of {maximum} units (used {work}, requested {charge}, elapsed {elapsed.ElapsedMilliseconds} ms).");
+            int milliseconds = Limit("maxLoweringMilliseconds");
+            if (milliseconds > 0 && elapsed.ElapsedMilliseconds > milliseconds)
+                throw Error("EmissionDeadline", $"Verilog emission for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its explicit limit of {milliseconds} ms after {elapsed.ElapsedMilliseconds} ms.");
+            work += charge;
         }
         private void Append(string text,IrElement? at=null,string? symbol=null)
         {

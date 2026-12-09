@@ -90,8 +90,16 @@ public static class VerilogExpressions
         void Check(IrExpression at, long charge = 1)
         {
             if (cancellationToken.IsCancellationRequested) throw Error("Canceled", "Expression lowering canceled.", at, VerilogStatus.Canceled);
-            if (charge < 0 || charge > Limit("maxLoweringWork") - work || elapsed.ElapsedMilliseconds > Limit("maxLoweringMilliseconds"))
+            if (!IrProfile.IsM17(input.Model.Profile) && (charge < 0 || charge > Limit("maxLoweringWork") - work || elapsed.ElapsedMilliseconds > Limit("maxLoweringMilliseconds")))
                 throw Error("ExpressionWork", "Expression lowering exceeded its finite work/time budget.", at, VerilogStatus.ResourceLimit);
+            if (IrProfile.IsM17(input.Model.Profile))
+            {
+                if (charge < 0 || charge > Limit("maxLoweringWork") - work)
+                    throw Error("ExpressionWork", $"Verilog expression lowering for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its work limit of {Limit("maxLoweringWork")} units (used {work}, requested {charge}, elapsed {elapsed.ElapsedMilliseconds} ms).", at, VerilogStatus.ResourceLimit);
+                int milliseconds = Limit("maxLoweringMilliseconds");
+                if (milliseconds > 0 && elapsed.ElapsedMilliseconds > milliseconds)
+                    throw Error("ExpressionDeadline", $"Verilog expression lowering for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its explicit limit of {milliseconds} ms after {elapsed.ElapsedMilliseconds} ms.", at, VerilogStatus.ResourceLimit);
+            }
             work += charge;
         }
         string Temporary(IrExpression expression, IrType type, string rhs, string? role = null)
@@ -152,6 +160,11 @@ public static class VerilogExpressions
             if (m15) Check(expression, VerilogStructuredOperations.Work(expression, graph));
             var a = expression.Arguments.Select(arg => Visit(arg, depth + 1)).ToArray();
             string Bit(string text, int index) => text + "[" + Number(index) + "]";
+            string Ordered(string symbol)
+            {
+                string cast = graph[expression.Arguments[0]].Type.Signed ? "$signed" : "$unsigned";
+                return "(" + cast + "(" + a[0] + ") " + symbol + " " + cast + "(" + a[1] + "))";
+            }
             string rhs = expression.Op switch
             {
                 IrOp.FixedAdd or IrOp.FixedSubtract or IrOp.FixedMultiply or IrOp.FixedConvert => VerilogFixedPoint.Name(expression) + "(" + string.Join(", ", a) + ")",
@@ -166,6 +179,9 @@ public static class VerilogExpressions
                 IrOp.Or => "(" + a[0] + " | " + a[1] + ")",
                 IrOp.Xor => "(" + a[0] + " ^ " + a[1] + ")",
                 IrOp.Add => "(" + a[0] + " + " + a[1] + ")",
+                IrOp.Subtract => "(" + a[0] + " - " + a[1] + ")",
+                IrOp.LessThan => Ordered("<"),
+                IrOp.GreaterThanOrEqual => Ordered(">="),
                 IrOp.Equal => "(" + a[0] + " == " + a[1] + ")",
                 IrOp.ExactEqual => "(" + a[0] + " === " + a[1] + ")",
                 IrOp.Mux => "(" + a[0] + " ? " + a[1] + " : " + a[2] + ")",

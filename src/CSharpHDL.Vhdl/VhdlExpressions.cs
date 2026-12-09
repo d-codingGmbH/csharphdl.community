@@ -81,7 +81,16 @@ public static class VhdlExpressions
         void Check(IrExpression e, long charge = 1)
         {
             if (token.IsCancellationRequested) throw Error("Canceled", "VHDL expression lowering canceled.", e, VhdlStatus.Canceled);
-            if (charge < 0 || charge > Cap("maxLoweringWork") - work || timer.ElapsedMilliseconds > Cap("maxLoweringMilliseconds")) throw Error("ExpressionWork", "Expression lowering exceeds its finite work/time cap.", e, VhdlStatus.ResourceLimit);
+            if (!IrProfile.IsM17(input.Model.Profile) && (charge < 0 || charge > Cap("maxLoweringWork") - work || timer.ElapsedMilliseconds > Cap("maxLoweringMilliseconds")))
+                throw Error("ExpressionWork", "Expression lowering exceeds its finite work/time cap.", e, VhdlStatus.ResourceLimit);
+            if (IrProfile.IsM17(input.Model.Profile))
+            {
+                if (charge < 0 || charge > Cap("maxLoweringWork") - work)
+                    throw Error("ExpressionWork", $"VHDL expression lowering for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its work limit of {Cap("maxLoweringWork")} units (used {work}, requested {charge}, elapsed {timer.ElapsedMilliseconds} ms).", e, VhdlStatus.ResourceLimit);
+                int milliseconds = Cap("maxLoweringMilliseconds");
+                if (milliseconds > 0 && timer.ElapsedMilliseconds > milliseconds)
+                    throw Error("ExpressionDeadline", $"VHDL expression lowering for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its explicit limit of {milliseconds} ms after {timer.ElapsedMilliseconds} ms.", e, VhdlStatus.ResourceLimit);
+            }
             work += charge;
         }
         string Number(int n) => n.ToString(CultureInfo.InvariantCulture);
@@ -97,6 +106,11 @@ public static class VhdlExpressions
             }
             var a = e.Arguments.Select(x => Visit(x, depth + 1)).ToArray();
             string Call(string function) => function + "(" + string.Join(", ", a) + ")";
+            string LessThan()
+            {
+                string signed = graph[e.Arguments[0]].Type.Signed ? "true" : "false";
+                return "chdl_vector_less(" + a[0] + ", " + a[1] + ", " + signed + ")";
+            }
             string rhs = e.Op switch
             {
                 IrOp.FixedAdd or IrOp.FixedSubtract or IrOp.FixedMultiply or IrOp.FixedConvert => VhdlFixedPoint.Name(e) + "(" + string.Join(", ", a) + ")",
@@ -104,6 +118,9 @@ public static class VhdlExpressions
                 IrOp.Read or IrOp.Q => edge && input.Plan.Storage[e.Target!].CanonicalId == (IrProfile.IsM30(input.Model.Profile) ? input.Plan.Storage[owner.Clock!].CanonicalId : input.Plan.ClockId) ? "chdl_guard('1')" : "chdl_guard(" + input.Plan.Storage[e.Target!].ValueName + ")",
                 IrOp.Local => locals is not null && locals.TryGetValue(e.Target!, out var binding) ? "chdl_guard(" + binding.Symbol + ")" : throw Error("UnboundLocal", "Current ordered variable binding required.", e),
                 IrOp.Not => Call("chdl_not"), IrOp.And => Call("chdl_and"), IrOp.Or => Call("chdl_or"), IrOp.Xor => Call("chdl_xor"), IrOp.Add => Call("chdl_add"),
+                IrOp.Subtract => Call("chdl_vector_subtract"),
+                IrOp.LessThan => LessThan(),
+                IrOp.GreaterThanOrEqual => "chdl_not(" + LessThan() + ")",
                 IrOp.Equal => Call("chdl_equal"), IrOp.ExactEqual => Call("chdl_exact"), IrOp.Mux => Call("chdl_mux"),
                 IrOp.Is0 or IrOp.Is1 or IrOp.IsX or IrOp.IsZ => "chdl_is(" + a[0] + ", '" + (e.Op == IrOp.Is0 ? "0" : e.Op == IrOp.Is1 ? "1" : e.Op == IrOp.IsX ? "X" : "Z") + "')",
                 IrOp.Slice => "chdl_slice(" + a[0] + ", " + Number(e.High) + ", " + Number(e.Low) + ")",

@@ -138,7 +138,16 @@ internal static class VhdlMemory
         private void Check(IrElement row, long count = 1)
         {
             if (token.IsCancellationRequested) throw Error("Canceled", "Combined memory/scalar process lowering canceled.", row, VhdlStatus.Canceled);
-            if (count < 0 || count > maxWork - work || timer.ElapsedMilliseconds > Cap("maxLoweringMilliseconds")) throw Error("M16SequentialWork", "Combined memory/scalar lowering exceeds its work/time cap.", row);
+            if (!IrProfile.IsM17(input.Model.Profile) && (count < 0 || count > maxWork - work || timer.ElapsedMilliseconds > Cap("maxLoweringMilliseconds")))
+                throw Error("M16SequentialWork", "Combined memory/scalar lowering exceeds its work/time cap.", row);
+            if (IrProfile.IsM17(input.Model.Profile))
+            {
+                if (count < 0 || count > maxWork - work)
+                    throw Error("M16SequentialWork", $"VHDL memory process lowering for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its work limit of {maxWork} units (used {work}, requested {count}, elapsed {timer.ElapsedMilliseconds} ms).", row);
+                int milliseconds = Cap("maxLoweringMilliseconds");
+                if (milliseconds > 0 && timer.ElapsedMilliseconds > milliseconds)
+                    throw Error("M16SequentialDeadline", $"VHDL memory process lowering for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its explicit limit of {milliseconds} ms after {timer.ElapsedMilliseconds} ms.", row);
+            }
             work += count;
         }
         private void Part(StringBuilder target, List<VhdlRtlRegion> rows, ref int cursor, string data, IrElement row, string kind)

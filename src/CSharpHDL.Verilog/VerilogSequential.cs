@@ -29,7 +29,8 @@ public static class VerilogSequential
     {
         ArgumentNullException.ThrowIfNull(input);
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(input.Configuration.GetProperty("limits").GetProperty("maxLoweringMilliseconds").GetInt32());
+        int milliseconds = input.Configuration.GetProperty("limits").GetProperty("maxLoweringMilliseconds").GetInt32();
+        if (milliseconds > 0) deadline.CancelAfter(milliseconds);
         try{return LowerCore(input,maxBytes,maxWork,deadline.Token);}
         catch(VerilogAdmissionException e)when(e.Status==VerilogStatus.Canceled&&!cancellationToken.IsCancellationRequested)
         {throw new VerilogAdmissionException("SequentialDeadline","Complete sequential lowering exceeded its finite deadline.",VerilogStatus.ResourceLimit,e.ElementId,e.Instance,e.OriginalSource);}
@@ -47,7 +48,17 @@ public static class VerilogSequential
         void Check(IrElement at,long charge=1)
         {
             if(cancellationToken.IsCancellationRequested)throw Error("Canceled","Sequential lowering canceled.",at,VerilogStatus.Canceled);
-            if(charge>workLimit-work||elapsed.ElapsedMilliseconds>Limit("maxLoweringMilliseconds"))throw Error("SequentialWork","Sequential lowering exceeded its finite work/time budget.",at,VerilogStatus.ResourceLimit);work+=charge;
+            if (!IrProfile.IsM17(input.Model.Profile) && (charge>workLimit-work||elapsed.ElapsedMilliseconds>Limit("maxLoweringMilliseconds")))
+                throw Error("SequentialWork","Sequential lowering exceeded its finite work/time budget.",at,VerilogStatus.ResourceLimit);
+            if (IrProfile.IsM17(input.Model.Profile))
+            {
+                if (charge < 0 || charge > workLimit - work)
+                    throw Error("SequentialWork", $"Verilog sequential for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its work limit of {workLimit} units (used {work}, requested {charge}, elapsed {elapsed.ElapsedMilliseconds} ms).", at, VerilogStatus.ResourceLimit);
+                int milliseconds = Limit("maxLoweringMilliseconds");
+                if (milliseconds > 0 && elapsed.ElapsedMilliseconds > milliseconds)
+                    throw Error("SequentialDeadline", $"Verilog sequential lowering for {input.Model.Metadata.Configuration.RootMetadataName} exceeded its explicit limit of {milliseconds} ms after {elapsed.ElapsedMilliseconds} ms.", at, VerilogStatus.ResourceLimit);
+            }
+            work += charge;
         }
         void Append(string data,IrElement at,string kind)
         {

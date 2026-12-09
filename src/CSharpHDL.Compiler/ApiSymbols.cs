@@ -184,8 +184,8 @@ namespace CSharpHDL.Compiler
                 types.Add(name, symbol);
             }
             BindValueOperators(types["Logic4"]);
-            BindValueOperators(types["Bits`1"], addition: true);
-            BindValueOperators(types["SignedBits`1"], addition: true);
+            BindValueOperators(types["Bits`1"], addition: true, subtraction: m17);
+            BindValueOperators(types["SignedBits`1"], addition: true, subtraction: m17);
             if (m31)
             {
                 BindValueOperators(types["Logic2"]);
@@ -196,14 +196,26 @@ namespace CSharpHDL.Compiler
             var conversion = types["Hw"].GetTypeMembers("To", 1).Single();
             if (!WidthConstraint(conversion.TypeParameters.Single())) throw new ArgumentException("Unsupported conversion API constraints.");
             var boundary = m31 ? types["Hw"].GetTypeMembers("Boundary", 0).Single() : null;
+            int vectorMethods = 0;
             foreach (var method in types["Hw"].GetMembers().OfType<IMethodSymbol>().Concat(conversion.GetMembers().OfType<IMethodSymbol>()).Concat(boundary == null ? Enumerable.Empty<IMethodSymbol>() : boundary.GetMembers().OfType<IMethodSymbol>()))
+            {
                 if (method.IsStatic && method.DeclaredAccessibility == Accessibility.Public && method.MethodKind == MethodKind.Ordinary &&
                     !method.IsExtensionMethod && !method.ReturnsByRef && !method.ReturnsByRefReadonly &&
                     method.Parameters.All(p => p.RefKind == RefKind.None && !p.IsParams && !p.IsOptional) &&
                     SignatureTypeIsTrusted(method.ReturnType) && method.Parameters.All(p => SignatureTypeIsTrusted(p.Type)) &&
-                    (ValueSignatures.Contains(Signature(method)) || m15 && StructuredSignatures.Contains(Signature(method)) || m16 && MemorySignatures.Contains(Signature(method)) || m31 && (ResolvedLogicSignatures.Contains(Signature(method)) || ResolvedLogicBoundarySignatures.Contains(Signature(method)))) &&
-                    Constraints(method)) methods.Add(method.OriginalDefinition);
-            if (methods.Count != ValueSignatures.Count + (m15 ? StructuredSignatures.Count : 0) + (m16 ? MemorySignatures.Count : 0) + (m31 ? ResolvedLogicSignatures.Count + ResolvedLogicBoundarySignatures.Count : 0)) throw new ArgumentException("Incomplete selected intrinsic signature inventory.");
+                    Constraints(method))
+                {
+                    string signature = Signature(method);
+                    if (ValueSignatures.Contains(signature) || m15 && StructuredSignatures.Contains(signature) ||
+                        m16 && MemorySignatures.Contains(signature) ||
+                        m31 && (ResolvedLogicSignatures.Contains(signature) || ResolvedLogicBoundarySignatures.Contains(signature)))
+                        methods.Add(method.OriginalDefinition);
+                    // Existing reference assemblies still provide the original M17 API.
+                    else if (m17 && VectorArithmeticSignatures.Contains(signature) && methods.Add(method.OriginalDefinition))
+                        vectorMethods++;
+                }
+            }
+            if (methods.Count - vectorMethods != ValueSignatures.Count + (m15 ? StructuredSignatures.Count : 0) + (m16 ? MemorySignatures.Count : 0) + (m31 ? ResolvedLogicSignatures.Count + ResolvedLogicBoundarySignatures.Count : 0)) throw new ArgumentException("Incomplete selected intrinsic signature inventory.");
             BindFixedPoint(assembly, fixedPoint);
             foreach (var property in types["Logic4"].GetMembers().OfType<IPropertySymbol>())
                 if (property.IsStatic && property.DeclaredAccessibility == Accessibility.Public && property.GetMethod != null &&
@@ -221,7 +233,17 @@ namespace CSharpHDL.Compiler
             }
         }
 
-        private void BindValueOperators(INamedTypeSymbol owner, bool addition = false)
+        private static readonly HashSet<string> VectorArithmeticSignatures = new HashSet<string>(new[]
+        {
+            "Hw.Subtract`1(CSharpHDL.Bits`1<!0>,CSharpHDL.Bits`1<!0>)->CSharpHDL.Bits`1<!0>",
+            "Hw.Subtract`1(CSharpHDL.SignedBits`1<!0>,CSharpHDL.SignedBits`1<!0>)->CSharpHDL.SignedBits`1<!0>",
+            "Hw.UnsignedLessThan`1(CSharpHDL.Bits`1<!0>,CSharpHDL.Bits`1<!0>)->CSharpHDL.Logic4",
+            "Hw.UnsignedGreaterThanOrEqual`1(CSharpHDL.Bits`1<!0>,CSharpHDL.Bits`1<!0>)->CSharpHDL.Logic4",
+            "Hw.SignedLessThan`1(CSharpHDL.SignedBits`1<!0>,CSharpHDL.SignedBits`1<!0>)->CSharpHDL.Logic4",
+            "Hw.SignedGreaterThanOrEqual`1(CSharpHDL.SignedBits`1<!0>,CSharpHDL.SignedBits`1<!0>)->CSharpHDL.Logic4",
+        }, StringComparer.Ordinal);
+
+        private void BindValueOperators(INamedTypeSymbol owner, bool addition = false, bool subtraction = false)
         {
             foreach (var method in owner.GetMembers().OfType<IMethodSymbol>())
             {
@@ -240,6 +262,7 @@ namespace CSharpHDL.Compiler
                     case "op_BitwiseOr": op = IrOp.Or; break;
                     case "op_ExclusiveOr": op = IrOp.Xor; break;
                     case "op_Addition" when addition: op = IrOp.Add; break;
+                    case "op_Subtraction" when subtraction: op = IrOp.Subtract; break;
                     default: continue;
                 }
                 if (method.Parameters.Length == (op == IrOp.Not ? 1 : 2))
@@ -254,7 +277,8 @@ namespace CSharpHDL.Compiler
                 method = unary.OperatorMethod;
             if (operation is IBinaryOperation binary && !binary.IsLifted &&
                 (binary.OperatorKind == BinaryOperatorKind.And || binary.OperatorKind == BinaryOperatorKind.Or ||
-                 binary.OperatorKind == BinaryOperatorKind.ExclusiveOr || binary.OperatorKind == BinaryOperatorKind.Add))
+                 binary.OperatorKind == BinaryOperatorKind.ExclusiveOr || binary.OperatorKind == BinaryOperatorKind.Add ||
+                 binary.OperatorKind == BinaryOperatorKind.Subtract))
                 method = binary.OperatorMethod;
             op = default(IrOp);
             return method != null && valueOperators.TryGetValue(method.OriginalDefinition, out op);

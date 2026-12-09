@@ -95,7 +95,7 @@ namespace CSharpHDL.Model
         internal static IReadOnlyList<IrFinding> Verify(HardwareModel model, CancellationToken token, IrVerificationLimits requested, NativeAuditBudget budget = null)
         {
             try { return new Audit(model, token, requested, budget).Run(); }
-            catch (NativeBudgetException) { return new[] { new IrFinding("ResourceLimit", "Composed M17 memory verification exceeds its selected work cap.", model.Id, model.Instances.FirstOrDefault()?.Source) }; }
+            catch (NativeBudgetException error) { return new[] { error.Finding(model, "memory audit") }; }
             catch (BudgetException)
             { return new[] { new IrFinding("ResourceLimit", "Memory verification exceeds its effective producer/decoded work budget; no model is admitted.", model.Id, model.Instances.FirstOrDefault()?.Source) }; }
         }

@@ -21,6 +21,7 @@ public static partial class VerilogNativeWire
     {
         var fields = VerilogWire.Limits.EnumerateObject().ToDictionary(p => p.Name, p => (object)p.Value, StringComparer.Ordinal);
         fields["maxModelBytes"] = 16777216; fields["maxMapBytes"] = 16777216; fields["maxModelElements"] = 65536; fields["maxGeneratedBytes"] = 4194304; fields["maxLoweringWork"] = 10000000; fields["maxWorkdirBytes"] = 67108864; fields["maxStorage"] = 8192; fields["maxProcesses"] = 256; fields["maxToolInputBytes"] = 8388608;
+        fields["maxLoweringMilliseconds"] = 0;
         return JsonSerializer.SerializeToElement(fields, JsonOptions);
     }
     private static JsonElement Seal(JsonElement payload)
@@ -79,7 +80,7 @@ public static partial class VerilogNativeWire
     {
         Check(token); string schema = Schema(value);
         if (!Names.Contains(schema, StringComparer.Ordinal)) throw Error("SchemaVersion", "Unsupported Verilog consumer schema/version.");
-        _ = Size(value, Cap(schema), token); var budget = new Work(token); Walk(value, budget);
+        _ = Size(value, Cap(schema), token); var budget = new Work(token); Walk(value, budget, countText: schema != Names[1]);
         if (schema == Names[0]) { if (value.TryGetProperty("recordIntegrity", out _)) throw Error("Integrity", "Requests remain unsealed intent data."); RequestData(value); }
         else
         {
@@ -115,7 +116,9 @@ public static partial class VerilogNativeWire
         var limits = value.GetProperty("limits"); Fields(limits, string.Join(' ', Limits.EnumerateObject().Select(p => p.Name)));
         foreach (var cap in Limits.EnumerateObject())
         {
-            if (cap.Value.ValueKind == JsonValueKind.Number) Number(limits, cap.Name, 1, cap.Value.GetInt32());
+            if (cap.Name == "maxLoweringMilliseconds")
+                Number(limits, cap.Name, 0, VerilogWire.Limits.GetProperty(cap.Name).GetInt32());
+            else if (cap.Value.ValueKind == JsonValueKind.Number) Number(limits, cap.Name, 1, cap.Value.GetInt32());
             else { string text = Text(limits, cap.Name, 39); var bound = VerilogTime.Parse(text); if (bound.Femtoseconds == 0 || bound.CompareTo(VerilogTime.Parse(cap.Value.GetString()!)) > 0) throw Error("Limits", "Caller limits may only reduce finite backend caps.", VerilogStatus.ResourceLimit); }
         }
         if (Number(limits, "maxInputEvents") < Number(limits, "maxInputBatches") || Number(limits, "maxOperationMilliseconds") < Number(limits, "maxCompileMilliseconds") ||
@@ -172,6 +175,9 @@ public static partial class VerilogNativeWire
             selected.TryGetInt32(out int number) && number > 0) cap = Math.Min(cap, number);
         if (bytes > cap) throw Error("PayloadLimit", "Raw document envelope exceeds its selected schema byte cap.", VerilogStatus.ResourceLimit);
     }
+    internal static long PlanBytes(JsonElement value, CancellationToken token)
+        => Size(value, int.MaxValue, token);
+
     private static long Size(JsonElement value, int cap, CancellationToken token, int depth = 0)
     {
         Check(token); if (depth > 32) throw Error("ResourceLimit", "JSON depth exceeds its finite cap.", VerilogStatus.ResourceLimit); long n = 0;
@@ -195,8 +201,21 @@ public static partial class VerilogNativeWire
     }
     private static long StringSize(string value, int cap, CancellationToken token)
     { long n = 2; for (int i = 0; i < value.Length; i++) { if ((i & 1023) == 0) Check(token); char c = value[i]; n += c is '"' or '\\' or '\b' or '\f' or '\n' or '\r' or '\t' ? 2 : c is < ' ' or > '~' ? 6 : 1; if (n > cap) throw Error("PayloadLimit", "Canonical string exceeds its schema cap.", VerilogStatus.ResourceLimit); } return n; }
-    private static void Walk(JsonElement value, Work work)
-    { work.Add(1); if (value.ValueKind == JsonValueKind.String) work.Add(value.GetString()!.Length); if (value.ValueKind == JsonValueKind.Array) foreach (var item in value.EnumerateArray()) Walk(item, work); if (value.ValueKind == JsonValueKind.Object) foreach (var p in value.EnumerateObject()) { work.Add(p.Name.Length); Walk(p.Value, work); } }
+    private static void Walk(JsonElement value, Work work, bool countText)
+    {
+        work.Add(1);
+        // Map text has already consumed its canonical byte budget. The map
+        // validator separately verifies its embedded IR and typed tables.
+        if (countText && value.ValueKind == JsonValueKind.String) work.Add(value.GetString()!.Length);
+        if (value.ValueKind == JsonValueKind.Array)
+            foreach (var item in value.EnumerateArray()) Walk(item, work, countText);
+        if (value.ValueKind != JsonValueKind.Object) return;
+        foreach (var property in value.EnumerateObject())
+        {
+            work.Add(property.Name.Length);
+            Walk(property.Value, work, countText);
+        }
+    }
     private sealed class Work(CancellationToken token)
     { private long count; internal void Add(long n) { Check(token); if (n < 0 || n > 10000000 - count) throw Error("ResourceLimit", "Export data work exceeds its finite cap.", VerilogStatus.ResourceLimit); count += n; } }
 }
