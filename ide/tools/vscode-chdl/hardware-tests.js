@@ -87,9 +87,12 @@ class HardwareTests {
   }
   result(run) {
     const result = run.job.result;
-    need(result?.schema === 'chdl.services.r1.test-result.v1' && result.contextId === run.contextId && result.sourceGeneration === String(run.generation) &&
+    need(['chdl.services.r1.test-result.v1', 'chdl.services.r1.test-result.v2'].includes(result?.schema) && result.contextId === run.contextId && result.sourceGeneration === String(run.generation) &&
       result.requestIdentity === run.job.requestIdentity && HASH(result.nativeRequestIdentity) && HASH(result.mapIdentity) && HASH(result.archiveIdentity) &&
       typeof result.traceToken === 'string' && result.traceToken.length > 0 && result.traceToken.length <= 192 && result.backend === 'interpreter', 'Native result identity is not the selected current request.');
+    if (result.schema === 'chdl.services.r1.test-result.v2')
+      need(result.recording?.complete === true && HASH(result.recording.traceHash) && HASH(result.recording.indexIdentity) &&
+        Number.isSafeInteger(result.recording.samples) && result.recording.samples > 0, 'The indexed native recording is incomplete.');
     need(Array.isArray(result.cases) && result.cases.length === run.cases.length && new Set(result.cases.map(item => item.id)).size === run.cases.length, 'Native result must include exactly the selected cases.');
     for (const item of result.cases) {
       const declaration = run.cases.find(selected => selected.id === item.id), position = item.position;

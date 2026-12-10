@@ -5,7 +5,7 @@ The source and build files for both extensions are in this directory.
 
 ## Visual Studio VSIX
 
-Use the x64 Developer PowerShell from Visual Studio 2026 18.12 with the Visual
+Use the x64 Developer PowerShell from Visual Studio 2026 18.12 or later with the Visual
 Studio extension development workload installed. Select .NET SDK 10.0.403.
 Run the following from the repository root.
 
@@ -23,12 +23,29 @@ With Node.js 24 and npm, run the following from the repository root.
 
 ```sh
 cd ide
-npx --yes --package @vscode/vsce@4.1.1 vsce package --allow-missing-repository --no-dependencies --out ../artifacts/csharphdl-1.0.0.vsix
+npx --yes --package @vscode/vsce@4.1.1 vsce package --allow-missing-repository --no-dependencies --out ../artifacts/csharphdl-1.0.2.vsix
 ```
 
 Create the repository's `artifacts` directory first if it does not exist.
 Install the file with **Extensions → Install from VSIX** in VS Code Desktop.
 VS Code installs the Microsoft C# extension as a dependency.
+
+## SDK projects and native debugging in VS Code
+
+Use the 1.0.2 compiler SDK and rebuild the local project service from this
+checkout. For an SDK hardware library, enable `CSharpHdlCaptureProjectInputs`
+and set the C# HDL source root to `$(MSBuildProjectDirectory)`. Register the
+built `ProjectInputs` directory with the service and set `sdkProject` to `true`.
+Enable waveform storage to use indexed native test recordings.
+
+For sustained native debugging, update the local `.chdl-m26-debug.json`
+registration so `adapterPath` points to `ide/tools/services/m26/dap-adapter.js`
+from this checkout. Use absolute paths to the adapter and Node executable. The
+adapter registration must select the matching project service and its sustained
+live configuration. Both registrations remain workspace-local.
+
+The Visual Studio UART walkthrough uses the frozen project-service
+registration documented below.
 
 ## Start the UART example
 

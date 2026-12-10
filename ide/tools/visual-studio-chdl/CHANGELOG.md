@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Expands registered project discovery to 1,024 instances and 66 source files with the matching local project service.
+
 ## 1.0.0
 
 - Aligns the extension version with C# HDL Community 1.0.0.

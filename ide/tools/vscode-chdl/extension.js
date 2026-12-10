@@ -35,8 +35,8 @@ function validate(reply) {
   need(hash(reply.contextId) && data?.schema === 'chdl.services.r1.discovery.v1' && project?.resourceId === RESOURCE &&
     identity(project.projectId) && project.contextId === reply.contextId && project.sourceStatus === 'Current' && typeof project.sourceGeneration === 'string' && /^[1-9][0-9]{0,18}$/.test(project.sourceGeneration) &&
     hash(project.contentHash) && hash(project.sourceCatalogHash) && hash(project.projectFileHash), 'The project context does not match its source view.');
-  need(Array.isArray(data.hierarchy) && data.hierarchy.length > 0 && data.hierarchy.length <= 256 && Array.isArray(data.tests) && data.tests.length <= 256 &&
-    Array.isArray(data.sourceFiles) && data.sourceFiles.length > 0 && data.sourceFiles.length <= 64 && data.sourceFiles.every(relative) && new Set(data.sourceFiles).size === data.sourceFiles.length, 'The bounded project inventory is invalid.');
+  need(Array.isArray(data.hierarchy) && data.hierarchy.length > 0 && data.hierarchy.length <= 1024 && Array.isArray(data.tests) && data.tests.length <= 256 &&
+    Array.isArray(data.sourceFiles) && data.sourceFiles.length > 0 && data.sourceFiles.length <= 66 && data.sourceFiles.every(relative) && new Set(data.sourceFiles).size === data.sourceFiles.length, 'The bounded project inventory is invalid.');
   const ids = new Set(), paths = new Set();
   for (const item of data.hierarchy) {
     need(identity(item.instanceId) && !ids.has(item.instanceId) && relative(item.path) && !paths.has(item.path) && typeof item.type === 'string', 'Repeated instances must retain distinct identities.');

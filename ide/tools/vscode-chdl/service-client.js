@@ -81,6 +81,19 @@ class ServiceClient {
         const raw = this.buffer; this.buffer = Buffer.alloc(0); at = newline + 1;
         const reply = strictJson(raw), pending = this.pending;
         if (this.retired.delete(reply.requestId)) { this.droppedReplies++; continue; }
+        if (pending && !pending.shared && reply.schema === pending.replySchema && reply.requestId === null &&
+            reply.contextId === null && reply.data === null && typeof reply.error?.code === 'string' &&
+            ['InvalidRequest', 'Stale', 'Unavailable', 'ResourceLimit', 'IntegrityMismatch', 'ForeignContext', 'Unsupported'].includes(reply.outcome) &&
+            Object.keys(reply).sort().join(',') === 'contextId,data,error,outcome,requestId,schema') {
+          const messages = {
+            AmbiguousRoot: 'Set rootMetadataName to the full name of the model you want to open.',
+            UnknownRoot: 'The configured root does not occur in the compiled model catalog.',
+            ProjectSelection: 'The authored test file belongs to a different root. Select the matching project and test file.'
+          };
+          this.pending = null; clearTimeout(pending.timer);
+          pending.reject(new ServiceError(reply.error.code, messages[reply.error.code] || 'The project could not be opened. Check the configuration and rebuild after source changes.', reply.outcome));
+          continue;
+        }
         need(pending && reply.schema === pending.replySchema && reply.requestId === pending.requestId,
           'Unexpected or late project response: received '+String(reply.schema)+' / '+String(reply.requestId)+'; expected '+String(pending?.replySchema||'<none>')+' / '+String(pending?.requestId||'<none>')+'.');
         need(Object.keys(reply).sort().join(',') === (pending.shared ? 'contextId,continuation,data,error,outcome,requestId,resourceId,schema,underlyingOutcome' : 'contextId,data,error,outcome,requestId,schema'), 'Closed project reply required.');

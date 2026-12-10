@@ -51,7 +51,10 @@ class Backend {
       { shell: false, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     this.exit = new Promise(resolve => { this.resolveExit = resolve; });
     this.process.once('error', () => { this.exited = true; this.resolveExit(); this.fail('BackendUnavailable'); });
-    this.process.once('exit', code => { this.exited = true; this.exitCode = code; this.resolveExit(); if (!this.stopping) this.fail('BackendExited'); });
+    this.process.once('exit', code => {
+      this.exited = true; this.exitCode = code; this.resolveExit();
+      if (!this.stopping) { this.fail('BackendExited'); this.onUnexpectedExit?.(); }
+    });
     this.process.stdout.on('data', chunk => this.receive(chunk));
     this.process.stderr.on('data', chunk => { this.stderr += chunk.length; if (this.stderr > 1048576) this.fail('BackendStderrLimit'); });
     this.process.stdin.on('error', () => { if (!this.stopping) this.fail('BackendInput'); });
@@ -131,11 +134,12 @@ async function main() {
     const gateway = strictJson(readBounded(registration.remoteRegistrationPath, 131072), 131072);
     need(gateway.schema === 'chdl.services.m26.remote-client-registration.v1' && gateway.workspaceRoot === workspace, 'RemoteWorkspaceBinding');
   }
-  let backend = null, description = null, contextId = null, session = null, remoteRoute = null, state = 'new', outputSequence = 0, closing = false;
+  let backend = null, description = null, contextId = null, session = null, remoteRoute = null, state = 'new', outputSequence = 0, closing = false, sustained = false;
   let input = Buffer.alloc(0), expectedLength = null, pending = 0, requestCount = 0, requests = Promise.resolve(), writes = Promise.resolve(), outputBytes = 0;
   let lineBase = 1, columnBase = 1, pathFormat = 'path', nextHandle = 0, nextBreakpoint = 0, frame = null, scope = null, selected = null, stopEvidence = null, heartbeat = null;
   let initialStopReason = 'entry';
-  const seen = new Set(), breakpoints = new Map();
+  let highestRequest = 0;
+  const seen = new Set(), breakpoints = new Map(), signalPageCache = new Map();
   function send(message) {
     const bytes = Buffer.from(JSON.stringify({ seq: ++outputSequence, ...message })); need(bytes.length <= OUTPUT, 'DapReplyLimit');
     const packet = Buffer.concat([Buffer.from('Content-Length: ' + bytes.length + '\r\n\r\n'), bytes]); outputBytes += packet.length;
@@ -157,7 +161,13 @@ async function main() {
     need(backend && contextId, 'NotLaunched'); return (await backend.call(operation, parameters, contextId)).data;
   }
   async function current() {
-    stopped(); session = await call('m26.live.state', { sessionId: session.sessionId, expectedVersion: session.version, projection: 'native-state', signalIds: description.signals.map(s => s.signalId) });
+    stopped();
+    const ids = description.signals.map(s => s.signalId);
+    if (sustained && selected?.signalId && !ids.includes(selected.signalId)) {
+      if (ids.length >= 32) ids.pop();
+      ids.push(selected.signalId);
+    }
+    session = await call('m26.live.state', { sessionId: session.sessionId, expectedVersion: session.version, projection: 'native-state', signalIds: ids });
     need(session.snapshot && session.version === frame?.version, 'StalePosition'); return session.snapshot;
   }
   function parseLocal(value) {
@@ -204,18 +214,44 @@ async function main() {
   async function atStop(request, reason, evidence = null) {
     stopEvidence = evidence; state = 'stopped'; frame = { id: ++nextHandle, version: session.version }; scope = { id: ++nextHandle, version: session.version };
     const hits = evidence?.hitBreakpointIds || [], matched = [...breakpoints.values()].filter(b => hits.includes(b.backendId));
-    if (matched.length) selected = matched[0].binding;
+    if (matched.length) {
+      selected = matched[0].binding;
+      if (sustained && !session.snapshot.signals.some(signal => signal.signalId === selected.signalId)) await current();
+    }
     const signal = chosenSignal(), coordinates = session.snapshot;
     await event('stopped', { reason, threadId: 1, allThreadsStopped: true, hitBreakpointIds: matched.map(b => b.id),
       description: signal.instancePath + ' @ ' + coordinates.time + ' ' + coordinates.phase + ' delta ' + coordinates.absoluteDelta,
       chdl: chdl({ stop: evidence, frameSemantics: 'Selected hardware observation and source binding; not a CLR instruction pointer.' }) });
   }
+  function knownSignal(id) { return description.signals.find(signal => signal.signalId === id) || signalPageCache.get(id); }
+  function queueContinuation() {
+    setImmediate(() => {
+      requests = requests.then(async () => {
+        if (closing || state !== 'running') return;
+        try {
+          const ids = [...breakpoints.values()].map(item => item.backendId);
+          const evidence = await call('m26.live.continue', { sessionId: session.sessionId, expectedVersion: session.version, breakpointIds: ids });
+          session = evidence.session;
+          if (evidence.stopReason === 'Yielded') queueContinuation();
+          else await atStop(null, evidence.stopReason === 'BreakpointHit' ? 'breakpoint' : 'pause', evidence);
+        } catch (error) { await lostSustained(error.code || 'BackendUnavailable'); }
+      }).catch(() => fatal('DapOutputFailure'));
+    });
+  }
+  async function lostSustained(code) {
+    if (closing || state === 'terminal') return;
+    const lastCommittedCoverage = session?.coverage || null;
+    state = 'terminal'; invalidate(); clearInterval(heartbeat); session = null;
+    await backend.stop().catch(() => {});
+    await event('output', { category: 'stderr', output: code + '\n' });
+    await event('terminated', { chdl: chdl({ code, lastCommittedCoverage, coverageStatus: 'LastAcknowledgedOnly' }) });
+  }
   function validateCondition(value) {
     closed(value, ['all']); need(Array.isArray(value.all) && value.all.length >= 1 && value.all.length <= 16, 'ConditionLimit');
     for (const term of value.all) {
       closed(term, ['signalId', 'instanceId', 'type', 'predicate', 'value', 'enumTypeId', 'enumMember']); closed(term.type, ['width', 'signed', 'domain']);
-      const signal = description.signals.find(s => s.signalId === term.signalId && s.instanceId === term.instanceId);
-      need(signal && same(signal.type, term.type), 'ConditionType');
+      const signal = knownSignal(term.signalId);
+      need(signal && signal.instanceId === term.instanceId && same(signal.type, term.type), 'ConditionType');
       need(['eq', 'notEq', 'changed', 'isUnknown', 'enumEq'].includes(term.predicate), 'ConditionPredicate');
       if (term.predicate === 'eq' || term.predicate === 'notEq') need(typeof term.value === 'string' && /^[01XZ]+$/.test(term.value) && term.value.length === signal.type.width && term.enumTypeId === null && term.enumMember === null, 'ConditionValue');
       else if (term.predicate === 'enumEq') throw new Failure('EnumMetadataUnavailable', 'Unsupported');
@@ -229,8 +265,8 @@ async function main() {
     need(typeof row.condition === 'string' && Buffer.byteLength(row.condition) <= 8192, 'AmbiguousInstance');
     const spec = strictJson(Buffer.from(row.condition), 8192); closed(spec, ['binding', 'condition']);
     const b = spec.binding; closed(b, ['kind', 'source', 'instanceId', 'signalId', 'canonicalCellId', 'processId', 'clockId', 'domainId', 'phase', 'delta', 'time']);
-    const signal = description.signals.find(s => s.signalId === b.signalId && s.instanceId === b.instanceId && s.canonicalCellId === b.canonicalCellId);
-    need(signal, 'UnknownConcreteSignal');
+    const signal = knownSignal(b.signalId);
+    need(signal && signal.instanceId === b.instanceId && signal.canonicalCellId === b.canonicalCellId, 'UnknownConcreteSignal');
     if (b.kind === 'signal') need(b.processId === null && same(b.source, signal.source), 'SourceBinding');
     else { need(b.kind === 'process', 'BreakpointKind'); const process = (description.processes || []).find(p => p.processId === b.processId && p.instanceId === b.instanceId); need(process && same(process.source, b.source), 'ProcessBinding'); }
     need(b.clockId === description.domain.clockId && b.domainId === description.domain.domainId && phases.includes(b.phase), 'ClockPhaseBinding');
@@ -241,6 +277,7 @@ async function main() {
   }
   async function shutdown() {
     if (closing) return; closing = true; clearInterval(heartbeat); invalidate(); state = 'closed'; process.stdin.pause(); process.stdin.unref?.();
+    if (sustained && backend?.exited) return;
     if (backend) { try { if (session && !backend.pending && !backend.failed && !backend.exited) await call('m26.live.close', { sessionId: session.sessionId }); } finally { await backend.stop(); } }
   }
   async function handle(request) {
@@ -268,10 +305,20 @@ async function main() {
         const reply = await backend.call('m26.describe', {}, null); description = reply.data; contextId = reply.contextId;
         need(!remote || remoteRoute?.nativeContextId === contextId, 'RemoteNativeContextBinding');
         need(description.backend === 'interpreter' && description.liveAvailable === true && Array.isArray(description.signals) && description.signals.length >= 1 && description.signals.length <= 32 && description.domain.nativeProviderAssigned === false, 'LiveProfile');
+        sustained = description.capabilities?.includes('m26.live.history') === true;
+        if (sustained) {
+          seen.clear();
+          backend.onUnexpectedExit = () => {
+            requests = requests.then(() => lostSustained('BackendExited')).catch(() => fatal('DapOutputFailure'));
+          };
+        }
         session = await call('m26.live.open', {}); need(session.snapshot && session.snapshot.nativeState === 'Ready', 'NativeOpen'); state = 'configuring'; selected = description.signals[0];
         heartbeat = setInterval(() => {
           if (closing || !session || !['configuring', 'stopped'].includes(state) || pending) return;
-          requests = requests.then(async () => { if (!closing && ['configuring', 'stopped'].includes(state)) await call('m26.live.heartbeat', { sessionId: session.sessionId }); }).catch(async () => { invalidate(); state = 'terminal'; });
+          requests = requests.then(async () => { if (!closing && ['configuring', 'stopped'].includes(state)) await call('m26.live.heartbeat', { sessionId: session.sessionId }); }).catch(async () => {
+            if (sustained) await lostSustained('BackendHeartbeatFailed');
+            else { invalidate(); state = 'terminal'; }
+          });
         }, 5000); heartbeat.unref();
         await response(request, { chdl: chdl({ description, remoteRoute }) }); await event('initialized');
       } catch (error) { await backend.stop().catch(() => {}); state = 'terminal'; throw error; }
@@ -292,6 +339,16 @@ async function main() {
         await failure(request, error);
       }
       return;
+    }
+    if (sustained && request.command === 'pause') {
+      closed(a, ['threadId']); need(a.threadId === 1 && state === 'running', 'PauseState');
+      session = await call('m26.live.pause', { sessionId: session.sessionId, expectedVersion: session.version });
+      await response(request); await atStop(request, 'pause'); return;
+    }
+    if (sustained && request.command === 'cancel' && state === 'running') {
+      closed(a, [], ['requestId', 'progressId']); need(a.requestId === undefined && a.progressId === undefined, 'UnsupportedInFlightCancellation');
+      session = await call('m26.live.cancel', { sessionId: session.sessionId }); invalidate(); clearInterval(heartbeat); state = 'terminal';
+      await response(request, { chdl: chdl({ session }) }); await event('terminated', { chdl: chdl({ session }) }); return;
     }
     need(['configuring', 'stopped'].includes(state), 'NotStopped');
     if (request.command === 'setBreakpoints') {
@@ -321,6 +378,26 @@ async function main() {
       await response(request, { chdl: chdl({ session }) }); await event('terminated', { chdl: chdl({ session }) }); return;
     }
     stopped();
+    if (sustained && request.command === 'chdlSignals') {
+      closed(a, ['offset', 'take']);
+      const page = await call('m26.live.signalPage', a);
+      for (const signal of page.signals) {
+        if (!signalPageCache.has(signal.signalId) && signalPageCache.size >= 128)
+          signalPageCache.delete(signalPageCache.keys().next().value);
+        signalPageCache.set(signal.signalId, signal);
+      }
+      await response(request, { chdl: chdl({ page }) }); return;
+    }
+    if (sustained && request.command === 'chdlHistory') {
+      closed(a, ['fromOrdinal', 'take', 'signalIds']);
+      const page = await call('m26.live.history', { sessionId: session.sessionId, expectedVersion: session.version, ...a });
+      await response(request, { chdl: chdl({ page }) }); return;
+    }
+    if (sustained && request.command === 'chdlReadSignals') {
+      closed(a, ['signalIds']);
+      const projection = await call('m26.live.state', { sessionId: session.sessionId, expectedVersion: session.version, projection: 'native-state', signalIds: a.signalIds });
+      await response(request, { chdl: chdl({ projection }) }); return;
+    }
     if (request.command === 'chdlInspect') {
       closed(a, []); await current();
       await response(request, { chdl: chdl({ description, session, remoteRoute, handles: { frameId: frame.id, variablesReference: scope.id, version: session.version } }) }); return;
@@ -357,6 +434,12 @@ async function main() {
     }
     if (['continue', 'next', 'stepIn'].includes(request.command)) {
       closed(a, ['threadId'], ['singleThread']); need(a.threadId === 1 && (a.singleThread === undefined || typeof a.singleThread === 'boolean'), 'Thread');
+      if (sustained && request.command === 'continue') {
+        invalidate(); state = 'running';
+        await response(request, { allThreadsContinued: true, chdl: chdl() });
+        await event('continued', { threadId: 1, allThreadsContinued: true });
+        queueContinuation(); return;
+      }
       const ids = [...breakpoints.values()].map(b => b.backendId); if (request.command === 'continue') need(ids.length > 0, 'NoVerifiedBreakpoints');
       invalidate(); state = 'running'; let evidence = null;
       if (request.command === 'continue') { evidence = await call('m26.live.continue', { sessionId: session.sessionId, expectedVersion: session.version, breakpointIds: ids }); session = evidence.session; }
@@ -376,7 +459,10 @@ async function main() {
     try {
       closed(request, ['seq', 'type', 'command'], ['arguments']); need(request.type === 'request' && Number.isSafeInteger(request.seq) && request.seq > 0 && request.seq <= 2147483647 &&
         typeof request.command === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(request.command) && (request.arguments === undefined || object(request.arguments)), 'DapRequest');
-      need(!seen.has(request.seq), 'DuplicateSequence'); seen.add(request.seq); need(++requestCount <= 4096 && pending < MAX_PENDING, 'DapPendingLimit'); pending++;
+      need(sustained ? request.seq > highestRequest : !seen.has(request.seq), 'DuplicateSequence');
+      highestRequest = Math.max(highestRequest, request.seq);
+      if (!sustained) { seen.add(request.seq); need(++requestCount <= 4096, 'DapRequestLimit'); }
+      need(pending < MAX_PENDING, 'DapPendingLimit'); pending++;
       requests = requests.then(async () => {
         if (closing) return;
         try { await handle(request); }

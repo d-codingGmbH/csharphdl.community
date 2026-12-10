@@ -97,7 +97,7 @@ namespace Chdl.VisualStudio
             ProjectWire.Need(long.TryParse(Generation, NumberStyles.None, CultureInfo.InvariantCulture, out generation) && generation > 0 && generation.ToString(CultureInfo.InvariantCulture) == Generation, "An exact positive source generation is required.");
             foreach (string name in new[] { "contentHash", "sourceCatalogHash", "projectFileHash" }) ProjectWire.Hash(project, name);
             var hierarchy = data.GetProperty("hierarchy");
-            ProjectWire.Need(hierarchy.ValueKind == JsonValueKind.Array && hierarchy.GetArrayLength() > 0 && hierarchy.GetArrayLength() <= 256, "A bounded hardware hierarchy is required.");
+            ProjectWire.Need(hierarchy.ValueKind == JsonValueKind.Array && hierarchy.GetArrayLength() > 0 && hierarchy.GetArrayLength() <= 1024, "A bounded hardware hierarchy is required.");
             Instances = hierarchy.EnumerateArray().Select(v => new ProjectInstance(v)).ToArray();
             ProjectWire.Need(Instances.Select(v => v.Id).Distinct(StringComparer.Ordinal).Count() == Instances.Length && Instances.Select(v => v.Path).Distinct(StringComparer.Ordinal).Count() == Instances.Length, "Repeated hardware instances require distinct identities.");
             var byPath = Instances.ToDictionary(v => v.Path, StringComparer.Ordinal);
@@ -112,7 +112,7 @@ namespace Chdl.VisualStudio
                 }
             }
             var files = data.GetProperty("sourceFiles");
-            ProjectWire.Need(files.ValueKind == JsonValueKind.Array && files.GetArrayLength() > 0 && files.GetArrayLength() <= 64, "A bounded source inventory is required.");
+            ProjectWire.Need(files.ValueKind == JsonValueKind.Array && files.GetArrayLength() > 0 && files.GetArrayLength() <= 66, "A bounded source inventory is required.");
             SourceFiles = files.EnumerateArray().Select(v => ProjectWire.Logical(v.GetString())).ToArray();
             ProjectWire.Need(SourceFiles.Distinct(StringComparer.Ordinal).Count() == SourceFiles.Length && Instances.All(i => SourceFiles.Contains(i.Source.Path, StringComparer.Ordinal)), "Source inventory and hierarchy differ.");
             var tests = data.GetProperty("tests");

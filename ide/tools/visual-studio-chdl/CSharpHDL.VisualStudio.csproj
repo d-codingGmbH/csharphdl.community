@@ -1,6 +1,7 @@
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
+    <PathMap>$(MSBuildProjectDirectory)=/_/csharphdl/ide/tools/visual-studio-chdl</PathMap>
     <Configuration Condition="'$(Configuration)'==''">Debug</Configuration><Platform Condition="'$(Platform)'==''">AnyCPU</Platform>
     <ProjectGuid>{A8C72AB7-550E-4E81-8AFA-D4C44A20D727}</ProjectGuid>
     <OutputType>Library</OutputType><RootNamespace>Chdl.VisualStudio</RootNamespace><AssemblyName>CSharpHDL.VisualStudio</AssemblyName>
@@ -56,7 +57,7 @@
     <PackageReference Include="Microsoft.VisualStudio.Shell.15.0" Version="17.14.40264" ExcludeAssets="runtime"/>
     <PackageReference Include="Microsoft.VisualStudio.Editor" Version="17.14.249" ExcludeAssets="runtime"/>
     <PackageReference Include="Microsoft.VisualStudio.Language" Version="17.14.249" ExcludeAssets="runtime"/>
-    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="17.14.2142" PrivateAssets="all" GeneratePathProperty="true"/>
+    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="18.12.1606" PrivateAssets="all" GeneratePathProperty="true"/>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all"/>
     <PackageReference Include="System.Text.Json" Version="9.0.0"/>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50"/>
