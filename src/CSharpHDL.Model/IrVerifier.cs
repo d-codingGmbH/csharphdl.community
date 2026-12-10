@@ -14,6 +14,27 @@ namespace CSharpHDL.Model
         public string Element { get; }
         public IrSource Source { get; }
         public string Related { get; }
+
+        /// <summary>Formats the finding's code, classification and available logical location for a consumer diagnostic.</summary>
+        public string FormatDiagnostic(string diagnosticCode, string classification)
+        {
+            string diagnostic = diagnosticCode + " (" + classification + ")";
+            if (Source != null && Source.Path.Length <= 512 && Source.Path.IndexOf('\\') < 0 && IsRelativePath(Source.Path))
+            {
+                diagnostic += " at " + Source.Path;
+                if (Source.Start >= 0 && Source.Length >= 0)
+                    diagnostic += FormattableString.Invariant($" (UTF-16 offset {Source.Start}, length {Source.Length})");
+            }
+            if (Element != null && Element.Length == 64 && Element.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+                diagnostic += " [element " + Element + "]";
+            return diagnostic;
+        }
+
+        private static bool IsRelativePath(string path)
+        {
+            try { return IrIdentity.RelativePath(path) == path; }
+            catch (ArgumentException) { return false; }
+        }
     }
 
     public sealed class IrVerificationLimits
@@ -112,7 +133,11 @@ namespace CSharpHDL.Model
                     token.ThrowIfCancellationRequested();
                     if (!Path(file.Path) || !Hash(file.Hash) || file.Utf16Length < 0) Error("InvalidSource", "Invalid source catalog entry.");
                     if (sources.ContainsKey(file.Path)) Error("DuplicateSource", "Source paths must be unique."); else sources.Add(file.Path, file);
-                    if (current != null && (!current.TryGetValue(file.Path, out var actual) || actual.Path != file.Path || actual.Hash != file.Hash || actual.Utf16Length != file.Utf16Length)) Error("StaleSource", "Source catalog does not match current compilation inputs.");
+                    if (current != null && (!current.TryGetValue(file.Path, out var actual) || actual.Path != file.Path || actual.Hash != file.Hash || actual.Utf16Length != file.Utf16Length))
+                    {
+                        var location = new IrSource(file.Path, file.Hash, 0, file.Utf16Length, "");
+                        findings.Add(new IrFinding("StaleSource", "Source catalog does not match current compilation inputs.", model.Id, location));
+                    }
                 }
                 foreach (var instance in model.Instances)
                 {

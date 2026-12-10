@@ -79,7 +79,7 @@ namespace CSharpHDL.Compiler
             try { path = SourcePaths.Relative(syntax.SyntaxTree.FilePath, options.SourceRoot); }
             catch (ArgumentException) { return null; } // Discovery retains the located InvalidSourcePath finding.
             return new IrSource(path,
-                IrIdentity.Hash(syntax.SyntaxTree.GetText(token).ToString()), syntax.SpanStart, syntax.Span.Length,
+                SourceHash(syntax.SyntaxTree, options, token), syntax.SpanStart, syntax.Span.Length,
                 ApiSymbols.DeclarationKey(type));
         }
 
@@ -92,8 +92,12 @@ namespace CSharpHDL.Compiler
                 .OrderBy(n => n.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(n => n.SpanStart).FirstOrDefault();
             if (syntax == null) return null;
             return new IrSource(SourcePaths.Relative(syntax.SyntaxTree.FilePath, options.SourceRoot),
-                IrIdentity.Hash(syntax.SyntaxTree.GetText(token).ToString()), syntax.SpanStart, syntax.Span.Length, ApiSymbols.DeclarationKey(type));
+                SourceHash(syntax.SyntaxTree, options, token), syntax.SpanStart, syntax.Span.Length, ApiSymbols.DeclarationKey(type));
         }
+
+        private static string SourceHash(SyntaxTree tree, ElaborationOptions options, CancellationToken token)
+            => options.IsM17 ? options.ProductionBudget.NativeSources.Read(tree, options.SourceRoot, token).Hash :
+                IrIdentity.Hash(tree.GetText(token).ToString());
 
         internal static SyntaxNode WidthArgumentSite(INamedTypeSymbol constructed, SyntaxNode site, int ordinal,
             CSharpCompilation compilation, CancellationToken token)

@@ -1,3 +1,4 @@
+using CSharpHDL.Model;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CSharpHDL.Protocol;
@@ -75,10 +76,10 @@ public static partial class VhdlMemoryWire
             if (!names.Add(name) || !ids.Add(Text(row, "memoryId")) || !images.Add(Text(row, "imageId")) || !owners.Add(Text(row, "readPortId")))
                 throw Error("PlanMemoryIdentity", "Memory arrays/images/read ports require unique exact identities and symbols.");
             var type = row.GetProperty("wordType"); Fields(type, "width signed domain");
-            int width = Number(type, "width", 1, 32), depth = Number(row, "depth", 1, 1024);
+            int width = Number(type, "width", 1, MemoryLimits.MaximumWordWidth), depth = Number(row, "depth", 1, MemoryLimits.MaximumDepth);
             if (Bool(type, "signed") || Text(type, "domain") != "Bits4") throw Error("PlanMemoryType", "M16 memory words are unsigned Bits only.");
             slots += depth; bits += (long)depth * width;
-            if (slots > 16384 || bits > 262144) throw Error("PlanMemoryBudget", "Combined memory geometry exceeds frozen word/bit caps.", VhdlStatus.ResourceLimit);
+            if (slots > MemoryLimits.MaximumWordSlots || bits > MemoryLimits.MaximumBits) throw Error("PlanMemoryBudget", "Combined memory geometry exceeds finite word/bit caps.", VhdlStatus.ResourceLimit);
             int addressWidth = 1; while ((1 << addressWidth) < depth) addressWidth++;
             string policy = Text(row, "imagePolicy"); if (policy is not ("ExplicitWords" or "ProfileDefaultX")) throw Error("PlanMemoryImage", "Unknown memory image policy.");
             var clock = Cell(row, "clockId", logic: true); Driven(clock);

@@ -82,6 +82,13 @@ namespace CSharpHDL.Model
 
     public sealed class StructuredLimits : StructuredRecord
     {
+        public const int M17MaximumStructuralElements = 100000;
+        public const int M17MaximumHierarchyDepth = 256;
+
+        internal bool HasM17HierarchyBounds => MaxInstances > 0 && MaxInstances <= M17MaximumStructuralElements &&
+            MaxHierarchyDepth > 0 && MaxHierarchyDepth <= M17MaximumHierarchyDepth &&
+            MaxArrayLength >= 0 && MaxArrayLength <= M17MaximumStructuralElements;
+
         public StructuredLimits(int maxWidth = 1048576, int maxInstances = 256, int maxHierarchyDepth = 32, int maxArrayLength = 256,
             int maxExpansionWork = 100000, int maxElements = 100000, int maxDepth = 128, int maxCanonicalCharacters = 16777216,
             long maxRuntimeWork = 10000000, long maxStoredBits = 4194304)

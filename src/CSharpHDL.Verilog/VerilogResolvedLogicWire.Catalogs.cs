@@ -6,8 +6,8 @@ namespace CSharpHDL.Verilog;
 public static partial class VerilogResolvedLogicWire
 {
     internal static VerilogDocument CreatePlan(JsonElement identity, JsonElement structure, int storageCount, int processCount, VerilogExportEnvelope envelope)
-        => Parse(CSharpHDL.Protocol.CanonicalJson.Canonical(SealM31(Data(new { schema = envelope.PlanSchema, identity,
-            structureHash = CSharpHDL.Protocol.CanonicalJson.Hash(structure), structure, storageCount, processCount }), envelope)), envelope);
+        => ReadSealed(SealM31(Data(new { schema = envelope.PlanSchema, identity,
+            structureHash = CSharpHDL.Protocol.CanonicalJson.Hash(structure), structure, storageCount, processCount }), envelope), envelope);
     internal static JsonElement CapabilitiesFor(VerilogExportEnvelope envelope)
     {
         var fields = Capabilities.EnumerateObject().ToDictionary(p => p.Name, p => (object)p.Value.Clone(), StringComparer.Ordinal);

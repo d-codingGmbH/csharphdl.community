@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using CSharpHDL.Model;
 using CSharpHDL.Protocol;
 
 namespace CSharpHDL.Vhdl;
@@ -14,8 +15,11 @@ public static partial class VhdlNativeWire
         if (Text(value, "structureHash") != CanonicalJson.Hash(shape)) throw Error("PlanIdentity", "Plan structure hash differs.", VhdlStatus.IntegrityMismatch);
         var files = Rows(shape, "files", 3); string[] expectedFiles = [VhdlHelpers.File.Path, VhdlStructuredHelpers.File.Path, "rtl/" + Text(shape, "entity") + ".vhd"];
         if (files.GetArrayLength() != 3 || !files.EnumerateArray().Select(f => f.GetString()).SequenceEqual(expectedFiles)) throw Error("PlanUnits", "The ordered old/new helper and root closure is required.");
-        var cells = Rows(shape, "storage", 8192); var processes = Rows(shape, "processes", 256); var order = Rows(shape, "combinationalOrder", 8192);
-        if (cells.GetArrayLength() == 0 || Number(value, "storageCount", 1, 8192) != cells.GetArrayLength() || Number(value, "processCount", 0, 256) != processes.GetArrayLength()) throw Error("PlanCount", "Plan counts differ from its complete shape.");
+        int processLimit = Limits.GetProperty("maxModelElements").GetInt32();
+        var cells = Rows(shape, "storage", 8192); var processes = Rows(shape, "processes", processLimit); var order = Rows(shape, "combinationalOrder", 8192);
+        if (cells.GetArrayLength() == 0 || Number(value, "storageCount", 1, 8192) != cells.GetArrayLength() ||
+            Number(value, "processCount", 0, processLimit) != processes.GetArrayLength())
+            throw Error("PlanCount", "Plan counts differ from its complete shape.");
         var ids = new HashSet<string>(StringComparer.Ordinal); foreach (var p in processes.EnumerateArray()) if (p.ValueKind != JsonValueKind.String || !VhdlWire.IsHash(p.GetString()!) || !ids.Add(p.GetString()!)) throw Error("PlanProcess", "Unique exact process identities required.");
         var byId = new Dictionary<string, JsonElement>(StringComparer.Ordinal); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var cell in cells.EnumerateArray())
@@ -27,7 +31,7 @@ public static partial class VhdlNativeWire
             var type = cell.GetProperty("type"); Fields(type, "width signed domain"); int width = Number(type, "width", 1, 4096); bool signed = Bool(type, "signed"); string domain = Text(type, "domain");
             if (domain is not ("Bits4" or "Logic4") || domain == "Logic4" && (width != 1 || signed)) throw Error("PlanType", "Plan storage type is outside the exact native vector domains.");
             if (Text(cell, "port") is not ("Internal" or "Input" or "Output") || Text(cell, "owner") is not ("ExternalInput" or "Combinational" or "Clocked" or "Unwritten" or "Memory")) throw Error("PlanOwner", "Unknown closed ownership or port kind.");
-            var source = cell.GetProperty("source"); Fields(source, "path hash sourceUtf16Length start length"); VhdlWire.CheckPath(Text(source, "path", 512)); Hash(source, "hash"); int n = Number(source, "sourceUtf16Length", 0, 1048576), start = Number(source, "start", 0, n); Number(source, "length", 0, n - start);
+            var source = cell.GetProperty("source"); Fields(source, "path hash sourceUtf16Length start length"); VhdlWire.CheckPath(Text(source, "path", 512)); Hash(source, "hash"); int n = Number(source, "sourceUtf16Length", 0, NativeLimits.MaximumSourceFileBytes), start = Number(source, "start", 0, n); Number(source, "length", 0, n - start);
         }
         foreach (var cell in byId.Values)
         {
@@ -83,10 +87,10 @@ public static partial class VhdlNativeWire
             if (!names.Add(name) || !ids.Add(Text(row, "memoryId")) || !images.Add(Text(row, "imageId")) || !owners.Add(Text(row, "readPortId")))
                 throw Error("PlanMemoryIdentity", "Memory arrays/images/read ports require unique exact identities and symbols.");
             var type = row.GetProperty("wordType"); Fields(type, "width signed domain");
-            int width = Number(type, "width", 1, 32), depth = Number(row, "depth", 1, 1024);
+            int width = Number(type, "width", 1, MemoryLimits.MaximumWordWidth), depth = Number(row, "depth", 1, MemoryLimits.MaximumDepth);
             if (Bool(type, "signed") || Text(type, "domain") != "Bits4") throw Error("PlanMemoryType", "M16 memory words are unsigned Bits only.");
             slots += depth; bits += (long)depth * width;
-            if (slots > 16384 || bits > 262144) throw Error("PlanMemoryBudget", "Combined memory geometry exceeds frozen word/bit caps.", VhdlStatus.ResourceLimit);
+            if (slots > MemoryLimits.MaximumWordSlots || bits > MemoryLimits.MaximumBits) throw Error("PlanMemoryBudget", "Combined memory geometry exceeds finite word/bit caps.", VhdlStatus.ResourceLimit);
             int addressWidth = 1; while ((1 << addressWidth) < depth) addressWidth++;
             string policy = Text(row, "imagePolicy"); if (policy is not ("ExplicitWords" or "ProfileDefaultX")) throw Error("PlanMemoryImage", "Unknown memory image policy.");
             var clock = Cell(row, "clockId", logic: true); Driven(clock);

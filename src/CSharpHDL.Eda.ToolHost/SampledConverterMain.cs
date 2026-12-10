@@ -36,6 +36,39 @@ internal static class SampledConverterMain
         { return Refuse("RequestFile", "/"); }
     }
 
+    internal static int RunStream(string[] args)
+    {
+        if (args.Length is not (5 or 7) || args[1] != "--request" || args[3] != "--output" ||
+            args.Length == 7 && args[5] != "--capture")
+            return Refuse("Arguments", "/");
+        using var cancel = new CancellationTokenSource();
+        ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancel.Cancel(); };
+        Console.CancelKeyPress += handler;
+        try
+        {
+            string request = FullPath(args[2]);
+            string result = FullPath(args[4]);
+            string? observed = args.Length == 7 ? FullPath(args[6]) : null;
+            using var source = File.OpenRead(request);
+            using var capture = observed == null ? null : File.OpenRead(observed);
+            using var output = new FileStream(result, FileMode.CreateNew, FileAccess.Write, FileShare.Read, bufferSize: 1);
+            var receipt = SampledConverters.RunStream(source, output, capture, cancel.Token);
+            if ((ulong)output.Length > receipt.CommittedBytes) output.SetLength(checked((long)receipt.CommittedBytes));
+            Console.WriteLine(JsonSerializer.Serialize(receipt, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+            return receipt.Status == "Completed" ? 0 : receipt.Code == "Canceled" ? 130 : 42;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or EdaJobException or Ecp5ManagedException or ArgumentException)
+        { return Refuse("StreamFile", "/"); }
+        finally { Console.CancelKeyPress -= handler; }
+
+        static string FullPath(string value)
+        {
+            string path = Path.GetFullPath(value);
+            Ecp5ManagedStageFiles.RejectRedirect(path);
+            return path;
+        }
+    }
+
     private static int Refuse(string code, string location)
     {
         Console.WriteLine(JsonSerializer.Serialize(new { status = "Refused", code, location }));

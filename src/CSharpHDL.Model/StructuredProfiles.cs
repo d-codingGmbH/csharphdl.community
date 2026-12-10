@@ -37,6 +37,11 @@ namespace CSharpHDL.Model
             IEnumerable<StructuredBinding> constantBindings, StructuredDeclaredCatalog catalog)
             => UpgradeCore(legacyModel, widthBindings, limits, typeBindings, cancellationToken, constantBindings, catalog, false, null);
 
+        public static HardwareModel CatalogResolvedComposition(HardwareModel draft, IEnumerable<StructuredWidthBinding> widths,
+            StructuredLimits limits, IEnumerable<StructuredDeclaredTypeBinding> types, CancellationToken token,
+            IEnumerable<StructuredBinding> constants, StructuredDeclaredCatalog catalog)
+            => UpgradeCore(draft, widths, limits, types, token, constants, catalog, false, null, scaleComposition: true);
+
         internal static HardwareModel CatalogM17(HardwareModel draft, IEnumerable<StructuredWidthBinding> widthBindings,
             StructuredLimits limits, IEnumerable<StructuredDeclaredTypeBinding> typeBindings, CancellationToken token,
             IEnumerable<StructuredBinding> constants, StructuredDeclaredCatalog catalog, MemoryModelMetadata memory)
@@ -44,7 +49,8 @@ namespace CSharpHDL.Model
 
         private static HardwareModel UpgradeCore(HardwareModel legacyModel, IEnumerable<StructuredWidthBinding> widthBindings,
             StructuredLimits limits, IEnumerable<StructuredDeclaredTypeBinding> typeBindings, CancellationToken cancellationToken,
-            IEnumerable<StructuredBinding> constantBindings, StructuredDeclaredCatalog catalog, bool m17, MemoryModelMetadata memory)
+            IEnumerable<StructuredBinding> constantBindings, StructuredDeclaredCatalog catalog, bool m17, MemoryModelMetadata memory,
+            bool scaleComposition = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (legacyModel == null) throw new ArgumentNullException(nameof(legacyModel));
@@ -198,6 +204,16 @@ namespace CSharpHDL.Model
                 : new StructuredOrigins(catalog?.Origins.Constructs, catalog?.Origins.Contexts, origins);
             var metadata = m17 ? new StructuredModelMetadata(types.Values, aggregates, configuration, originCatalog, selected, cancellationToken)
                 : new StructuredModelMetadata(types.Values, aggregates, configuration, originCatalog);
+            if (scaleComposition && m31 && metadata.WorkCount > configuration.Limits.MaxExpansionWork)
+            {
+                var previous = configuration.Limits;
+                var expanded = new StructuredLimits(previous.MaxWidth, previous.MaxInstances, previous.MaxHierarchyDepth,
+                    previous.MaxArrayLength, (int)Math.Min(67108864L, metadata.WorkCount * 2), previous.MaxElements,
+                    previous.MaxDepth, 33554432, previous.MaxRuntimeWork, previous.MaxStoredBits);
+                configuration = new StructuredConfiguration(name, configuration.Profile, expanded, configuration.Bindings,
+                    configuration.Evaluations, configuration.Streams, configuration.Latencies, configuration.Resources, configuration.ClosedTypeArguments);
+                metadata = new StructuredModelMetadata(types.Values, aggregates, configuration, originCatalog);
+            }
             var model = m17 ? new HardwareModel(legacyModel.Root, legacyModel.Sources, legacyModel.Instances, storage, expressions, processes, legacyModel.Connections, IrProfile.M17, legacyModel.Id, metadata, memory, null)
                 : new HardwareModel(legacyModel.Root, legacyModel.Sources, legacyModel.Instances, storage, expressions, processes, legacyModel.Connections, m31 ? IrProfile.M31 : m30 ? IrProfile.M30 : IrProfile.M15, legacyModel.Id, metadata, null, null, legacyModel.ClockMetadata, legacyModel.ResolutionMetadata);
             // This new result is deliberately incomplete: register catalog and

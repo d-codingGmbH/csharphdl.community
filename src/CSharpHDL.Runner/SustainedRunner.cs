@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using CSharpHDL.Runtime;
 
 namespace CSharpHDL.Runner;
@@ -7,10 +8,12 @@ public sealed record SustainedRunResult(string Status, string Code, string? Mess
     IReadOnlyDictionary<string, string> FinalValues)
 {
     public SustainedTraceCoverage Recording { get; init; } = SustainedTraceCoverage.Disabled;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SustainedClockCoverage? Clock { get; init; }
 }
 
 /// <summary>Runs a caller-paced input stream in one owned native session.</summary>
-public static class SustainedRunner
+public static partial class SustainedRunner
 {
     public static SustainedRunResult Run(LoadedModel model,
         Func<CancellationToken, IEnumerable<IReadOnlyList<RuntimeInputEvent>>> input,

@@ -26,7 +26,7 @@ public static class VhdlLayout
     public static JsonElement Inspect(VhdlEmission emission)
     {
         ArgumentNullException.ThrowIfNull(emission);
-        if (emission.Map.Schema is VhdlResolvedLogicWire.MapSchema or VhdlCompositionWire.MapSchema) return VhdlResolvedLogicBackend.Inspect(emission);
+        if (emission.Map.Schema is VhdlResolvedLogicWire.MapSchema or VhdlCompositionWire.MapSchema or VhdlCompositionWire.LargeMapSchema) return VhdlResolvedLogicBackend.Inspect(emission);
         if (emission.Map.Schema == VhdlClockedWire.MapSchema) return InspectM15(emission, m30: true);
         if (emission.Map.Schema == "chdl.vhdl.map.v4") return InspectM15(emission, m17: true);
         if (emission.Map.Schema == "chdl.vhdl.map.v3") return InspectM15(emission, true);

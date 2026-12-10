@@ -14,10 +14,15 @@ namespace CSharpHDL.Model
         private IrSource source;
         private string element = "";
         private readonly NativeLimits limits;
+        private readonly int maxSourceFiles, maxSourceFileBytes;
+        private readonly long maxSourceCharacters;
         internal NativeTopCopyBudget(string root, string id, IrProfile profile, StructuredModelMetadata scalar,
             MemoryModelMetadata memory, NativeModelMetadata registers)
         {
             limits = registers?.Limits ?? new NativeLimits();
+            maxSourceFiles = Math.Min(NativeLimits.MaximumSourceFiles, registers?.Limits.MaxSourceFiles ?? NativeLimits.MaximumSourceFiles);
+            maxSourceFileBytes = Math.Min(NativeLimits.MaximumSourceFileBytes, registers?.Limits.MaxSourceFileBytes ?? NativeLimits.MaximumSourceFileBytes);
+            maxSourceCharacters = Math.Min(NativeLimits.MaximumSourceCatalogCharacters, registers?.Limits.MaxSourceCatalogCharacters ?? NativeLimits.MaximumSourceCatalogCharacters);
             Charge((scalar?.ItemCount ?? 0) + (memory?.ItemCount ?? 0) + (registers?.ItemCount ?? 0),
                 (scalar?.WorkCount ?? 0) + (memory?.WorkCount ?? 0) + (registers?.WorkCount ?? 0));
             Text(root, id, profile.Id, profile.Semantics, profile.ContractHash, profile.NativeRules);
@@ -34,8 +39,8 @@ namespace CSharpHDL.Model
         {
             // Neutral data exposes decoded UTF16 length only. Frontend admission
             // later proves the separate original UTF8 file-byte bound.
-            if (files >= Math.Min(64, limits.MaxSourceFiles) || file.Utf16Length > Math.Min(1048576, limits.MaxSourceFileBytes) ||
-                file.Utf16Length > 0 && file.Utf16Length > Math.Min(16777216, limits.MaxSourceCatalogCharacters) - sourceCharacters)
+            if (files >= maxSourceFiles || file.Utf16Length > maxSourceFileBytes ||
+                file.Utf16Length > 0 && file.Utf16Length > maxSourceCharacters - sourceCharacters)
                 throw M17DataError();
             files++; if (file.Utf16Length > 0) sourceCharacters += file.Utf16Length;
             Charge(1, 0); Text(file.Path, file.Hash);

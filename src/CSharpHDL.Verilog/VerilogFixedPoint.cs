@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 using CSharpHDL.Model;
 
@@ -50,7 +51,7 @@ internal static class VerilogFixedPoint
             Line($"    whole = magnitude >> {shift};");
             if (options.Rounding == IrFixedRounding.NearestEven)
             {
-                ulong half = 1UL << (shift - 1);
+                BigInteger half = BigInteger.One << (shift - 1);
                 Line($"    if ((magnitude[{shift - 1}:0] > {shift}'d{half}) || ((magnitude[{shift - 1}:0] == {shift}'d{half}) && whole[0]))");
                 Line($"      whole = whole + {width}'d1;");
             }
@@ -60,8 +61,8 @@ internal static class VerilogFixedPoint
         Line($"    if {unknown} {name} = {{{result.Width}{{1'bx}}}};");
         if (options.Overflow == IrFixedOverflow.Saturate)
         {
-            ulong half = 1UL << (result.Width - 1);
-            ulong high = (result.Signed ? half : half * 2) - 1;
+            BigInteger half = BigInteger.One << (result.Width - 1);
+            BigInteger high = (result.Signed ? half : half * 2) - 1;
             string low = result.Signed ? FormattableString.Invariant($"-{width}'sd{half}") : FormattableString.Invariant($"{width}'sd0");
             Line($"    else if (scaled < {low}) {name} = {result.Width}'d{(result.Signed ? half : 0)};");
             Line($"    else if (scaled > {width}'sd{high}) {name} = {result.Width}'d{high};");

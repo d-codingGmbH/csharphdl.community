@@ -24,7 +24,7 @@ internal static partial class VhdlResolvedLogicBackend
         scheduler="DriverCommonOldBank_IEEEFixedSlotSnapshot_SinkCommonPostDriverBank_DeferredPublication",visibleNetPhase="ConcurrentPermanentSlotDrivers_SeparateHDLDeltaObservations",physicalQualified=false });
     internal static JsonElement Inspect(VhdlEmission emission)
     {
-        var envelope = emission.Map.Schema == VhdlResolvedLogicWire.MapSchema ? VhdlExportEnvelope.M31 : emission.Map.Schema == VhdlCompositionWire.MapSchema ? VhdlExportEnvelope.M32 : throw new VhdlContractException("UnitClosure","Explicit selected map family required.",VhdlStatus.IntegrityMismatch);
+        var envelope = emission.Map.Schema == VhdlResolvedLogicWire.MapSchema ? VhdlExportEnvelope.M31 : emission.Map.Schema == VhdlCompositionWire.MapSchema ? VhdlExportEnvelope.M32 : emission.Map.Schema == VhdlCompositionWire.LargeMapSchema ? VhdlExportEnvelope.LargeComposition : throw new VhdlContractException("UnitClosure","Explicit selected map family required.",VhdlStatus.IntegrityMismatch);
         if(emission.Manifest.Schema!=envelope.ManifestSchema)throw new VhdlContractException("UnitClosure","Exact M31 map/manifest pair required.",VhdlStatus.IntegrityMismatch);
         _=VhdlResolvedLogicWire.Parse(emission.Map.Json,envelope);_=VhdlResolvedLogicWire.Parse(emission.Manifest.Json,envelope);
         foreach(var helper in new[]{VhdlHelpers.File,VhdlStructuredHelpers.File,VhdlResolvedLogicHelpers.File})
@@ -53,8 +53,8 @@ internal static partial class VhdlResolvedLogicBackend
         private void Add(string value,IrElement? at=null,string key="Generated")
         {
             budget.Check(at??root,value.Length+1L);int size=Encoding.UTF8.GetByteCount(value);
-            if(size>1048576-bytes)throw Fail("GeneratedBytes","Complete M31 RTL exceeds 1 MiB.",at??root,VhdlStatus.ResourceLimit);
-            if(at is not null){if(rows.Count>=8192)throw Fail("MapEntries","Complete source intervals exceed8192.",at,VhdlStatus.ResourceLimit);rows.Add((at,key,bytes,size,line));}
+            if(size>input.ExportEnvelope!.GeneratedBytes-bytes)throw Fail("GeneratedBytes","Complete generated RTL exceeds the selected byte budget.",at??root,VhdlStatus.ResourceLimit);
+            if(at is not null){if(rows.Count>=input.ExportEnvelope!.Elements)throw Fail("MapEntries","Complete source intervals exceed the selected budget.",at,VhdlStatus.ResourceLimit);rows.Add((at,key,bytes,size,line));}
             output.Append(value);bytes+=size;line+=value.Count(c=>c=='\n');
         }
         private string Guard(IrElement at,string category,IrType rawType)
@@ -212,15 +212,21 @@ internal static partial class VhdlResolvedLogicBackend
             foreach(var pair in guards.OrderBy(g=>g.Value.Code=="UnrepresentableSymbol"?0:g.Value.Code=="UnknownMuxControl"?1:2).ThenBy(g=>g.Key,StringComparer.Ordinal))Add("assert not "+pair.Key+" report \"CHDL_M31_REFUSAL|"+pair.Value.Code+"|"+pair.Value.At.Id+"|\" & to_string(r_"+pair.Key+") severity failure;\n",pair.Value.At,"SourceBoundPostponedGuard");
             foreach(var s in input.Plan.Storage.Values.Where(s=>!s.IsAlias&&s.Original.Kind!=IrStorageKind.Input).OrderBy(s=>s.Original.Id,StringComparer.Ordinal))StorageGuard(s);
             Add("end process;\n"+VhdlLayout.ObservationPort+" <= "+string.Join(" & ",input.Plan.Storage.Values.OrderBy(s=>s.Original.Id,StringComparer.Ordinal).Select(s=>Pack(s.Original.Type,s.ValueName)))+";\nend architecture;\n");
-            var file=new GeneratedVhdlFile(input.Plan.File,Encoding.UTF8.GetBytes(output.ToString()));var files=new[]{VhdlHelpers.File,VhdlStructuredHelpers.File,VhdlResolvedLogicHelpers.File,file}.OrderBy(f=>f.Path,StringComparer.Ordinal).ToArray();
-            if(files.Sum(f=>(long)f.ByteLength)>1048576)throw Fail("GeneratedBytes","Complete M31 helpers/root closure exceeds 1MiB.",root,VhdlStatus.ResourceLimit);
+            byte[] data=Encoding.UTF8.GetBytes(output.ToString());
+            var file=input.ExportEnvelope!.Large ? GeneratedVhdlFile.ForLargeComposition(input.Plan.File,data) : new GeneratedVhdlFile(input.Plan.File,data);var files=new[]{VhdlHelpers.File,VhdlStructuredHelpers.File,VhdlResolvedLogicHelpers.File,file}.OrderBy(f=>f.Path,StringComparer.Ordinal).ToArray();
+            if(files.Sum(f=>(long)f.ByteLength)>input.ExportEnvelope.GeneratedBytes)throw Fail("GeneratedBytes","Complete generated helpers and root exceed the selected byte budget.",root,VhdlStatus.ResourceLimit);
             var sourceLengths=input.Model.Sources.ToDictionary(s=>s.Path,s=>s.Utf16Length,StringComparer.Ordinal);var instances=input.Model.Instances.ToDictionary(i=>i.Instance,i=>i.Id,StringComparer.Ordinal);
             object Span(IrSource s)=>new{path=s.Path,hash=s.Hash,sourceUtf16Length=sourceLengths[s.Path],start=s.Start,length=s.Length};
             var mappings=rows.Select(r=>new {elementId=r.Element.Id,instanceId=instances[r.Element.Instance],kind=VhdlNativeRegisters.Kind(r.Element),key=r.Key,
                 type=r.Element is IrStorage s?Type(s.Type):r.Element is IrExpression x?Type(x.Type):r.Element is IrLocal l?Type(l.Type):null,
                 canonicalCellId=r.Element is IrStorage cell?Canonical(cell.Id):null,source=Span(r.Element.Source),
                 generated=new{file=file.Path,hash=file.Hash,fileByteLength=file.ByteLength,startByte=r.Start,lengthBytes=r.Length,line=r.Line,column=1}}).ToArray();
-            var map=VhdlResolvedLogicWire.CreateMap(input,files,mappings,token);var manifest=VhdlResolvedLogicWire.CreateManifest(input,request,map,files);var emission=new VhdlEmission(files,map,manifest);_=Inspect(emission);return emission;
+            var map=VhdlResolvedLogicWire.CreateMap(input,files,mappings,token);
+            var manifest=VhdlResolvedLogicWire.CreateManifest(input,request,map,files);
+            var emission=new VhdlEmission(files,map,manifest);
+            _=Inspect(emission);
+            budget.Check(root, 0);
+            return emission;
         }
     }
 }

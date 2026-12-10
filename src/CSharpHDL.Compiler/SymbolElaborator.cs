@@ -32,6 +32,7 @@ namespace CSharpHDL.Compiler
 
         private sealed class Scope
         {
+            public IrInstance Instance;
             public INamedTypeSymbol Type;
             public string Path;
             public Dictionary<IFieldSymbol, IrStorage> Fields = new Dictionary<IFieldSymbol, IrStorage>(SymbolEqualityComparer.Default);
@@ -76,6 +77,7 @@ namespace CSharpHDL.Compiler
             private readonly List<ElaboratedProcess> processes = new List<ElaboratedProcess>();
             private readonly List<IrConnection> connections = new List<IrConnection>();
             private readonly HashSet<string> incoming = new HashSet<string>(StringComparer.Ordinal);
+            private readonly HashSet<string> rejectedChildInputs = new HashSet<string>(StringComparer.Ordinal);
             private readonly List<ElaboratedWidth> widths = new List<ElaboratedWidth>();
             private readonly List<StructuredDeclaredTypeBinding> typeBindings = new List<StructuredDeclaredTypeBinding>();
             private readonly Dictionary<string, ElaboratedConstant> constants = new Dictionary<string, ElaboratedConstant>(StringComparer.Ordinal);
@@ -104,8 +106,9 @@ namespace CSharpHDL.Compiler
                 var rootSite = root?.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(token);
                 if (!options.IsSupportedProfile)
                 { Error("UnsupportedProfile", "Requested hardware profile is not supported.", rootSite, rootName); return Finish(); }
-                if (options.UsesM15Core && (options.MaxInstances > 256 || options.MaxDepth > 32))
-                { Error("ResourceLimit", "M15 hierarchy limits may be reduced but cannot exceed the profile caps.", rootSite, rootName); return Finish(); }
+                if (options.UsesM15Core && (options.MaxInstances > (options.IsM17 ? StructuredLimits.M17MaximumStructuralElements : 256) ||
+                    options.MaxDepth > (options.IsM17 ? StructuredLimits.M17MaximumHierarchyDepth : 32)))
+                { Error("ResourceLimit", "The selected hierarchy budget exceeds the hardware profile bounds.", rootSite, rootName); return Finish(); }
                 foreach (var diagnostic in declarationsOnly ? Enumerable.Empty<Diagnostic>() : compilation.GetDiagnostics(token).Where(d => d.Severity == DiagnosticSeverity.Error))
                 {
                     var site = diagnostic.Location.SourceTree?.GetRoot(token).FindNode(diagnostic.Location.SourceSpan, getInnermostNodeForTie: true);
@@ -128,7 +131,7 @@ namespace CSharpHDL.Compiler
                 if (options.IsM17 && declarationsOnly) BindRegisterBanks();
                 foreach (var item in pending) Connect(item);
                 foreach (var input in storage.Where(s => s.Instance != "top" && s.Kind == IrStorageKind.Input))
-                    if (!(options.UsesM15Core ? incoming.Contains(input.Id) : connections.Any(c => c.To == input.Id))) findings.Add(new FrontendFinding("DanglingConnection", "Every child input requires one explicit connection.", input.Source));
+                    if (!(options.UsesM15Core ? incoming.Contains(input.Id) || rejectedChildInputs.Contains(input.Id) : connections.Any(c => c.To == input.Id))) findings.Add(new FrontendFinding("DanglingConnection", "Every child input requires one explicit connection.", input.Source));
                 CheckClocks();
                 token.ThrowIfCancellationRequested();
                 return Finish();
@@ -154,7 +157,11 @@ namespace CSharpHDL.Compiler
             {
                 token.ThrowIfCancellationRequested();
                 if (options.UsesM15Core) values.GuardType(type, Source(site, "M15/type-use"));
-                if (instances.Count >= options.MaxInstances || ancestry.Count >= options.MaxDepth) { Error("ResourceLimit", "Static hierarchy exceeds the configured instance/depth budget.", site, ApiSymbols.TypeKey(type)); return null; }
+                if (instances.Count >= options.MaxInstances || ancestry.Count >= options.MaxDepth)
+                {
+                    Error("ResourceLimit", FormattableString.Invariant($"Adding {path} would use {instances.Count + 1} instances and {ancestry.Count + 1} levels; the selected limits are {options.MaxInstances} instances and {options.MaxDepth} levels."), site, ApiSymbols.TypeKey(type));
+                    return null;
+                }
                 if (ancestry.Any(t => SymbolEqualityComparer.Default.Equals(t.OriginalDefinition, type.OriginalDefinition))) { Error("CyclicHierarchy", "Recursive module hierarchy is not admitted.", site, ApiSymbols.TypeKey(type)); return null; }
                 if (scopes.ContainsKey(path)) { Error("DuplicateInstance", "Elaborated instance paths must be unique.", site, ApiSymbols.TypeKey(type)); return null; }
                 Reserve(null, type.DeclaringSyntaxReferences.Length);
@@ -209,6 +216,7 @@ namespace CSharpHDL.Compiler
                 Reserve(Source(primary, ApiSymbols.DeclarationKey(type)));
                 var instance = new IrInstance(path, ApiSymbols.TypeKey(type), Source(primary, ApiSymbols.DeclarationKey(type)));
                 instances.Add(instance);
+                scope.Instance = instance;
                 if (options.UsesM15Core)
                 {
                     foreach (var width in widths.Where(w => w.Instance == path))
@@ -324,8 +332,8 @@ namespace CSharpHDL.Compiler
                     TrackAttribute(arrayAttribute, key);
                     if (arrayAttribute.ConstructorArguments.Length != 1 || !(arrayAttribute.ConstructorArguments[0].Value is int count) || count < 0)
                     { Error("InvalidStructure", "HardwareArray length must be a nonnegative bound Int32 constant.", syntax, key); return; }
-                    if (count > 256 - arrayLength)
-                    { Error("ResourceLimit", "Aggregate active storage-array length exceeds the profile cap.", syntax, key); return; }
+                    if (count > options.AggregateArrayLimit - arrayLength)
+                    { Error("ResourceLimit", FormattableString.Invariant($"Adding {key} would use {(long)arrayLength + count} array elements; the active array/repeat limit is {options.AggregateArrayLimit}."), syntax, key); return; }
                     length = count; arrayLength += count;
                 }
                 else if (arrayAttribute != null)
@@ -373,7 +381,7 @@ namespace CSharpHDL.Compiler
                 Reserve(fieldSource, (int)countLeaves);
                 string aggregateId = StructuredIdentity.Aggregate(scope.Path, key);
                 var aggregateLeaves = new List<StructuredAggregateLeaf>(); var fieldValues = new List<ElaboratedStorageValue>();
-                var owner = instances.Single(i => i.Instance == scope.Path);
+                var owner = scope.Instance;
                 string[] bindingIds = MetadataBindings(arrayAttribute);
                 string constructId = length.HasValue ? StructuredIdentity.Construct(scope.Path, key, StructuredConstructKind.Array, field.Name) : null;
                 for (int index = 0; index < countValues; index++)
@@ -391,7 +399,7 @@ namespace CSharpHDL.Compiler
                         Reserve(leafSource); options.ProductionBudget.Text(leafSource, leafKey, bits);
                         var storageLeaf = new IrStorage(scope.Path, leafKey, leafSource, kind.Value, leaf.Type, bits);
                         storage.Add(storageLeaf);
-                        var leafShape = values.Shapes.Single(v => v.TypeId == leaf.TypeId);
+                        var leafShape = values.FindById(leaf.TypeId);
                         AddTypeBinding(StructuredTypeFacts.ForShape(storageLeaf.Id, leafShape), leafSource);
                         Reserve(leafSource); leaves.Add(new ElaboratedStorageLeaf(leaf.MemberPath, storageLeaf, leaf.TypeId));
                         Reserve(leafSource); aggregateLeaves.Add(new StructuredAggregateLeaf(aggregateId, storageLeaf.Id, leaf.TypeId, leaf.MemberPath, leaf.High, leaf.Low, length.HasValue ? (int?)index : null));
@@ -468,22 +476,25 @@ namespace CSharpHDL.Compiler
                 var tree = node.SyntaxTree;
                 if (!files.TryGetValue(tree, out var file))
                 {
-                    options.ProductionBudget?.SourceText(tree, tree.GetText(token).Length);
-                    var path = tree.FilePath;
-                    try
+                    if (options.IsM17)
+                        file = options.ProductionBudget.NativeSources.Read(tree, options.SourceRoot, token);
+                    else
                     {
-                        path = SourcePaths.Relative(path, options.SourceRoot);
+                        options.ProductionBudget?.SourceText(tree, tree.GetText(token).Length);
+                        var text = tree.GetText(token).ToString();
+                        string path;
+                        try { path = SourcePaths.Relative(tree.FilePath, options.SourceRoot); }
+                        catch (ArgumentException)
+                        {
+                            path = "outside-source-root";
+                            findings.Add(new FrontendFinding("InvalidSourcePath", "Source must have a normalized relative path or lie under the declared source root.", new IrSource(path, IrIdentity.Hash(text), node.SpanStart, node.Span.Length, declaration)));
+                        }
+                        file = IrSourceFile.FromText(path, text);
                     }
-                    catch (ArgumentException)
-                    {
-                        path = "outside-source-root";
-                        findings.Add(new FrontendFinding("InvalidSourcePath", "Source must have a normalized relative path or lie under the declared source root.", new IrSource(path, IrIdentity.Hash(tree.GetText(token).ToString()), node.SpanStart, node.Span.Length, declaration)));
-                    }
-                    file = IrSourceFile.FromText(path, tree.GetText(token).ToString());
                     Reserve(new IrSource(file.Path, file.Hash, node.SpanStart, node.Span.Length, declaration));
                     files.Add(tree, file);
-                    if (paths.ContainsKey(path)) findings.Add(new FrontendFinding("DuplicateSource", "Source identities must be unique.", new IrSource(path, file.Hash, node.SpanStart, node.Span.Length, declaration)));
-                    else paths.Add(path, file);
+                    if (paths.ContainsKey(file.Path)) findings.Add(new FrontendFinding("DuplicateSource", "Source identities must be unique.", new IrSource(file.Path, file.Hash, node.SpanStart, node.Span.Length, declaration)));
+                    else paths.Add(file.Path, file);
                 }
                 var result = new IrSource(file.Path, file.Hash, node.SpanStart, node.Span.Length, declaration);
                 Reserve(result);
@@ -731,8 +742,15 @@ namespace CSharpHDL.Compiler
                 var child = ResolveEndpoint(item.Child, port, item.Child); var other = ResolveEndpoint(item.Parent, path, item.Child);
                 if (child == null || other == null)
                 { Error("DanglingConnection", "Connection path must resolve actual scalar/array/member ports.", item.Site, item.Child.Path); return; }
+                string binding = $"Connection on child '{item.Child.Path}' between child port '{port}' and parent-relative endpoint '{path}'";
+                void Reject(string reason)
+                {
+                    Error("PortMismatch", binding + " " + reason, item.Site, item.Child.Path);
+                    foreach (var leaf in child.Leaves)
+                        if (leaf.Storage.Kind == IrStorageKind.Input) rejectedChildInputs.Add(leaf.Storage.Id);
+                }
                 if (child.Shape.TypeId != other.Shape.TypeId || child.Leaves.Count != other.Leaves.Count)
-                { Error("PortMismatch", "Connections preserve the exact nominal scalar, enum or bundle type.", item.Site, item.Child.Path); return; }
+                { Reject($"has different nominal types ('{child.Shape.Definition.DeclarationKey}' and '{other.Shape.Definition.DeclarationKey}')."); return; }
                 foreach (var childLeaf in child.Leaves)
                 {
                     string role = RelativeMember(childLeaf.MemberPath, child.Prefix);
@@ -744,8 +762,17 @@ namespace CSharpHDL.Compiler
                             !from.Instance.StartsWith(to.Instance + "/", StringComparison.Ordinal) && !to.Instance.StartsWith(from.Instance + "/", StringComparison.Ordinal) ||
                         from.Kind == IrStorageKind.Input && to.Kind == IrStorageKind.Input && to.Instance.StartsWith(from.Instance + "/", StringComparison.Ordinal) ||
                         from.Kind == IrStorageKind.Output && to.Kind == IrStorageKind.Output && from.Instance.StartsWith(to.Instance + "/", StringComparison.Ordinal);
-                    if ((portStorage.Kind != IrStorageKind.Input && portStorage.Kind != IrStorageKind.Output) || !direction || !from.Type.Equals(to.Type))
-                    { Error("PortMismatch", "Only same-type directed port aliases are admitted.", item.Site, item.Child.Path); return; }
+                    if (portStorage.Kind != IrStorageKind.Input && portStorage.Kind != IrStorageKind.Output)
+                    { Reject($"requires an input or output for the child port, which is {portStorage.Kind}."); return; }
+                    if (!direction)
+                    {
+                        Reject(from.Kind == IrStorageKind.Output && to.Kind == IrStorageKind.Input && from.Instance == to.Instance
+                            ? "cannot connect an output to an input of the same instance. A child input can use an ancestor input or an output from a separate branch of the hierarchy."
+                            : $"has an unsupported direction or scope ({from.Kind} on '{from.Instance}' to {to.Kind} on '{to.Instance}').");
+                        return;
+                    }
+                    if (!from.Type.Equals(to.Type))
+                    { Reject($"has incompatible physical port types at member '{role}'."); return; }
                     if (!incoming.Add(to.Id)) { Error("DuplicateConnection", "A port leaf has more than one incoming connection.", item.Site, item.Child.Path); return; }
                     string key = ApiSymbols.TypeKey(item.Parent.Type) + "/connect/" + item.Child.Path + "/" + port + (role.Length == 0 ? "" : "/" + role);
                     var origin = Source(item.Site, key); Reserve(origin);
@@ -777,7 +804,7 @@ namespace CSharpHDL.Compiler
                     if (entry.Key == null || scope.Arrays.ContainsKey(entry.Key) != index.HasValue) return null;
                     var value = entry.Value.SingleOrDefault(v => v.Index == index);
                     if (value == null) return null;
-                    var shape = values.Shapes.Single(v => v.TypeId == value.TypeId);
+                    var shape = values.FindById(value.TypeId);
                     string prefix = "";
                     for (int member = at + 1; member < parts.Length; member++)
                     {
@@ -785,7 +812,7 @@ namespace CSharpHDL.Compiler
                         if (!PathPart(parts[member], environment, out memberName, out memberIndex) || memberIndex.HasValue || shape.Definition.Kind != StructuredTypeKind.Bundle) return null;
                         var declared = shape.Definition.BundleMembers.SingleOrDefault(m => m.Name == memberName);
                         if (declared == null) return null;
-                        shape = values.Shapes.Single(v => v.TypeId == declared.TypeId);
+                        shape = values.FindById(declared.TypeId);
                         prefix += (prefix.Length == 0 ? "" : ".") + memberName;
                     }
                     ReserveCopy(value.Source, value.Leaves.Count);

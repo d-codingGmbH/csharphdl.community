@@ -19,6 +19,13 @@ namespace CSharpHDL.Compiler
             Profile = string.IsNullOrEmpty(profile) ? IrProfile.Current.Id : profile;
             ProductionBudget = budget;
         }
+        /// <summary>Uses the normal source project bounds for the selected hardware profile.</summary>
+        public static ElaborationOptions ForProject(string sourceRoot, string profile)
+            => profile == IrProfile.M17.Id
+                ? new ElaborationOptions(sourceRoot, StructuredLimits.M17MaximumStructuralElements, StructuredLimits.M17MaximumHierarchyDepth, profile)
+                : new ElaborationOptions(sourceRoot, profile: profile);
+
+        internal int AggregateArrayLimit => IsM17 ? StructuredLimits.M17MaximumStructuralElements : 256;
         public string SourceRoot { get; }
         public int MaxInstances { get; }
         public int MaxDepth { get; }
@@ -39,7 +46,7 @@ namespace CSharpHDL.Compiler
         internal ElaborationOptions WithRegisterPlan(NativeRegisterGenerationPlan plan)
         { var result = new ElaborationOptions(SourceRoot, MaxInstances, MaxDepth, Profile, ProductionBudget); result.RegisterPlan = plan; return result; }
         internal ElaborationOptions ForAnalysis()
-            => UsesM15Core ? new ElaborationOptions(SourceRoot, MaxInstances, MaxDepth, Profile, new StructuredProductionBudget(IsM17 || IsM30 || IsM31)) : this;
+            => UsesM15Core ? new ElaborationOptions(SourceRoot, MaxInstances, MaxDepth, Profile, new StructuredProductionBudget(IsM17 || IsM30 || IsM31, IsM17)) : this;
     }
 
     public sealed class FrontendFinding

@@ -45,10 +45,10 @@ namespace CSharpHDL.Compiler
             var result = new List<NativeGeneratedSource>(); long bytes = 0;
             foreach (var source in sources ?? Enumerable.Empty<NativeGeneratedSource>())
             {
-                if (result.Count >= 32) throw Limit();
+                if (result.Count >= NativeLimits.MaximumRegisterArtifacts) throw Limit();
                 if (source == null) throw new ArgumentException("Null generated sources are not permitted.", nameof(sources));
                 int size = source.Text == null ? 0 : new UTF8Encoding(false, true).GetByteCount(source.Text);
-                if (size > 4194304 - bytes) throw Limit();
+                if (size > NativeLimits.MaximumGeneratedRegisterBytes - bytes) throw Limit();
                 bytes += size; result.Add(source);
             }
             return result.AsReadOnly();
@@ -105,6 +105,18 @@ namespace CSharpHDL.Compiler
         public string WriteDataName { get; } public string WriteStrobesName { get; } public string ResponseValidName { get; }
         public string ResponseReadyName { get; } public string ReadDataName { get; } public string ErrorName { get; }
         public string DataWidthTypeName { get; } public string AddressWidthTypeName { get; } public string StrobesWidthTypeName { get; }
+        internal string RootDeclarationKey { get; set; }
+        internal IReadOnlyList<string> SharedContractHashes { get; set; }
+        // These literals exceed an unsigned bus word and must be bound at a generated use site.
+        internal const ulong ContractWordPlaceholder = 0x4348444C00000000UL;
+        internal uint ContractWord(int index)
+        {
+            uint value = 0;
+            for (int i = 0; i < 4; i++)
+                value |= uint.Parse(ContractSha256.Substring(index * 8 + i * 2, 2),
+                    System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture) << (8 * i);
+            return value;
+        }
         public string CanonicalProjectionJson { get; internal set; } public string ContractSha256 { get; internal set; }
         public string DecoderPath { get; } public string HostPath { get; } public string DocumentationPath { get; }
     }

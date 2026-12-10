@@ -19,11 +19,12 @@ internal sealed record SolverRunRequest(string Schema, string Profile, SolverRun
     IReadOnlyList<SolverCrossingRequirement> Goal, string? TraceVoltages = null, IReadOnlyList<SolverSampleRequirement>? SampleGoal = null);
 internal sealed record SolverRunPlan(string PlanSha256, JsonElement Receipt, SolverCircuit Circuit,
     string CircuitSha256, MixedOrigin Origin, IReadOnlyList<SolverCrossingRequirement> Goal, bool IncludeDriverTrace,
-    IReadOnlyList<SolverSampleRequirement>? SampleGoal);
+    IReadOnlyList<SolverSampleRequirement>? SampleGoal, bool Indexed);
 
 internal static class SolverCouplingContract
 {
     internal const string RequestSchema = "chdl.ams.solver-run.request.v1";
+    internal const string IndexedRequestSchema = "chdl.ams.solver-run.request.v2";
     internal const string Profile = "ams-1-local-rc-v1";
     internal const string RunKey = "solver";
     internal const int MaximumRequestBytes = 32_768;
@@ -79,11 +80,30 @@ internal static class SolverCouplingContract
         });
     }
 
+    internal static JsonElement IndexedCatalog(SolverRegistration registration, CancellationToken token)
+    {
+        var legacy = Catalog(registration, token);
+        return Encode(new
+        {
+            schema = "chdl.ams.solver-run.capabilities.v2", profile = Profile,
+            availability = legacy.GetProperty("availability"), code = legacy.GetProperty("code"),
+            requestSchema = IndexedRequestSchema, operations = legacy.GetProperty("operations"),
+            tools = SolverWorkerBindings.ProfileDeclaration, toolsSha256 = SolverWorkerBindings.ProfileSha256,
+            physics = SolverCoupling.ProfileSha256, traceProfile = SolverIndexedTrace.Profile,
+            traceProfileSha256 = SolverIndexedTrace.ProfileSha256, querySchema = SolverIndexedTrace.QuerySchema,
+            maximumNominalSteps = SolverCoupling.IndexedNominalSteps, maximumOriginals = SolverLocalJobs.IndexedMaximumSteps,
+            workerStorageBytes = SolverLocalJobs.IndexedStorageBytes, workerStoreBytes = SolverLocalJobs.IndexedStoreBytes,
+            maximumPageRecords = SolverIndexedTrace.MaximumPageRecords, maximumPageBytes = SolverIndexedTrace.MaximumPageBytes
+        });
+    }
+
     internal static SolverRunPlan Plan(string file, SolverRegistration registration, CancellationToken token)
     {
         var raw = Read(file, MaximumRequestBytes);
         var request = Decode<SolverRunRequest>(raw, "SolverRequestShape");
-        if (request.Schema != RequestSchema || request.Profile != Profile) throw EdaJobFiles.Error("SolverProfileUnqualified");
+        bool indexed = request.Schema == IndexedRequestSchema;
+        if (request.Schema is not (RequestSchema or IndexedRequestSchema) || request.Profile != Profile)
+            throw EdaJobFiles.Error("SolverProfileUnqualified");
         if (request.TraceVoltages is not (null or "DriverAndOutput" or "Output")) throw EdaJobFiles.Error("SolverTraceSelection");
         if (request.Circuit is not {} input || input.Stimulus is null || input.Stimulus.Any(point => point is null))
             throw EdaJobFiles.Error("SolverRequestShape");
@@ -93,7 +113,7 @@ internal static class SolverCouplingContract
             input.MaximumStepFs, input.CapacitancePf, input.ControllerLatencyFs, input.FeedbackLatch, input.MaximumIterations, input.Stimulus,
             input.OptionsProfile,input.Acquisition);
         var connection = SolverConnections.Admit(circuit.ConnectionJson);
-        string circuitHash = SolverCoupling.CircuitIdentity(circuit, connection);
+        string circuitHash = SolverCoupling.CircuitIdentity(circuit, connection, indexed);
         if (request.Goal is null || request.Goal.Count > 32 || request.Goal.Any(item => item is null ||
             item.EarliestFs > item.LatestFs || item.LatestFs > circuit.StopFs))
             throw EdaJobFiles.Error("SolverGoalDomain");
@@ -108,23 +128,23 @@ internal static class SolverCouplingContract
         string model = CanonicalJson.Hash(Encode(new { connection.EffectiveSha256, circuit.CapacitancePf, SolverCoupling.ProfileSha256 }));
         var body = Encode(new
         {
-            schema = "chdl.ams.solver-run.plan.v1", profile = Profile, sourceSha256 = source,
+            schema = indexed ? "chdl.ams.solver-run.plan.v2" : "chdl.ams.solver-run.plan.v1", profile = Profile, sourceSha256 = source,
             designSha256 = SolverCoupling.DesignIdentity(circuit, connection), modelSha256 = model,
             circuitSha256 = circuitHash, connectionSha256 = connection.DeclarationSha256,
             effectiveConnectionSha256 = connection.EffectiveSha256,
             toolsSha256 = SolverWorkerBindings.ProfileSha256, couplingSha256 = SolverCoupling.ProfileSha256,
             optionsSha256 = CanonicalJson.Hash(SolverCoupling.Options(circuit.OptionsProfile)),
-            traceProfileSha256 = MixedTraceWire.SolverProfileSha256, guardianSha256 = EdaJobProcess.SolverGuardianHash,
+            traceProfileSha256 = indexed ? SolverIndexedTrace.ProfileSha256 : MixedTraceWire.SolverProfileSha256, guardianSha256 = EdaJobProcess.SolverGuardianHash,
             registration.Roots.PythonSha256, goalSha256 = CanonicalJson.Hash(request.SampleGoal is null ? raw.GetProperty("goal") :
                 Encode(new { crossings = raw.GetProperty("goal"), samples = raw.GetProperty("sampleGoal") })),
-            request = raw, writeSet = WriteSet(circuit.MaximumIterations)
+            request = raw, writeSet = WriteSet(circuit.MaximumIterations, indexed)
         });
         string digest = CanonicalJson.Hash(body);
         var fields = body.EnumerateObject().ToDictionary(property => property.Name, property => property.Value, StringComparer.Ordinal);
         fields.Add("planSha256", Encode(digest));
         var receipt = Encode(fields);
         return new(digest, receipt, circuit, circuitHash, new(source, model, digest), request.Goal,
-            request.TraceVoltages != "Output", request.SampleGoal);
+            request.TraceVoltages != "Output", request.SampleGoal, indexed);
     }
 
     internal static string WorkerPath(int iteration, string role) =>
@@ -137,7 +157,7 @@ internal static class SolverCouplingContract
         catch (JsonException) { throw EdaJobFiles.Error(code); }
     }
 
-    private static object WriteSet(int maximumIterations)
+    private static object WriteSet(int maximumIterations, bool indexed)
     {
         var attempts = Enumerable.Range(1, maximumIterations).SelectMany(iteration => new[]
         {
@@ -151,8 +171,10 @@ internal static class SolverCouplingContract
             workerStore = new[] { "workers/.lock", "workers/owner.json" }, attempts,
             attemptFiles = new[] { "attempt.json", ".lease", ".session", "control/spice/spinit",
                 "control/guardian.py", "control/command.json", "control/exit.json", "control/stdout.log", "control/stderr.log" },
-            trace = new[] { "trace/publication.lock", "trace/owner.key", "trace/<artifactId>.trace.json", "trace/<artifactId>.receipt.json" },
-            transient = new[] { "AtomicSiblingTemporaryFiles", "PrivateWorkerScratch" }
+            trace = indexed ? new[] { "originals/<iteration>.idx" } :
+                new[] { "trace/publication.lock", "trace/owner.key", "trace/<artifactId>.trace.json", "trace/<artifactId>.receipt.json" },
+            transient = indexed ? new[] { "AtomicSiblingTemporaryFiles", "PrivateWorkerScratch", "originals/<iteration>.idx.building" } :
+                new[] { "AtomicSiblingTemporaryFiles", "PrivateWorkerScratch" }
         };
     }
 }

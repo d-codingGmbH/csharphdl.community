@@ -25,12 +25,14 @@ namespace CSharpHDL.Compiler
         private readonly Action<FrontendFinding> finding;
         private readonly Func<ITypeSymbol, SyntaxNode, bool, int?> computedWidth;
         private readonly Dictionary<string, ElaboratedValueShape> shapes = new Dictionary<string, ElaboratedValueShape>(StringComparer.Ordinal);
+        private readonly Dictionary<string, ElaboratedValueShape> shapesById = new Dictionary<string, ElaboratedValueShape>(StringComparer.Ordinal);
         private readonly HashSet<string> active = new HashSet<string>(StringComparer.Ordinal);
         internal StructuredValueDiscovery(CSharpCompilation compilation, ApiSymbols api, ElaborationOptions options, CancellationToken token,
             Func<SyntaxNode, string, IrSource> source, Action<AttributeData, string> trackAttribute,
             Action<IOperation> trackConstants, Action<FrontendFinding> finding, Func<ITypeSymbol, SyntaxNode, bool, int?> computedWidth = null)
         { this.compilation = compilation; this.api = api; this.options = options; this.token = token; this.source = source; this.trackAttribute = trackAttribute; this.trackConstants = trackConstants; this.finding = finding; this.computedWidth = computedWidth; }
         internal IEnumerable<ElaboratedValueShape> Shapes => shapes.Values;
+        internal ElaboratedValueShape FindById(string id) => shapesById[id];
         internal bool IsResolving => active.Count != 0;
         internal ElaboratedValueShape Resolve(ITypeSymbol type, IReadOnlyDictionary<ITypeParameterSymbol, ITypeSymbol> parameters,
             SyntaxNode site, bool report, bool predicate = false)
@@ -206,7 +208,9 @@ namespace CSharpHDL.Compiler
         {
             options.ProductionBudget.Reserve(shape.Definition.Source);
             options.ProductionBudget.Text(shape.Definition.Source, shape.DeclarationKey, shape.Definition.TrustedApiIdentity);
-            shapes.Add(shape.DeclarationKey, shape); return shape;
+            shapes.Add(shape.DeclarationKey, shape);
+            shapesById.Add(shape.TypeId, shape);
+            return shape;
         }
         private ElaboratedValueShape Fail(string code, string message, SyntaxNode site, string key, bool report)
         { if (report) finding(new FrontendFinding(code, message, source(site, key))); return null; }

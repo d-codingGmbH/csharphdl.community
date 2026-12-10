@@ -24,4 +24,18 @@ public static class VhdlCompositionWire
     public static JsonElement Capability() => VhdlResolvedLogicWire.Capability(VhdlExportEnvelope.M32);
     public static VhdlDocument Parse(string json, CancellationToken cancellationToken = default)
         => VhdlResolvedLogicWire.Parse(json, VhdlExportEnvelope.M32, cancellationToken);
+    public const string LargeRequestSchema = "chdl.vhdl.m32.request.v2";
+    public const string LargeMapSchema = "chdl.vhdl.m32.map.v2";
+    public const string LargeManifestSchema = "chdl.vhdl.m32.manifest.v2";
+    public static VhdlDocument RequestLarge(HardwareModel model, bool sourceComments = true, CancellationToken cancellationToken = default)
+        => VhdlResolvedLogicWire.Request(model, VhdlExportEnvelope.LargeComposition, sourceComments, cancellationToken);
+    public static VhdlDocument ParseLarge(string json, CancellationToken cancellationToken = default)
+        => VhdlResolvedLogicWire.Parse(json, VhdlExportEnvelope.LargeComposition, cancellationToken);
+    public static VhdlDocument ParseLarge(ReadOnlyMemory<byte> utf8, CancellationToken cancellationToken = default)
+        => VhdlResolvedLogicWire.ParseLarge(utf8, cancellationToken);
+    internal static VhdlExportEnvelope Select(VhdlDocument request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return request.Schema == LargeRequestSchema ? VhdlExportEnvelope.LargeComposition : VhdlExportEnvelope.M32;
+    }
 }

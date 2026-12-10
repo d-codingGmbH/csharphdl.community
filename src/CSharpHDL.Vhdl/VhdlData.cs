@@ -60,19 +60,21 @@ public sealed class VhdlDocument
     public JsonElement Data { get; }
     public string Identity { get; }
     public string Json => CanonicalJson.Canonical(Data);
-    public string GenerateOriginAvailability => Schema is "chdl.vhdl.map.v2" or "chdl.vhdl.map.v3" or "chdl.vhdl.map.v4" or "chdl.vhdl.m30.map.v1" or "chdl.vhdl.m31.map.v1" or "chdl.vhdl.m32.map.v1" ? "Available" : "Unavailable";
+    public void WriteTo(Stream output) => CanonicalJson.WriteCanonicalUtf8(Data, output);
+    public string GenerateOriginAvailability => Schema is "chdl.vhdl.map.v2" or "chdl.vhdl.map.v3" or "chdl.vhdl.map.v4" or "chdl.vhdl.m30.map.v1" or "chdl.vhdl.m31.map.v1" or "chdl.vhdl.m32.map.v1" or VhdlCompositionWire.LargeMapSchema ? "Available" : "Unavailable";
 }
 
 /// <summary>Pure emitted bytes; no filesystem path resolution, process launch or publication.</summary>
 public sealed class GeneratedVhdlFile
 {
     private readonly byte[] bytes;
-    public GeneratedVhdlFile(string path, ReadOnlySpan<byte> content) : this(path, content, false) { }
-    public static GeneratedVhdlFile ForM17(string path, ReadOnlySpan<byte> content) => new(path, content, true);
-    private GeneratedVhdlFile(string path, ReadOnlySpan<byte> content, bool m17)
+    public GeneratedVhdlFile(string path, ReadOnlySpan<byte> content) : this(path, content, 1048576) { }
+    public static GeneratedVhdlFile ForM17(string path, ReadOnlySpan<byte> content) => new(path, content, 4194304);
+    internal static GeneratedVhdlFile ForLargeComposition(string path, ReadOnlySpan<byte> content) => new(path, content, 50331648);
+    private GeneratedVhdlFile(string path, ReadOnlySpan<byte> content, int maximumBytes)
     {
         VhdlWire.CheckPath(path);
-        if (!path.EndsWith(".vhd", StringComparison.Ordinal) || (content.Length < 1 || content.Length > (m17 ? 4194304 : 1048576)) ||
+        if (!path.EndsWith(".vhd", StringComparison.Ordinal) || (content.Length < 1 || content.Length > maximumBytes) ||
             content.IndexOf((byte)0) >= 0)
             throw new VhdlContractException("GeneratedFile", "Bounded nonempty .vhd payload required.");
         try { _ = new UTF8Encoding(false, true).GetCharCount(content); }
@@ -114,7 +116,7 @@ public sealed class VhdlEmission
         // V4 reconstructs only a finite complete closure, before copying payload inventories.
         var copy = map.Schema == "chdl.vhdl.map.v4" ? M17Files(files) : files.ToArray();
         if (copy.Length is < 1 or > 64 || copy.Any(f => f is null) || copy.Select(f => f.Path).Distinct(StringComparer.Ordinal).Count() != copy.Length ||
-            copy.Sum(f => (long)f.ByteLength) > (map.Schema == "chdl.vhdl.map.v4" ? 4194304 : 1048576) ||
+            copy.Sum(f => (long)f.ByteLength) > (map.Schema == VhdlCompositionWire.LargeMapSchema ? 50331648 : map.Schema == "chdl.vhdl.map.v4" ? 4194304 : 1048576) ||
             !(map.Schema == "chdl.vhdl.map.v1" && manifest.Schema == "chdl.vhdl.manifest.v1" ||
               map.Schema == "chdl.vhdl.map.v2" && manifest.Schema == "chdl.vhdl.manifest.v2" ||
               map.Schema == "chdl.vhdl.map.v3" && manifest.Schema == "chdl.vhdl.manifest.v3" ||
@@ -123,7 +125,8 @@ public sealed class VhdlEmission
               map.Schema == "chdl.vhdl.m31.map.v1" && manifest.Schema == "chdl.vhdl.m31.manifest.v1" ||
               map.Schema == VhdlWire.AsyncResetSchema("map") && manifest.Schema == VhdlWire.AsyncResetSchema("manifest") ||
               map.Schema == VhdlWire.SpecializedSchema("map", true) && manifest.Schema == VhdlWire.SpecializedSchema("manifest", true) ||
-              map.Schema == "chdl.vhdl.m32.map.v1" && manifest.Schema == "chdl.vhdl.m32.manifest.v1"))
+              map.Schema == "chdl.vhdl.m32.map.v1" && manifest.Schema == "chdl.vhdl.m32.manifest.v1" ||
+              map.Schema == VhdlCompositionWire.LargeMapSchema && manifest.Schema == VhdlCompositionWire.LargeManifestSchema))
             throw new VhdlContractException("Emission", "Complete bounded distinct emission data required.");
         Files = Array.AsReadOnly(copy); Map = map; Manifest = manifest;
         var actualFiles = CanonicalJson.Parse(JsonSerializer.Serialize(copy.OrderBy(f => f.Path, StringComparer.Ordinal).Select(f => new { path = f.Path, sha256 = f.Hash, byteLength = f.ByteLength }).ToArray()));
@@ -131,7 +134,7 @@ public sealed class VhdlEmission
             CanonicalJson.Canonical(actualFiles) != CanonicalJson.Canonical(manifest.Data.GetProperty("files")) ||
             map.Identity != manifest.Data.GetProperty("map").GetProperty("sha256").GetString() ||
             map.Identity != manifest.Data.GetProperty("map").GetProperty("id").GetString() ||
-            (map.Schema == VhdlWire.AsyncResetSchema("map") || map.Schema == VhdlWire.SpecializedSchema("map", true) || map.Schema is "chdl.vhdl.map.v2" or "chdl.vhdl.map.v3" or "chdl.vhdl.map.v4" or "chdl.vhdl.m30.map.v1" or "chdl.vhdl.m31.map.v1" or "chdl.vhdl.m32.map.v1" ? Encoding.UTF8.GetByteCount(map.Json) : map.Json.Length) != manifest.Data.GetProperty("map").GetProperty("byteLength").GetInt32() ||
+            (map.Schema == VhdlWire.AsyncResetSchema("map") || map.Schema == VhdlWire.SpecializedSchema("map", true) || map.Schema is "chdl.vhdl.map.v2" or "chdl.vhdl.map.v3" or "chdl.vhdl.map.v4" or "chdl.vhdl.m30.map.v1" or "chdl.vhdl.m31.map.v1" or "chdl.vhdl.m32.map.v1" or VhdlCompositionWire.LargeMapSchema ? CanonicalJson.CountCanonicalUtf8(map.Data) : map.Json.Length) != manifest.Data.GetProperty("map").GetProperty("byteLength").GetInt32() ||
             CanonicalJson.Canonical(map.Data.GetProperty("identity")) != CanonicalJson.Canonical(manifest.Data.GetProperty("identity")))
             throw new VhdlContractException("EmissionIdentity", "Map/manifest do not bind the exact emitted payloads.");
         var payloads = copy.ToDictionary(f => f.Path, f => f.GetBytes(), StringComparer.Ordinal);

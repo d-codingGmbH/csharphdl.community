@@ -12,6 +12,7 @@ namespace CSharpHDL.Compiler
     {
         internal static FrontendFinding Find(CSharpCompilation compilation, ApiSymbols api, ElaborationOptions options, CancellationToken token)
         {
+            if (options.IsM17) return null;
             int candidates = 0;
             foreach (var tree in compilation.SyntaxTrees)
             {
@@ -23,7 +24,6 @@ namespace CSharpHDL.Compiler
                     if (++candidates > 1000000) return new FrontendFinding("ResourceLimit", "Register profile-use scan exceeds its finite candidate budget.", null, ruleId: "M01-BND-HOST");
                     var symbol = semantic.GetSymbolInfo(syntax, token).Symbol; var type = symbol as ITypeSymbol ?? symbol?.ContainingType;
                     if (!api.IsM17Type(type)) continue;
-                    if (options.IsM17) continue;
                     string path = ExpressionBinding.Path(tree.FilePath, options.SourceRoot);
                     var text = tree.GetText(token);
                     if (text.Length > 16777216) return new FrontendFinding("ResourceLimit", "Register profile-use source exceeds its finite cap.", null, ruleId: "M01-BND-HOST");

@@ -171,6 +171,8 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
                 foreach (var child in Statements(s.WhenFalse, depth + 1)) yield return child;
             }
         }
+        private int SourceCountLimit => m17 ? Math.Min(NativeLimits.MaximumSourceFiles, model.RegisterMetadata?.Limits.MaxSourceFiles ?? NativeLimits.MaximumSourceFiles) : 64;
+        private int SourceFileLimit => m17 ? Math.Min(NativeLimits.MaximumSourceFileBytes, model.RegisterMetadata?.Limits.MaxSourceFileBytes ?? NativeLimits.MaximumSourceFileBytes) : 1048576;
         private IEnumerable<KeyValuePair<string, IrSourceFile>> CurrentEntries()
         {
             if (!extended) return current.OrderBy(p => p.Key, StringComparer.Ordinal);
@@ -178,7 +180,7 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
             foreach (var pair in current)
             {
                 Charge();
-                if (entries.Count >= 64) throw Failure("SourceBudget", "Actual current-source enumeration exceeds its finite cap.", VhdlStatus.ResourceLimit);
+                if (entries.Count >= SourceCountLimit) throw Failure("SourceBudget", "Actual current-source enumeration exceeds its finite cap.", VhdlStatus.ResourceLimit);
                 entries.Add(pair);
             }
             return entries.OrderBy(p => p.Key, StringComparer.Ordinal);
@@ -189,9 +191,9 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
             if (request.Data.GetProperty("parameters").EnumerateObject().Any()) throw Failure("StaticSpecialization", "Use actual compiled width specializations; runtime parameter elaboration is outside this profile.");
             if (fixedPoint ? !IrProfile.IsFixedPoint(model.Profile) : asyncReset ? !IrProfile.IsAsyncRegisterReset(model.Profile) : m30 ? !IrProfile.IsM30(model.Profile) : m17 ? !IrProfile.IsM17(model.Profile) : memoryMode ? !IrProfile.IsM16(model.Profile) : extended ? !IrProfile.IsM15(model.Profile) : model.Profile.Schema != 1 || model.Profile.Id != "m02-v1" || model.Profile.Semantics != "m01-v1" || model.Profile.ContractHash != IrProfile.ContractDigest || model.Profile.NativeRules != IrProfile.NativeContract)
                 throw Failure("NativeProfile", "Exact accepted native profile required.");
-            if (model.Instances.Count > Cap("maxInstances") || model.Storage.Count > Cap("maxStorage") || model.Processes.Count > Cap("maxProcesses") || model.Sources.Count > 64 || current.Count > 64)
+            if (model.Instances.Count > Cap("maxInstances") || model.Storage.Count > Cap("maxStorage") || model.Processes.Count > Cap("maxProcesses") || model.Sources.Count > SourceCountLimit || current.Count > SourceCountLimit)
                 throw Failure("ModelBudget", "Complete model/source count exceeds its cap.", VhdlStatus.ResourceLimit);
-            foreach (var s in model.Sources) { Text(s.Path, 512); Text(s.Hash, 64); if (s.Utf16Length > 1048576) throw Failure("SourceBudget", "Native source text exceeds its cap.", VhdlStatus.ResourceLimit); }
+            foreach (var s in model.Sources) { Text(s.Path, 512); Text(s.Hash, 64); if (s.Utf16Length > SourceFileLimit) throw Failure("SourceBudget", "Native source text exceeds its cap.", VhdlStatus.ResourceLimit); }
             foreach (var i in model.Instances.OrderBy(i => i.Id, StringComparer.Ordinal)) { Node(i); if (i.Instance.Split('/').Length > Cap("maxInstanceDepth")) throw Failure("InstanceDepth", "Native hierarchy exceeds its cap.", VhdlStatus.ResourceLimit); }
             foreach (var s in model.Storage.OrderBy(s => s.Id, StringComparer.Ordinal)) { Node(s); Type(s.Type); if (s.Initial is not null) Text(s.Initial, Cap("maxWidth")); }
             foreach (var e in model.Expressions.OrderBy(e => e.Id, StringComparer.Ordinal)) { Node(e); Type(e.Type); Charge(e.Arguments.Count); if (e.Bits is not null) Text(e.Bits, Cap("maxWidth")); }
@@ -207,17 +209,21 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
                 Text(pair.Key, 512); Charge();
                 if (pair.Value is null || pair.Key != pair.Value.Path || !catalog.TryAdd(pair.Key, pair.Value)) throw Failure("CurrentSource", "Invalid current-source catalog.", VhdlStatus.RejectedModel);
                 sourceLength += pair.Value.Utf16Length;
-                if (sourceLength > (m17 ? 16777216 : 1048576)) throw Failure("SourceBudget", "Current-source text exceeds its total cap.", VhdlStatus.ResourceLimit);
+                if (sourceLength > (m17 ? Math.Min(NativeLimits.MaximumSourceCatalogCharacters, model.RegisterMetadata?.Limits.MaxSourceCatalogCharacters ?? NativeLimits.MaximumSourceCatalogCharacters) : 1048576)) throw Failure("SourceBudget", "Current-source text exceeds its total cap.", VhdlStatus.ResourceLimit);
             }
             var findings = IrVerifier.Verify(model, catalog, token, new IrVerificationLimits(Cap("maxWidth"), Cap("maxModelElements"), Cap("maxExpressionDepth")));
             if (findings.Count != 0)
             {
                 var f = findings.OrderBy(f => f.Element, StringComparer.Ordinal).ThenBy(f => f.Code, StringComparer.Ordinal).First();
                 bool stale = f.Code.Contains("Stale", StringComparison.Ordinal) || f.Code.Contains("Current", StringComparison.Ordinal);
-                if (extended && f.Source is not null && !elements.Any(e => e.Id == f.Element))
-                    throw new VhdlAdmissionException("NativeIR." + f.Code, "Native verification rejected the complete M15 model.",
-                        f.Code == "ResourceLimit" ? VhdlStatus.ResourceLimit : stale ? VhdlStatus.StaleSource : VhdlStatus.RejectedModel, f.Element, model.Root, f.Source);
-                throw Failure("NativeIR." + f.Code, "Accepted native verifier rejected the complete model.", f.Code == "ResourceLimit" ? VhdlStatus.ResourceLimit : stale ? VhdlStatus.StaleSource : VhdlStatus.RejectedModel, elements.FirstOrDefault(e => e.Id == f.Element));
+                var status = f.Code == "ResourceLimit" ? VhdlStatus.ResourceLimit : stale ? VhdlStatus.StaleSource : VhdlStatus.RejectedModel;
+                string code = "NativeIR." + f.Code;
+                string detail = f.FormatDiagnostic(code, status.ToString());
+                var element = elements.FirstOrDefault(e => e.Id == f.Element);
+                if (extended && f.Source is not null && element is null)
+                    throw new VhdlAdmissionException(code, "Native verification rejected the complete M15 model. " + detail,
+                        status, f.Element, model.Root, f.Source);
+                throw Failure(code, "Accepted native verifier rejected the complete model. " + detail, status, element);
             }
             at = model.Instances.Single(i => i.Instance == model.Root);
             if (extended)
@@ -237,7 +243,7 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
             if (extended) canonicalEstimate += model.Metadata!.WorkCount * 6 + model.Metadata.ItemCount * 1024L;
             if (memoryMode) canonicalEstimate += model.MemoryMetadata.WorkCount * 6 + model.MemoryMetadata.ItemCount * 128L;
             if (m17) canonicalEstimate += model.RegisterMetadata.WorkCount * 6 + model.RegisterMetadata.ItemCount * 128L;
-            if (canonicalEstimate > (m17 ? 67108864 : 16777216)) throw Failure("CanonicalBudget", "Conservative native codec allocation exceeds its cap.", VhdlStatus.ResourceLimit);
+            if (!(m17 && model.RegisterMetadata?.Limits.MaxBanks > 4) && canonicalEstimate > (m17 ? 67108864 : 16777216)) throw Failure("CanonicalBudget", "Conservative native codec allocation exceeds its cap.", VhdlStatus.ResourceLimit);
             string encoded = CanonicalIr.Serialize(model, token);
             if (Encoding.UTF8.GetByteCount(encoded) > Cap("maxModelBytes")) throw Failure("CanonicalBudget", "Actual canonical model exceeds its byte cap.", VhdlStatus.ResourceLimit);
             var expected = request.Data.GetProperty("model");

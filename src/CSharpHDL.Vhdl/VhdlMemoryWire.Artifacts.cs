@@ -10,7 +10,7 @@ public static partial class VhdlMemoryWire
     internal static VhdlDocument CreateMap(VerifiedVhdlModel input, IReadOnlyList<GeneratedVhdlFile> files, object ranges, CancellationToken token)
     {
         Check(token); var facts = new NativeFacts(input.Model, token); var rows = JsonSerializer.SerializeToElement(ranges, JsonOptions);
-        var mappings = new List<object>(); var work = new Work(token);
+        var mappings = new List<object>(); var work = new Work(token, Number(input.Configuration.GetProperty("limits"), "maxMapBytes"));
         foreach (var row in rows.EnumerateArray())
         {
             work.Add(1); string id = Text(row, "elementId", 64);
@@ -52,7 +52,7 @@ public static partial class VhdlMemoryWire
         Fields(value, "schema identity configuration parameters nativeCanonicalIr originAvailability nativeCatalog sources files instances mappings helperRegions helperMappings recordIntegrity");
         IdentityData(value.GetProperty("identity")); Configuration(value.GetProperty("configuration")); EmptyParameters(value.GetProperty("parameters")); Equal(Text(value, "originAvailability"), "Available");
         IdentityOptions(value); Catalog(value);
-        string canonical = Text(value, "nativeCanonicalIr", 2097152);
+        string canonical = Text(value, "nativeCanonicalIr", ExpandedMemoryMapBytes);
         if (IrIdentity.Hash(canonical) != Text(value.GetProperty("identity").GetProperty("model"), "contentHash")) throw Error("ModelIdentity", "Native canonical IR content differs.", VhdlStatus.IntegrityMismatch);
         var model = CanonicalIr.Deserialize(canonical, token); Native(model, token); SelectedModel(model, canonical, value.GetProperty("configuration").GetProperty("limits"), token);
         if (CanonicalJson.Canonical(ModelIdentity(model, token)) != CanonicalJson.Canonical(value.GetProperty("identity").GetProperty("model"))) throw Error("ModelIdentity", "Map context differs from its verified complete native model.", VhdlStatus.IntegrityMismatch);
@@ -61,7 +61,7 @@ public static partial class VhdlMemoryWire
             CanonicalJson.Canonical(value.GetProperty("instances")) != CanonicalJson.Canonical(facts.Instances) ||
             CanonicalJson.Canonical(value.GetProperty("nativeCatalog")) != CanonicalJson.Canonical(facts.Catalog)) throw Error("NativeCatalog", "Map source/type/configuration/origin closure differs from verified native facts.", VhdlStatus.IntegrityMismatch);
         var files = value.GetProperty("files").EnumerateArray().ToDictionary(f => Text(f, "path"), StringComparer.Ordinal);
-        var seen = new HashSet<string>(StringComparer.Ordinal); var covered = new HashSet<string>(StringComparer.Ordinal); var work = new Work(token);
+        var seen = new HashSet<string>(StringComparer.Ordinal); var covered = new HashSet<string>(StringComparer.Ordinal); var work = new Work(token, Number(value.GetProperty("configuration").GetProperty("limits"), "maxMapBytes"));
         foreach (var row in Rows(value, "mappings", 16384).EnumerateArray())
         {
             Check(token); work.Add(1);
@@ -88,7 +88,7 @@ public static partial class VhdlMemoryWire
     {
         Fields(value, "schema identity configuration parameters originAvailability sources files map artifactSetHash recordIntegrity");
         IdentityData(value.GetProperty("identity")); Configuration(value.GetProperty("configuration")); EmptyParameters(value.GetProperty("parameters")); Equal(Text(value, "originAvailability"), "Available");
-        IdentityOptions(value); Catalog(value); Reference(value.GetProperty("map")); Hash(value, "artifactSetHash");
+        IdentityOptions(value); Catalog(value); Reference(value.GetProperty("map"), Number(value.GetProperty("configuration").GetProperty("limits"), "maxMapBytes")); Hash(value, "artifactSetHash");
         var closure = JsonSerializer.SerializeToElement(new { identity = value.GetProperty("identity"), sources = value.GetProperty("sources"), files = value.GetProperty("files"), map = value.GetProperty("map") }, JsonOptions);
         if (CanonicalJson.Hash(closure) != Text(value, "artifactSetHash")) throw Error("ArtifactIdentity", "Manifest artifact closure differs.", VhdlStatus.IntegrityMismatch);
         _ = Size(value, Number(value.GetProperty("configuration").GetProperty("limits"), "maxManifestBytes"), default);
@@ -149,8 +149,8 @@ public static partial class VhdlMemoryWire
         if (files.ValueKind != JsonValueKind.Array || files.GetArrayLength() is < 1 or > 64) throw Error("FileSet", "A complete bounded generated file catalog is required.");
         string? previous = null; long total = 0; var folded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in files.EnumerateArray())
-        { Fields(file, "path sha256 byteLength"); string path = Text(file, "path", 512); VhdlWire.CheckPath(path); Hash(file, "sha256"); total += Number(file, "byteLength", 1, 1048576);
-            if (!path.EndsWith(".vhd", StringComparison.Ordinal) || !folded.Add(path) || previous is not null && StringComparer.Ordinal.Compare(previous, path) >= 0 || total > 1048576) throw Error("FileSet", "Generated catalogs must be distinct ordinal bounded .vhd files."); previous = path; }
+        { Fields(file, "path sha256 byteLength"); string path = Text(file, "path", 512); VhdlWire.CheckPath(path); Hash(file, "sha256"); total += Number(file, "byteLength", 1, ExpandedMemoryOutputBytes);
+            if (!path.EndsWith(".vhd", StringComparison.Ordinal) || !folded.Add(path) || previous is not null && StringComparer.Ordinal.Compare(previous, path) >= 0 || total > ExpandedMemoryOutputBytes) throw Error("FileSet", "Generated catalogs must be distinct ordinal bounded .vhd files."); previous = path; }
         var byPath = files.EnumerateArray().ToDictionary(f => Text(f, "path"), StringComparer.Ordinal);
         foreach (var helper in new[] { VhdlHelpers.File, VhdlStructuredHelpers.File })
             if (!byPath.TryGetValue(helper.Path, out var row) || Text(row, "sha256") != helper.Hash || Number(row, "byteLength") != helper.ByteLength)
@@ -159,8 +159,8 @@ public static partial class VhdlMemoryWire
         if (files.GetArrayLength() != 3 || roots.Length != 1 || !roots[0].StartsWith("rtl/m_", StringComparison.Ordinal))
             throw Error("UnitClosure", "M16 VHDL requires both helpers and one concrete expanded root.", VhdlStatus.IntegrityMismatch);
     }
-    private static void Reference(JsonElement value)
-    { Fields(value, "kind id sha256 byteLength"); Equal(Text(value, "kind"), "map"); Hash(value, "id"); Hash(value, "sha256"); Equal(Text(value, "id"), Text(value, "sha256")); Number(value, "byteLength", 1, 2097152); }
+    private static void Reference(JsonElement value, int maxBytes)
+    { Fields(value, "kind id sha256 byteLength"); Equal(Text(value, "kind"), "map"); Hash(value, "id"); Hash(value, "sha256"); Equal(Text(value, "id"), Text(value, "sha256")); Number(value, "byteLength", 1, maxBytes); }
     private static void Generated(JsonElement value, IReadOnlyDictionary<string, JsonElement> files)
     {
         Fields(value, "file hash fileByteLength startByte lengthBytes line column"); string path = Text(value, "file", 512); VhdlWire.CheckPath(path); Hash(value, "hash");

@@ -3,10 +3,10 @@ using CSharpHDL.Model;
 namespace CSharpHDL.Runtime;
 
 // Scalar and memory state always cross a publication boundary through this one reference.
-// Word arrays are immutable after construction; a changed memory receives a fresh array.
+// Memory page tables and their populated pages are immutable after publication.
 internal sealed class RuntimeBank
 {
-    internal RuntimeBank(Dictionary<string, RuntimeValue> values, Dictionary<string, RuntimeValue[]> memories,
+    internal RuntimeBank(Dictionary<string, RuntimeValue> values, Dictionary<string, RuntimeMemoryState> memories,
         IReadOnlyDictionary<string, RuntimeBoundarySample>? boundaries = null)
     {
         Values = values; Memories = memories;
@@ -14,9 +14,61 @@ internal sealed class RuntimeBank
         BoundaryBits = Boundaries.Values.Sum(sample => sample.StoredBits);
     }
     internal Dictionary<string, RuntimeValue> Values { get; }
-    internal Dictionary<string, RuntimeValue[]> Memories { get; }
+    internal Dictionary<string, RuntimeMemoryState> Memories { get; }
     internal IReadOnlyDictionary<string, RuntimeBoundarySample> Boundaries { get; }
     internal long BoundaryBits { get; }
+}
+
+internal sealed class RuntimeMemoryState
+{
+    private readonly RuntimeValue[]?[] pages;
+    private readonly RuntimeValue unknown;
+    private readonly int pageSize;
+    internal RuntimeMemoryState(int length, RuntimeValue unknown, MemoryImage image, RuntimeLimits limits, CancellationToken token)
+    {
+        Length = length;
+        this.unknown = unknown;
+        pageSize = length <= 1024 ? length : 256;
+        pages = new RuntimeValue[]?[(length + pageSize - 1) / pageSize];
+        if (image.Policy != MemoryImagePolicy.ExplicitWords) return;
+        for (int page = 0; page < pages.Length; page++)
+        {
+            var words = new RuntimeValue[PageLength(page)];
+            for (int i = 0; i < words.Length; i++)
+            {
+                RuntimeValues.CheckCancellation(token);
+                words[i] = new RuntimeValue(unknown.Type, image.ImageWords[page * pageSize + i], limits, token);
+            }
+            pages[page] = words;
+        }
+    }
+
+    private RuntimeMemoryState(RuntimeMemoryState previous, RuntimeValue[]?[] pages)
+    { Length = previous.Length; unknown = previous.unknown; pageSize = previous.pageSize; this.pages = pages; }
+
+    internal int Length { get; }
+    internal IrType WordType => unknown.Type;
+    internal RuntimeValue this[int address] => pages[address / pageSize]?[address % pageSize] ?? unknown;
+    private int PageLength(int page) => Math.Min(pageSize, Length - page * pageSize);
+    internal long CopyBits(int address) => (long)PageLength(address / pageSize) * WordType.Width;
+
+    internal RuntimeMemoryState Write(int address, RuntimeValue value, RuntimeWork work, CancellationToken token)
+    {
+        int page = address / pageSize;
+        int length = PageLength(page);
+        work.Charge(length + (pages.Length > 1 ? pages.Length : 0), token);
+        var next = (RuntimeValue[]?[])pages.Clone();
+        var old = pages[page];
+        var words = new RuntimeValue[length];
+        for (int i = 0; i < words.Length; i++)
+        {
+            work.Charge(WordType.Width, token);
+            words[i] = old?[i] ?? unknown;
+        }
+        words[address % pageSize] = value;
+        next[page] = words;
+        return new RuntimeMemoryState(this, next);
+    }
 }
 
 internal readonly record struct RuntimeClockWave(RuntimeProposalWave Scalar, RuntimeMemoryWave? Memory);
@@ -55,10 +107,10 @@ public sealed partial class RuntimeStorage
     internal long RollbackBits => rollbackBank is not null && !ReferenceEquals(rollbackBank, Volatile.Read(ref bank))
         ? scalarBankBits + Model.MemoryBits + rollbackBank.BoundaryBits : 0;
     internal Dictionary<string, RuntimeValue> Values => Volatile.Read(ref bank).Values;
-    private Dictionary<string, RuntimeValue[]> Memories => Volatile.Read(ref bank).Memories;
+    private Dictionary<string, RuntimeMemoryState> Memories => Volatile.Read(ref bank).Memories;
     internal long BoundaryBits => Volatile.Read(ref bank).BoundaryBits;
     internal IReadOnlyDictionary<string, RuntimeBoundarySample> BoundarySamples => Volatile.Read(ref bank).Boundaries;
-    internal void Publish(Dictionary<string, RuntimeValue> values, Dictionary<string, RuntimeValue[]> memories,
+    internal void Publish(Dictionary<string, RuntimeValue> values, Dictionary<string, RuntimeMemoryState> memories,
         IReadOnlyDictionary<string, RuntimeBoundarySample>? boundaries = null)
         => Volatile.Write(ref bank, new RuntimeBank(values, memories, boundaries ?? Volatile.Read(ref bank).Boundaries));
     internal void ClearBanks() => Volatile.Write(ref bank, new RuntimeBank(new(StringComparer.Ordinal), new(StringComparer.Ordinal)));
@@ -81,9 +133,9 @@ public sealed partial class RuntimeStorage
         return words[address];
     }
 
-    private Dictionary<string, RuntimeValue[]> InitializeMemories(long scalarBits, long used, CancellationToken token)
+    private Dictionary<string, RuntimeMemoryState> InitializeMemories(long scalarBits, long used, CancellationToken token)
     {
-        var result = new Dictionary<string, RuntimeValue[]>(StringComparer.Ordinal);
+        var result = new Dictionary<string, RuntimeMemoryState>(StringComparer.Ordinal);
         var metadata = Model.Model.MemoryMetadata;
         if (metadata is null) return result;
         long bits = Model.MemoryBits;
@@ -101,14 +153,9 @@ public sealed partial class RuntimeStorage
             Charge(memory.Depth + 1L);
             var type = Model.Model.Metadata.Types.Single(t => t.Id == memory.WordTypeId).Type;
             var image = metadata.Images.Single(i => i.Id == memory.ImageId);
-            var words = new RuntimeValue[memory.Depth];
-            for (int index = 0; index < words.Length; index++)
-            {
-                Charge(type.Width);
-                var text = image.Policy == MemoryImagePolicy.ExplicitWords ? image.ImageWords[index] : new string('X', type.Width);
-                words[index] = new RuntimeValue(type, text, Model.Limits, token);
-            }
-            result.Add(memory.Id, words);
+            Charge((long)type.Width * memory.Depth);
+            var unknown = new RuntimeValue(type, new string('X', type.Width), Model.Limits, token);
+            result.Add(memory.Id, new RuntimeMemoryState(memory.Depth, unknown, image, Model.Limits, token));
         }
         return result;
     }

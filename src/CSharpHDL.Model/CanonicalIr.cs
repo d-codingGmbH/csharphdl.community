@@ -50,9 +50,13 @@ namespace CSharpHDL.Model
             if (IrProfile.IsM31(p)) root.Add(ResolvedLogicCanonical.Write(model.ResolutionMetadata));
             if (IrProfile.IsAsyncRegisterReset(p)) root.Add(WriteAsyncResets(model.AsyncResets));
             cancellationToken.ThrowIfCancellationRequested();
-            var encoded = IrProfile.IsM17(p) ? NativeBoundedEncoding.Write(root, Math.Min(67108864, model.Metadata.Configuration.Limits.MaxCanonicalCharacters), cancellationToken) : root.ToString(SaveOptions.DisableFormatting);
+            int maximum = IrProfile.IsM17(p) ? 67108864 : IrProfile.IsM31(p) &&
+                model.Metadata.Configuration.Limits.MaxCanonicalCharacters > MaxCharacters ? 33554432 : MaxCharacters;
+            var encoded = IrProfile.IsM17(p) || maximum > MaxCharacters
+                ? NativeBoundedEncoding.Write(root, Math.Min(maximum, model.Metadata.Configuration.Limits.MaxCanonicalCharacters), cancellationToken)
+                : root.ToString(SaveOptions.DisableFormatting);
             cancellationToken.ThrowIfCancellationRequested();
-            if (encoded.Length > (IrProfile.IsM17(p) ? 67108864 : MaxCharacters)) throw new InvalidIrException(new[] { new IrFinding("ResourceLimit", "Canonical encoding exceeds the tool character budget.", model.Id, model.Instances[0].Source) });
+            if (encoded.Length > maximum) throw new InvalidIrException(new[] { new IrFinding("ResourceLimit", "Canonical encoding exceeds the tool character budget.", model.Id, model.Instances[0].Source) });
             if ((IrProfile.IsM15(p) || IrProfile.IsM16(p) || IrProfile.IsM17(p) || IrProfile.IsM30(p) || IrProfile.IsM31(p)) && encoded.Length > model.Metadata.Configuration.Limits.MaxCanonicalCharacters)
                 throw new InvalidIrException(new[] { new IrFinding("ResourceLimit", IrProfile.IsM16(p) ? "Canonical encoding exceeds the effective M16 character budget." : "Canonical encoding exceeds the effective M15 character budget.", model.Id, model.Instances[0].Source) });
             return encoded;
@@ -66,12 +70,15 @@ namespace CSharpHDL.Model
             try
             {
                 if (text == null) throw new ArgumentNullException(nameof(text));
-                if (text.Length > MaxCharacters && !NativeProfileEnvelope.IsSelected(text, cancellationToken))
+                bool expandedResolution = text.Length > MaxCharacters && text.Length <= 33554432 &&
+                    ResolvedLogicProfileEnvelope.IsSelected(text, cancellationToken);
+                if (text.Length > MaxCharacters && !expandedResolution && !NativeProfileEnvelope.IsSelected(text, cancellationToken))
                     throw new InvalidIrException(new[] { new IrFinding("ResourceLimit", "Canonical encoding exceeds the tool character budget.", "", null) });
                 bool selectedM17 = NativeCanonical.Preflight(text, cancellationToken);
-                if (text.Length > (selectedM17 ? 67108864 : MaxCharacters)) throw new InvalidIrException(new[] { new IrFinding("ResourceLimit", "Canonical encoding exceeds the tool character budget.", "", null) });
-                if (!selectedM17) MemoryCanonical.Preflight(text, cancellationToken);
-                var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true, MaxCharactersInDocument = selectedM17 ? 67108864 : MaxCharacters };
+                int maximum = selectedM17 ? 67108864 : expandedResolution ? 33554432 : MaxCharacters;
+                if (text.Length > maximum) throw new InvalidIrException(new[] { new IrFinding("ResourceLimit", "Canonical encoding exceeds the tool character budget.", "", null) });
+                if (!selectedM17 && !expandedResolution) MemoryCanonical.Preflight(text, cancellationToken);
+                var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true, MaxCharactersInDocument = maximum };
                 XElement root;
                 using (var input = new StringReader(text))
                 using (var reader = XmlReader.Create(input, settings))

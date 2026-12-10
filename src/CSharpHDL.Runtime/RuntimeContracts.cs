@@ -27,6 +27,12 @@ public sealed class RuntimeException : Exception
     public RuntimeFailure Failure => Diagnostic.Failure;
 }
 
+/// <summary>Totals and omitted entries in a bounded nonconvergence report.</summary>
+public sealed record RuntimeSettlingSummary(
+    int TotalProcesses, int OmittedProcesses,
+    int TotalChangedSignals, int OmittedChangedSignals,
+    int TotalSources, int OmittedSources);
+
 /// <summary>Immutable bounded failure context, distinct from a successful settled observation.</summary>
 public sealed class RuntimeDiagnostic
 {
@@ -70,6 +76,7 @@ public sealed class RuntimeDiagnostic
     public string? ElementId { get; }
     public RuntimePhase? Phase { get; }
     public RuntimeBoundarySample? BoundaryFailure { get; }
+    public RuntimeSettlingSummary? SettlingSummary { get; internal init; }
 }
 
 public sealed class RuntimeSample
@@ -213,6 +220,9 @@ public abstract class RuntimeSession : IDisposable
     /// <summary>Read the current native bank without advancing or appending a captured observation.</summary>
     public virtual RuntimeObservation ReadLiveSnapshot(CancellationToken cancellationToken = default)
         => throw new RuntimeException(RuntimeFailure.InvalidPhase, "This session implementation does not expose a live snapshot.");
+    /// <summary>Read a concrete subset of the current native bank at its last live observation.</summary>
+    public virtual RuntimeObservation ReadLiveSignals(IReadOnlyCollection<string> signalIds, CancellationToken cancellationToken = default)
+        => throw new RuntimeException(RuntimeFailure.InvalidPhase, "This session implementation does not support a selected snapshot.");
     public abstract void ScheduleFuture(IEnumerable<RuntimeInputEvent> events, CancellationToken cancellationToken = default);
     public abstract void Complete();
     public abstract RuntimeSessionResult ReadResult();

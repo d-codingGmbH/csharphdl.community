@@ -63,7 +63,7 @@ internal sealed class RuntimeCapture
     }
 
     internal RuntimeObservation Snapshot(RuntimeStorage bank, RuntimeTime time, int delta, RuntimePhase phase,
-        bool complete, RuntimeWork work, CancellationToken token)
+        bool complete, RuntimeWork work, CancellationToken token, IReadOnlyList<RuntimeBinding>? selectedBindings = null)
     {
         try
         {
@@ -71,22 +71,24 @@ internal sealed class RuntimeCapture
             if (delta < 0 || !Enum.IsDefined(phase)) throw new RuntimeException(RuntimeFailure.InvalidPhase, "Invalid snapshot delta/phase.");
             if (!ReferenceEquals(bank.Model, plan)) throw new RuntimeException(RuntimeFailure.InvalidModel, "Snapshot belongs to another plan.");
             long bits = 0;
-            foreach (var binding in plan.Bindings.Values)
+            var bindings = (IEnumerable<RuntimeBinding>?)selectedBindings ?? plan.Bindings.Values;
+            foreach (var binding in bindings)
             {
                 work.Charge(1, token);
                 if (binding.Storage.Type.Width > plan.Limits.MaxObservationBits - bits)
                     throw new RuntimeException(RuntimeFailure.ResourceLimit, "Snapshot payload exceeds its bit budget.");
                 bits += binding.Storage.Type.Width;
             }
-            ChargeBoundaries(bank, bits, 0, work, token);
+            if (selectedBindings is null) ChargeBoundaries(bank, bits, 0, work, token);
             var samples = new List<RuntimeSample>();
-            foreach (var binding in plan.Bindings.Values)
+            foreach (var binding in bindings)
             {
                 work.Charge(binding.Storage.Type.Width, token);
                 samples.Add(new RuntimeSample(binding.Storage, bank.Read(binding.Storage.Id)));
             }
             work.Charge(ActiveDomainIds.Count + RegisterActivations.Count, token);
-            var snapshot = new RuntimeObservation(plan.ModelId, plan.ContentHash, time, delta, phase, samples, plan.Limits, plan.Identity, complete, ActiveDomainIds, bank.BoundarySamples.Values, Last?.ObservationOrdinal ?? 0, RegisterActivations);
+            var snapshot = new RuntimeObservation(plan.ModelId, plan.ContentHash, time, delta, phase, samples, plan.Limits, plan.Identity, complete, ActiveDomainIds,
+                selectedBindings is null ? bank.BoundarySamples.Values : null, Last?.ObservationOrdinal ?? 0, RegisterActivations);
             work.Charge(1, token);
             return snapshot;
         }

@@ -91,9 +91,9 @@ public sealed partial class RuntimeStorage
                 work.Charge(1, token);
                 var declaration = Model.Model.MemoryMetadata.Memories.Single(m => m.Id == write.MemoryId);
                 var words = Memories[declaration.Id];
-                if (write.Address < 0 || write.Address >= words.Length || !write.Value.Type.Equals(words[0].Type))
+                if (write.Address < 0 || write.Address >= words.Length || !write.Value.Type.Equals(words.WordType))
                     throw Invalid("InvalidMemoryProposal", "Memory write differs from the admitted word/address declaration.", declaration);
-                Reserve((long)words.Length * words[0].Type.Width);
+                Reserve(words.CopyBits(write.Address));
             }
         }
         var next = new Dictionary<string, RuntimeValue>(StringComparer.Ordinal);
@@ -109,15 +109,11 @@ public sealed partial class RuntimeStorage
         if (memory is not null)
         {
             work.Charge(Memories.Count, token);
-            nextMemories = new Dictionary<string, RuntimeValue[]>(StringComparer.Ordinal);
+            nextMemories = new Dictionary<string, RuntimeMemoryState>(StringComparer.Ordinal);
             foreach (var entry in Memories) { work.Charge(1, token); nextMemories.Add(entry.Key, entry.Value); }
             foreach (var write in memory.Writes.Values)
             {
-                var oldWords = Memories[write.MemoryId];
-                work.Charge(oldWords.Length, token);
-                var words = new RuntimeValue[oldWords.Length];
-                for (int index = 0; index < words.Length; index++) { work.Charge(oldWords[index].Type.Width, token); words[index] = oldWords[index]; }
-                words[write.Address] = write.Value; nextMemories[write.MemoryId] = words;
+                nextMemories[write.MemoryId] = Memories[write.MemoryId].Write(write.Address, write.Value, work, token);
             }
             foreach (var entry in memory.Results)
             {

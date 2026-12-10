@@ -74,7 +74,8 @@ internal sealed partial class ReferenceSession : RuntimeSession
         capture.RemoveUnpublishedSuccess(startIndex); capture.MarkIncompleteSince(startIndex); queue.Fail();
         var d = work.Sustained ? error.Diagnostic : Bounded(error.Diagnostic);
         var located = new RuntimeDiagnostic(d.Failure, d.Message, d.Time ?? attemptedTime, d.Delta, d.Budget,
-            d.Processes, d.ChangedSignals, d.Sources, d.Instance ?? Model.Model.Root, d.Code, d.Findings, Model.ModelId, d.ElementId, d.Phase ?? Phase, d.BoundaryFailure);
+            d.Processes, d.ChangedSignals, d.Sources, d.Instance ?? Model.Model.Root, d.Code, d.Findings, Model.ModelId, d.ElementId, d.Phase ?? Phase, d.BoundaryFailure)
+            { SettlingSummary = d.SettlingSummary };
         Volatile.Write(ref failure, located);
         Volatile.Write(ref position, new(queue.CurrentTime, null));
         SetState(d.Failure == RuntimeFailure.Canceled ? RuntimeSessionState.Canceled : RuntimeSessionState.Failed);

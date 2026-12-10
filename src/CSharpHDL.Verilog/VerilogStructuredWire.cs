@@ -131,7 +131,7 @@ public static partial class VerilogStructuredWire
     {
         try { return operation(); }
         catch (ProtocolContractException e) { throw Error(e.Code, e.Message, e.Code == "PayloadLimit" ? VerilogStatus.ResourceLimit : e.Code == "Integrity" ? VerilogStatus.IntegrityMismatch : VerilogStatus.InvalidRequest); }
-        catch (InvalidIrException e) { throw Error(e.Findings.FirstOrDefault()?.Code ?? "NativeIR", "Native catalog verification rejected export data.", e.Findings.Any(f => f.Code == "ResourceLimit") ? VerilogStatus.ResourceLimit : VerilogStatus.RejectedModel); }
+        catch (InvalidIrException e) { throw VerilogNativeWire.VerificationFailure(e); }
         catch (OperationCanceledException) { throw Error("Canceled", "Verilog data operation canceled.", VerilogStatus.Canceled); }
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException or OverflowException or JsonException) { throw Error("Schema", "Malformed closed Verilog data."); }
     }

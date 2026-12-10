@@ -218,7 +218,11 @@ public static partial class NativeWire
     internal static object SourceJson(IrSource source, IReadOnlyDictionary<string, IrSourceFile> files) => new
         { path = source.Path, hash = source.Hash, sourceUtf16Length = files[source.Path].Utf16Length, start = source.Start, length = source.Length, declaration = source.Declaration };
     private static void Source(JsonElement source)
-    { Fields(source, "path hash sourceUtf16Length start length declaration"); _ = TraceSourceSpan.FromJson(source); Text(source, "declaration", 16384); }
+    {
+        Fields(source, "path hash sourceUtf16Length start length declaration");
+        _ = TraceSourceSpan.FromJson(source, NativeLimits.MaximumSourceFileBytes);
+        Text(source, "declaration", 16384);
+    }
     internal static string Text(JsonElement value, string field, int max = 4096)
     {
         if (!value.TryGetProperty(field, out var item) || item.ValueKind != JsonValueKind.String) throw Error("Schema", "Required string field is absent or has the wrong type.");

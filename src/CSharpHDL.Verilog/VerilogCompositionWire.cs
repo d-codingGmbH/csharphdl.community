@@ -22,4 +22,18 @@ public static class VerilogCompositionWire
     public static JsonElement Identity(JsonElement request) => VerilogResolvedLogicWire.Identity(request);
     public static VerilogDocument Parse(string json, CancellationToken cancellationToken = default)
         => VerilogResolvedLogicWire.Parse(json, VerilogExportEnvelope.M32, cancellationToken);
+    public const string LargeRequestSchema = "chdl.verilog.m32.request.v2";
+    public const string LargeMapSchema = "chdl.verilog.m32.map.v2";
+    public const string LargeManifestSchema = "chdl.verilog.m32.manifest.v2";
+    public static VerilogDocument RequestLarge(HardwareModel model, bool sourceComments = true, CancellationToken cancellationToken = default)
+        => VerilogResolvedLogicWire.Request(model, sourceComments, VerilogExportEnvelope.LargeComposition, cancellationToken);
+    public static VerilogDocument ParseLarge(string json, CancellationToken cancellationToken = default)
+        => VerilogResolvedLogicWire.Parse(json, VerilogExportEnvelope.LargeComposition, cancellationToken);
+    public static VerilogDocument ParseLarge(ReadOnlyMemory<byte> utf8, CancellationToken cancellationToken = default)
+        => VerilogResolvedLogicWire.ParseLarge(utf8, cancellationToken);
+    internal static VerilogExportEnvelope Select(VerilogDocument request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return request.Schema == LargeRequestSchema ? VerilogExportEnvelope.LargeComposition : VerilogExportEnvelope.M32;
+    }
 }

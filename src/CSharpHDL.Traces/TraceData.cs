@@ -52,9 +52,14 @@ public sealed record TraceValue
 public sealed record TraceSourceSpan
 {
     public TraceSourceSpan(string path, string hash, int sourceUtf16Length, int start, int length)
+        : this(path, hash, sourceUtf16Length, start, length, 1048576) { }
+
+    private TraceSourceSpan(string path, string hash, int sourceUtf16Length, int start, int length, int maximumSourceUtf16Length)
     {
         TraceWire.CheckPath(path);
-        if (!TraceWire.IsHash(hash) || sourceUtf16Length is < 0 or > 1048576 || start < 0 || length < 0 || start > sourceUtf16Length || length > sourceUtf16Length - start)
+        if (maximumSourceUtf16Length is < 1 or > 8388608 || !TraceWire.IsHash(hash) ||
+            sourceUtf16Length < 0 || sourceUtf16Length > maximumSourceUtf16Length || start < 0 || length < 0 ||
+            start > sourceUtf16Length || length > sourceUtf16Length - start)
             throw new TraceContractException("SourceSpan", "Exact logical source hash and bounded UTF-16 span required.");
         Path = path; Hash = hash; SourceUtf16Length = sourceUtf16Length; Start = start; Length = length;
     }
@@ -64,6 +69,9 @@ public sealed record TraceSourceSpan
     public int Start { get; }
     public int Length { get; }
     public static TraceSourceSpan FromJson(JsonElement v) => new(v.GetProperty("path").GetString()!, v.GetProperty("hash").GetString()!, v.GetProperty("sourceUtf16Length").GetInt32(), v.GetProperty("start").GetInt32(), v.GetProperty("length").GetInt32());
+    public static TraceSourceSpan FromJson(JsonElement v, int maximumSourceUtf16Length)
+        => new(v.GetProperty("path").GetString()!, v.GetProperty("hash").GetString()!, v.GetProperty("sourceUtf16Length").GetInt32(),
+            v.GetProperty("start").GetInt32(), v.GetProperty("length").GetInt32(), maximumSourceUtf16Length);
 }
 
 /// <summary>Immutable validated data; parsing/sealing alone grants no owned artifact authority.</summary>

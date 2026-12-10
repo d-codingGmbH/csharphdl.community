@@ -99,7 +99,7 @@ internal static class SolverRunTrace
         }
     }
 
-    private static (BigInteger Mantissa, int Scale) ParseVoltage(string text)
+    internal static (BigInteger Mantissa, int Scale) ParseVoltage(string text)
     {
         int exponentAt = text.IndexOf('e', StringComparison.OrdinalIgnoreCase);
         int point = text.IndexOf('.', StringComparison.Ordinal);
@@ -113,7 +113,7 @@ internal static class SolverRunTrace
         return (mantissa, scale);
     }
 
-    private static MixedRational Fraction(BigInteger mantissa, int scale)
+    internal static MixedRational Fraction(BigInteger mantissa, int scale)
     {
         var numerator = scale < 0 ? mantissa * BigInteger.Pow(10, -scale) : mantissa;
         var denominator = BigInteger.Pow(10, Math.Max(0, scale));

@@ -32,21 +32,6 @@ internal static class RuntimeSettler
             if (processes.Count == 0) return new(0, startDelta);
             if (!work.Sustained && startDelta > int.MaxValue - limits.DeltaBudget)
                 throw new RuntimeException(RuntimeFailure.ResourceLimit, "Absolute delta range is exhausted.");
-            string[]? ids = null;
-            if (!work.Sustained)
-            {
-                ids = processes.Select(p => p.Id).Order(StringComparer.Ordinal).ToArray();
-                var owned = new HashSet<string>(ids, StringComparer.Ordinal);
-                int possible = 0;
-                foreach (var b in plan.Bindings.Values)
-                {
-                    work.Charge(1, token);
-                    if (b.OwnerKind == RuntimeOwnerKind.Process && owned.Contains(b.OwnerId)) possible++;
-                }
-                // Reserve complete legacy failure context before beginning a settling episode.
-                if ((long)processes.Count + possible > Math.Min(limits.MaxDiagnostics, 256))
-                    throw new RuntimeException(RuntimeFailure.ResourceLimit, "Complete settling diagnostic context exceeds its count budget.");
-            }
             // Combinational rounds only read memories and publish immutable scalar banks.
             // A repeated scalar state in this one fixed phase has identical future rounds.
             var checkpoint = work.Sustained ? bank.Values : null;
@@ -62,14 +47,8 @@ internal static class RuntimeSettler
                 bool repeats = checkpoint is not null && SameState(checkpoint, bank.Values, token);
                 if (repeats || !work.Sustained && round == limits.DeltaBudget)
                 {
-                    var sources = processes.OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => p.Source)
-                        .Concat(changed.Select(id => plan.Bindings[id].Storage.Source));
-                    ids ??= processes.Select(p => p.Id).Order(StringComparer.Ordinal).Take(256).ToArray();
-                    throw new RuntimeException(new RuntimeDiagnostic(RuntimeFailure.NonConvergence,
-                        repeats ? "Combinational storage repeated without advancing time."
-                            : "The final permitted combinational round still changed storage.",
-                        time, absolute, work.Sustained ? null : limits.DeltaBudget,
-                        ids, changed.Take(256), sources.Take(256), instance: plan.Model.Root, modelId: plan.ModelId));
+                    throw NonConvergence(plan, processes, changed, time, absolute, phase,
+                        work.Sustained ? null : limits.DeltaBudget, repeats);
                 }
                 if (checkpoint is not null && ++steps == period)
                 {
@@ -87,8 +66,40 @@ internal static class RuntimeSettler
             var d = error.Diagnostic;
             throw new RuntimeException(new RuntimeDiagnostic(d.Failure, d.Message, time, absolute, d.Budget ?? (work.Sustained ? null : limits.DeltaBudget),
                 d.Processes, d.ChangedSignals, d.Sources, d.Instance ?? plan.Model.Root, d.Code, d.Findings,
-                plan.ModelId, d.ElementId, d.Phase ?? phase, d.BoundaryFailure));
+                plan.ModelId, d.ElementId, d.Phase ?? phase, d.BoundaryFailure) { SettlingSummary = d.SettlingSummary });
         }
+    }
+
+    internal static RuntimeException NonConvergence(LoadedModel plan, IReadOnlyList<IrProcess> processes,
+        IReadOnlyList<string> changed, RuntimeTime time, int delta, RuntimePhase phase, int? budget, bool repeats = false)
+    {
+        int limit = Math.Min(plan.Limits.MaxDiagnostics, 256);
+        var selected = new SortedSet<IrProcess>(Comparer<IrProcess>.Create((left, right) =>
+            StringComparer.Ordinal.Compare(left.Id, right.Id)));
+        foreach (var process in processes)
+        {
+            if (selected.Count == limit && StringComparer.Ordinal.Compare(process.Id, selected.Max!.Id) >= 0)
+                continue;
+            selected.Add(process);
+            if (selected.Count > limit) selected.Remove(selected.Max!);
+        }
+
+        // The atomic round returns distinct changed cells in ordinal order.
+        var signals = changed.Take(limit).ToArray();
+        var sources = selected.Select(p => p.Source)
+            .Concat(signals.Select(id => plan.Bindings[id].Storage.Source)).Take(limit).ToArray();
+        int sourceCount = checked(processes.Count + changed.Count);
+        var summary = new RuntimeSettlingSummary(processes.Count, processes.Count - selected.Count,
+            changed.Count, changed.Count - signals.Length, sourceCount, sourceCount - sources.Length);
+        string message = repeats ? "Combinational storage repeated without advancing time."
+            : "The final permitted combinational round still changed storage.";
+        if (summary.OmittedSources > 0)
+            message += FormattableString.Invariant($" Processes: {summary.TotalProcesses} ({summary.OmittedProcesses} omitted), changed signals: {summary.TotalChangedSignals} ({summary.OmittedChangedSignals} omitted), source entries: {summary.TotalSources} ({summary.OmittedSources} omitted).");
+        if (message.Length > plan.Limits.MaxDiagnosticChars)
+            message = message[..plan.Limits.MaxDiagnosticChars];
+        return new RuntimeException(new RuntimeDiagnostic(RuntimeFailure.NonConvergence, message, time, delta, budget,
+            selected.Select(p => p.Id), signals, sources, instance: plan.Model.Root, modelId: plan.ModelId, phase: phase)
+            { SettlingSummary = summary });
     }
 
     private static bool SameState(Dictionary<string, RuntimeValue> checkpoint, Dictionary<string, RuntimeValue> current, CancellationToken token)

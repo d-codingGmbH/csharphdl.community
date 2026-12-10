@@ -31,9 +31,10 @@ internal static class Program
             var ownedTests = new Dictionary<string, OwnedTest>(StringComparer.Ordinal);
             string path = Path.GetFullPath(args[1]); TraceFileBoundary.RejectLinks(path);
             byte[] bytes = ReadConfig(path); var raw = CanonicalJson.Parse(bytes, RequestLimit);
-            string[] required = ["workspaceRoot", "projectPath", "currentRoot", "oraclePath", "freezePath"];
+            string[] required = ["workspaceRoot", "projectPath", "currentRoot", "oraclePath"];
             ServiceWire.Require(raw.ValueKind == JsonValueKind.Object && required.All(p => raw.TryGetProperty(p, out _)) &&
-                raw.EnumerateObject().All(p => required.Contains(p.Name, StringComparer.Ordinal) || p.Name is "workspaceStatePath" or "waveforms" or "live"), "Configuration", "Closed complete trusted configuration required.");
+                raw.EnumerateObject().All(p => required.Contains(p.Name, StringComparer.Ordinal) ||
+                    p.Name is "freezePath" or "sdkProject" or "rootMetadataName" or "workspaceStatePath" or "waveforms" or "live"), "Configuration", "Closed complete trusted configuration required.");
             var options = JsonSerializer.Deserialize<ProjectOptions>(bytes, Json) ?? throw ServiceWire.Error("Configuration", "Trusted configuration required.");
             using var catalog = ProjectCatalog.Open(options, stop.Token);
             Task canceled = Task.Delay(Timeout.Infinite, stop.Token);

@@ -13,7 +13,7 @@ public sealed record ServiceImportedTrace(string Ndjson, string TraceHash, strin
     bool MetadataRestored, IReadOnlyList<string> Losses);
 
 /// <summary>Bounded final-per-time projection. Imported metadata never restores native run authority.</summary>
-public static class ServiceVcd
+public static partial class ServiceVcd
 {
     private const int Limit = 2097152;
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -99,28 +99,47 @@ public static class ServiceVcd
     private static Parsed Parse(string vcd)
     {
         Bounded(vcd); string[] tokens = vcd.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        int at = 0; bool timescale = false, definitions = false, dump = false; ulong time = 0; bool hasValues = false;
+        int at = 0; var frames = new List<Frame>();
+        var variables = ParseTokens(() => at < tokens.Length ? tokens[at++] : null, (count, frame) =>
+        {
+            Need((long)(frames.Count + 1) * count <= 8192, "FormatLimit", "Imported snapshot count exceeds its bounded profile.", TraceOperationResult.ResourceLimit);
+            frames.Add(frame);
+        });
+        return new(variables, frames.ToArray());
+    }
+
+    private static Variable[] ParseTokens(Func<string?> read, Action<int, Frame> accept)
+    {
+        bool timescale = false, definitions = false, dump = false; ulong time = 0; bool hasValues = false, any = false;
         var scopes = new List<string>(); var variables = new List<Variable>(); var paths = new HashSet<string>(StringComparer.Ordinal);
-        var widths = new Dictionary<string, int>(StringComparer.Ordinal); var values = new Dictionary<string, string>(StringComparer.Ordinal); var frames = new List<Frame>();
-        string Next() { Need(at < tokens.Length, "TruncatedVcd", "Truncated VCD token sequence.", TraceOperationResult.Incomplete); return tokens[at++]; }
+        var widths = new Dictionary<string, int>(StringComparer.Ordinal); var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        string Next() => read() ?? throw ServiceWire.Error("TruncatedVcd", "Truncated VCD token sequence.", TraceOperationResult.Incomplete);
         void End() => Need(Next() == "$end", "VcdDirective", "Directive terminator required.");
         void Skip() { while (Next() != "$end") { } }
         void Flush()
         {
             if (!hasValues) return;
             Need(widths.Keys.All(values.ContainsKey), "IncompleteInitialValues", "Initial projected state must define every code.", TraceOperationResult.Incomplete);
-            Need((long)(frames.Count + 1) * variables.Count <= 8192, "FormatLimit", "Imported snapshot count exceeds its bounded profile.", TraceOperationResult.ResourceLimit);
-            var frame = new Frame(time, variables.Select(v => values[v.Code]).ToArray());
-            if (frames.Count > 0 && frames[^1].Time == time) frames[^1] = frame; else frames.Add(frame);
+            accept(variables.Count, new Frame(time, variables.Select(v => values[v.Code]).ToArray()));
+            any = true;
         }
-        while (at < tokens.Length)
+        while (read() is { } token)
         {
-            string token = Next();
             if (!definitions)
             {
                 if (token is "$date" or "$version" or "$comment") { Skip(); continue; }
                 if (token == "$timescale")
-                { Need(!timescale, "VcdTimescale", "One exact timescale required."); var unit = new StringBuilder(); string t; while ((t = Next()) != "$end") unit.Append(t); Need(unit.ToString() == "1fs", "VcdTimescale", "Only exact 1fs VCD is supported.", TraceOperationResult.Unsupported); timescale = true; continue; }
+                {
+                    Need(!timescale, "VcdTimescale", "One exact timescale required.");
+                    string unit = "";
+                    for (string part; (part = Next()) != "$end";)
+                    {
+                        Need(unit.Length + part.Length <= 3, "VcdTimescale", "Only exact 1fs VCD is supported.", TraceOperationResult.Unsupported);
+                        unit += part;
+                    }
+                    Need(unit == "1fs", "VcdTimescale", "Only exact 1fs VCD is supported.", TraceOperationResult.Unsupported);
+                    timescale = true; continue;
+                }
                 if (token == "$scope")
                 { Need(Next() is "module" or "begin" or "fork" or "function" or "task", "VcdScope", "Unsupported scope kind."); string name = Next(); Need(name.Length is > 0 and <= 512 && !name.Contains('/'), "VcdScope", "Bounded hierarchy component required."); scopes.Add(name); Need(scopes.Count <= 32, "VcdScope", "Scope nesting exceeds 32."); End(); continue; }
                 if (token == "$upscope") { Need(scopes.Count > 0, "VcdScope", "Unmatched upscope."); scopes.RemoveAt(scopes.Count - 1); End(); continue; }
@@ -166,8 +185,8 @@ public static class ServiceVcd
             values[id] = bits.PadLeft(declared, bits[0] is 'X' or 'Z' ? bits[0] : '0'); hasValues = true;
         }
         Need(definitions && !dump, "TruncatedVcd", "Complete VCD definitions/dump terminator required.", TraceOperationResult.Incomplete);
-        Flush(); Need(frames.Count > 0, "IncompleteInitialValues", "A complete initial state is required.", TraceOperationResult.Incomplete);
-        return new(variables.ToArray(), frames.ToArray());
+        Flush(); Need(any, "IncompleteInitialValues", "A complete initial state is required.", TraceOperationResult.Incomplete);
+        return variables.ToArray();
     }
 
     private static void Closed(JsonElement value, params string[] fields)
@@ -217,18 +236,7 @@ public static class ServiceVcd
         else
         {
             Need(expectedSidecarHash == null, "MissingSidecar", "A sidecar commitment without its data is unusable.");
-            string text = "Imported VCD " + rawHash + ". No original source or native execution authority.\n";
-            var source = new { path = "ImportedVcd.txt", hash = Hash(text), sourceUtf16Length = text.Length, start = 0, length = text.Length };
-            string Instance(Variable v) => v.Scope.Length == 0 ? "chdl_root" : string.Join('/', v.Scope.Select(Name));
-            var instances = parsed.Variables.Select(Instance).Distinct(StringComparer.Ordinal).Select((path, i) => new { instanceId = "imported/instance-" + i, path }).ToArray();
-            var cells = parsed.Variables.Select(v => v.Code).Distinct(StringComparer.Ordinal).Select((code, i) => (code, id: "imported/cell-" + i)).ToDictionary(p => p.code, p => p.id, StringComparer.Ordinal);
-            header = JsonNode.Parse(Json(new { schema = ServiceTraceFormat.Schema, traceId, synthetic = true, timeUnit = "fs", sampleCount = "1", sourceWitnessOnly = true,
-                sources = new[] { new { path = source.path, hash = source.hash, utf16Length = text.Length, text } },
-                clockDomains = new[] { new { clockDomainId = "imported/domain", synthetic = true } }, clocks = new[] { new { clockId = "imported/clock", clockDomainId = "imported/domain", synthetic = true } },
-                instances = instances.Select(i => new { i.instanceId, i.path, declaration = "ImportedVcd.Signal", source, clockDomainId = "imported/domain", clockId = "imported/clock" }).ToArray(),
-                types = parsed.Variables.Select(v => v.Width).Distinct().Select(w => new { id = "imported/bits-" + w, kind = "Bits", width = w, signed = false, valueDomain = "Bits4" }).ToArray(),
-                signals = parsed.Variables.Select((v, i) => new { signalId = "imported/signal-" + i, instanceId = instances.Single(n => n.path == Instance(v)).instanceId,
-                    instancePath = Instance(v), canonicalCellId = cells[v.Code], typeId = "imported/bits-" + v.Width, width = v.Width, signed = false, valueDomain = "Bits4", source }).ToArray() }))!.AsObject();
+            header = SyntheticHeader(parsed.Variables, rawHash, traceId);
         }
         header["traceId"] = traceId; header["synthetic"] = true; header["sourceWitnessOnly"] = true;
         header["sampleCount"] = checked(parsed.Frames.Length * parsed.Variables.Length).ToString(CultureInfo.InvariantCulture);
@@ -240,15 +248,37 @@ public static class ServiceVcd
             Need((UInt128)frame.Time <= UInt128.MaxValue - origin, "OriginOverflow", "Restored origin and relative time overflow exact UInt128.");
             for (int i = 0; i < parsed.Variables.Length; i++)
             {
-                var signal = importedHeader.Signals[i]; var value = new TraceValue(signal.Width, signal.Signed, signal.ValueDomain, frame.Values[i]);
-                string row = Json(new { ordinal = (ordinal++).ToString(CultureInfo.InvariantCulture), time = (origin + frame.Time).ToString(CultureInfo.InvariantCulture),
-                    clockDomainId = signal.ClockDomainId, clockId = signal.ClockId, delta = 0, phase = "Settled", instanceId = signal.InstanceId,
-                    signalId = signal.SignalId, typeId = signal.TypeId, width = value.Width, signed = value.Signed, valueDomain = value.Domain, bits = value.Bits });
-                Need(Utf8.GetByteCount(row) + 1 <= 4096, "FormatLimit", "Imported sample exceeds the NDJSON row bound.", TraceOperationResult.ResourceLimit);
+                string row = SampleRow(importedHeader.Signals[i], ordinal++, origin + frame.Time, frame.Values[i]);
                 ndjson.Append(row).Append('\n'); Need(ndjson.Length <= Limit, "FormatLimit", "Imported NDJSON exceeds 2 MiB.", TraceOperationResult.ResourceLimit);
             }
         }
         string output = ndjson.ToString(); Bounded(output);
         return new ServiceImportedTrace(output, Hash(output), traceId, restored, Array.AsReadOnly(losses.ToArray()));
     });
+
+    private static JsonObject SyntheticHeader(Variable[] variables, string rawHash, string traceId)
+    {
+        string text = "Imported VCD " + rawHash + ". No original source or native execution authority.\n";
+        var source = new { path = "ImportedVcd.txt", hash = Hash(text), sourceUtf16Length = text.Length, start = 0, length = text.Length };
+        string Instance(Variable v) => v.Scope.Length == 0 ? "chdl_root" : string.Join('/', v.Scope.Select(Name));
+        var instances = variables.Select(Instance).Distinct(StringComparer.Ordinal).Select((path, i) => new { instanceId = "imported/instance-" + i, path }).ToArray();
+        var cells = variables.Select(v => v.Code).Distinct(StringComparer.Ordinal).Select((code, i) => (code, id: "imported/cell-" + i)).ToDictionary(p => p.code, p => p.id, StringComparer.Ordinal);
+        return JsonNode.Parse(Json(new { schema = ServiceTraceFormat.Schema, traceId, synthetic = true, timeUnit = "fs", sampleCount = "1", sourceWitnessOnly = true,
+            sources = new[] { new { path = source.path, hash = source.hash, utf16Length = text.Length, text } },
+            clockDomains = new[] { new { clockDomainId = "imported/domain", synthetic = true } }, clocks = new[] { new { clockId = "imported/clock", clockDomainId = "imported/domain", synthetic = true } },
+            instances = instances.Select(i => new { i.instanceId, i.path, declaration = "ImportedVcd.Signal", source, clockDomainId = "imported/domain", clockId = "imported/clock" }).ToArray(),
+            types = variables.Select(v => v.Width).Distinct().Select(w => new { id = "imported/bits-" + w, kind = "Bits", width = w, signed = false, valueDomain = "Bits4" }).ToArray(),
+            signals = variables.Select((v, i) => new { signalId = "imported/signal-" + i, instanceId = instances.Single(n => n.path == Instance(v)).instanceId,
+                instancePath = Instance(v), canonicalCellId = cells[v.Code], typeId = "imported/bits-" + v.Width, width = v.Width, signed = false, valueDomain = "Bits4", source }).ToArray() }))!.AsObject();
+    }
+
+    private static string SampleRow(ServiceTraceSignal signal, ulong ordinal, UInt128 time, string bits)
+    {
+        var value = new TraceValue(signal.Width, signal.Signed, signal.ValueDomain, bits);
+        string row = Json(new { ordinal = ordinal.ToString(CultureInfo.InvariantCulture), time = time.ToString(CultureInfo.InvariantCulture),
+            clockDomainId = signal.ClockDomainId, clockId = signal.ClockId, delta = 0, phase = "Settled", instanceId = signal.InstanceId,
+            signalId = signal.SignalId, typeId = signal.TypeId, width = value.Width, signed = value.Signed, valueDomain = value.Domain, bits = value.Bits });
+        Need(Utf8.GetByteCount(row) + 1 <= 4096, "FormatLimit", "Imported sample exceeds the NDJSON row bound.", TraceOperationResult.ResourceLimit);
+        return row;
+    }
 }

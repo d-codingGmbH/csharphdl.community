@@ -66,7 +66,7 @@ public sealed class NativeRegisterContext
         foreach (var pair in expectedCurrentSources)
         {
             Charge(1);
-            if (sources.Count >= Math.Min(64, current.Model.RegisterMetadata.Limits.MaxSourceFiles)) throw Error("ResourceLimit", "Current register source catalog exceeds its count cap.");
+            if (sources.Count >= Math.Min(NativeLimits.MaximumSourceFiles, current.Model.RegisterMetadata.Limits.MaxSourceFiles)) throw Error("ResourceLimit", "Current register source catalog exceeds its count cap.");
             if (pair.Value is null) throw Error("StaleSource", "A current source record is absent.");
             Text(pair.Key); Text(pair.Value.Path); Text(pair.Value.Hash);
             if (pair.Key != pair.Value.Path || !IsHash(pair.Value.Hash) || pair.Value.Utf16Length < 0 || !sources.TryAdd(pair.Key, pair.Value))

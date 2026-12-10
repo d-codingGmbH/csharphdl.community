@@ -16,7 +16,9 @@ public sealed class ProjectOptions
     public required string ProjectPath { get; init; }
     public required string CurrentRoot { get; init; }
     public required string OraclePath { get; init; }
-    public required string FreezePath { get; init; }
+    public string? FreezePath { get; init; }
+    public bool SdkProject { get; init; }
+    public string? RootMetadataName { get; init; }
     public string? WorkspaceStatePath { get; init; }
     public WaveformOptions? Waveforms { get; init; }
     public LiveOptions? Live { get; init; }
@@ -41,7 +43,8 @@ public sealed partial class ProjectCatalog : IDisposable
     private readonly CurrentProject currentProject;
     private readonly NativeModelSnapshot snapshot;
     private readonly State state;
-    private readonly string oracleFile, freezeFile, oracleHash, freezeHash;
+    private readonly string oracleFile, oracleHash, freezeHash;
+    private readonly string? freezeFile;
     private readonly JsonElement discovery;
     private bool disposed;
     public ServiceContext Context { get; }
@@ -55,47 +58,78 @@ public sealed partial class ProjectCatalog : IDisposable
         TraceWire.CheckPath(options.ProjectPath); cancellation.ThrowIfCancellationRequested();
         state = ReadState(); Need(!state.Dirty, "DirtySource", "Save current sources before discovery.", TraceOperationResult.Stale);
         string root = Path.GetFullPath(options.WorkspaceRoot);
-        oracleFile = ProjectFiles.WorkspacePath(root, options.OraclePath); freezeFile = ProjectFiles.WorkspacePath(root, options.FreezePath);
-        byte[] oracleBytes = ProjectFiles.Read(oracleFile, 1048576), freezeBytes = ProjectFiles.Read(freezeFile, 1048576);
-        oracleHash = ProjectFiles.HashBytes(oracleBytes); freezeHash = ProjectFiles.HashBytes(freezeBytes);
+        Need(options.SdkProject ? options.FreezePath == null && (options.Live == null || options.Live.Sustained) :
+            options.FreezePath != null && options.RootMetadataName == null && options.Live?.Sustained != true,
+            "Configuration", "Select an SDK model or the legacy frozen project configuration.");
+        oracleFile = ProjectFiles.WorkspacePath(root, options.OraclePath);
+        freezeFile = options.FreezePath == null ? null : ProjectFiles.WorkspacePath(root, options.FreezePath);
+        byte[] oracleBytes = ProjectFiles.Read(oracleFile, 1048576);
+        byte[]? freezeBytes = freezeFile == null ? null : ProjectFiles.Read(freezeFile, 1048576);
+        oracleHash = ProjectFiles.HashBytes(oracleBytes); freezeHash = freezeBytes == null ? "" : ProjectFiles.HashBytes(freezeBytes);
         string oracleText = ProjectFiles.Utf8.GetString(oracleBytes);
-        var oracle = CanonicalJson.Parse(oracleBytes); var freeze = CanonicalJson.Parse(freezeBytes);
-        Need(oracle.GetProperty("schema").GetString() == "chdl.services.m25.r1-oracle.v1" && freeze.GetProperty("schema").GetString() == "chdl.services.m25.oracle-freeze.v1",
-            "DefinitionSchema", "Exact authored oracle/freeze schemas required.");
+        var oracle = CanonicalJson.Parse(oracleBytes); var freeze = freezeBytes == null ? default : CanonicalJson.Parse(freezeBytes);
         string oraclePath = Path.GetRelativePath(root, oracleFile).Replace(Path.DirectorySeparatorChar, '/');
-        var commitment = freeze.GetProperty("oracle");
-        Need(commitment.GetProperty("path").GetString() == oraclePath && commitment.GetProperty("sha256").GetString() == oracleHash &&
-            commitment.GetProperty("bytes").GetInt64() == oracleBytes.Length && commitment.GetProperty("sourceUtf16Length").GetInt32() == oracleText.Length,
-            "DefinitionIntegrity", "Authored assertion definition differs from its external freeze.", TraceOperationResult.IntegrityMismatch);
-        var carrier = typeof(R.UartInvestigation).Assembly;
-        var catalog = carrier.GetType("CSharpHDL.Generated.ModelCatalog", true)!.GetProperty("All", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Compiled model catalog unavailable.");
-        var descriptor = ((IEnumerable<ModelDescriptor>)catalog.GetValue(null)!).Single();
-        currentProject = new CurrentProject(descriptor, options, carrier, cancellation); workspace = currentProject.Workspace;
+        if (options.SdkProject)
+        {
+            Closed(oracle, "schema", "rootMetadataName", "inputSchedule", "assertions");
+            Need(oracle.GetProperty("schema").GetString() == "chdl.services.project-tests.v1", "DefinitionSchema", "An SDK project test definition is required.");
+            currentProject = new CurrentProject(options, null, null, cancellation);
+        }
+        else
+        {
+            Need(oracle.GetProperty("schema").GetString() == "chdl.services.m25.r1-oracle.v1" && freeze.GetProperty("schema").GetString() == "chdl.services.m25.oracle-freeze.v1",
+                "DefinitionSchema", "Exact authored oracle/freeze schemas required.");
+            var commitment = freeze.GetProperty("oracle");
+            Need(commitment.GetProperty("path").GetString() == oraclePath && commitment.GetProperty("sha256").GetString() == oracleHash &&
+                commitment.GetProperty("bytes").GetInt64() == oracleBytes.Length && commitment.GetProperty("sourceUtf16Length").GetInt32() == oracleText.Length,
+                "DefinitionIntegrity", "Authored assertion definition differs from its external freeze.", TraceOperationResult.IntegrityMismatch);
+            var carrier = typeof(R.UartInvestigation).Assembly;
+            var catalog = carrier.GetType("CSharpHDL.Generated.ModelCatalog", true)!.GetProperty("All", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("Compiled model catalog unavailable.");
+            currentProject = new CurrentProject(options, ((IEnumerable<ModelDescriptor>)catalog.GetValue(null)!).Single(), carrier, cancellation);
+        }
+        workspace = currentProject.Workspace;
         var plan = new NativeLocalRunner(workspace).Prepare(cancellation); snapshot = plan.Snapshot;
-        Need(plan.Context.GetProperty("rootMetadataName").GetString() == "R.UartInvestigation" && plan.Model.Model.Instances.Count == 8,
-            "ProjectSelection", "The compiled repeated-UART R1 project is required.");
+        string? selectedRoot = plan.Context.GetProperty("rootMetadataName").GetString();
+        Need(options.SdkProject ? selectedRoot == oracle.GetProperty("rootMetadataName").GetString() :
+            selectedRoot == "R.UartInvestigation" && plan.Model.Model.Instances.Count == 8,
+            "ProjectSelection", "The selected compiled root must match the test definition.");
         var sourceMap = plan.Map.Data.GetProperty("instances").EnumerateArray().ToDictionary(i => i.GetProperty("instanceId").GetString()!, StringComparer.Ordinal);
         var hierarchy = plan.Model.Model.Instances.OrderBy(i => i.Instance, StringComparer.Ordinal).Select(i => new
         {
             instanceId = i.Id, path = i.Instance, parentPath = i.Instance.Contains('/') ? i.Instance[..i.Instance.LastIndexOf('/')] : null,
-            type = i.Key, source = TraceSourceSpan.FromJson(sourceMap[i.Id].GetProperty("source"))
+            type = i.Key, source = TraceSourceSpan.FromJson(sourceMap[i.Id].GetProperty("source"), NativeLimits.MaximumSourceFileBytes)
         }).ToArray();
         var assertions = oracle.GetProperty("assertions").EnumerateArray().ToArray();
-        Need(assertions.Length == 2 && assertions.Select(a => a.GetProperty("id").GetString()).Distinct(StringComparer.Ordinal).Count() == 2,
-            "DefinitionSelection", "Two distinct authored R1 cases required.");
+        Need((options.SdkProject ? assertions.Length <= 64 : assertions.Length == 2) &&
+            assertions.Select(a => a.GetProperty("id").GetString()).Distinct(StringComparer.Ordinal).Count() == assertions.Length,
+            "DefinitionSelection", "The project requires a bounded set of distinct authored cases.");
+        var sdkSpans = options.SdkProject ? ReadExpectationSpans(oracleBytes) : null;
         var tests = assertions.Select((assertion, n) =>
         {
             string id = assertion.GetProperty("id").GetString()!; var selector = assertion.GetProperty("selector");
+            if (options.SdkProject)
+            {
+                Closed(assertion, "id", "kind", "selector", "expected");
+                Closed(selector, "instancePath", "member", "declaration", "time", "phase");
+                Need(id is { Length: > 0 and <= 192 } && !id.Any(char.IsControl), "DefinitionSelection", "A bounded case identity is required.");
+            }
             string path = selector.GetProperty("instancePath").GetString()!, member = selector.GetProperty("member").GetString()!;
             var signal = plan.Map.Data.GetProperty("signals").EnumerateArray().Single(s => s.GetProperty("instancePath").GetString() == path &&
                 s.GetProperty("key").GetString()!.EndsWith("." + member, StringComparison.Ordinal) &&
                 s.GetProperty("source").GetProperty("declaration").GetString() == selector.GetProperty("declaration").GetString());
-            var span = freeze.GetProperty("assertionSpans").EnumerateArray().Single(s => s.GetProperty("assertionId").GetString() == id);
-            int start = span.GetProperty("start").GetInt32(), length = span.GetProperty("length").GetInt32();
-            Need(start >= 0 && length > 0 && length <= 4096 && start <= oracleText.Length && length <= oracleText.Length - start &&
-                span.GetProperty("jsonPointer").GetString() == "/assertions/" + n.ToString(CultureInfo.InvariantCulture) + "/expected" &&
-                assertion.GetProperty("definitionSource").GetProperty("jsonPointer").GetString() == span.GetProperty("jsonPointer").GetString(), "DefinitionSpan", "Exact frozen assertion span required.");
+            int start, length;
+            if (sdkSpans != null) (start, length) = sdkSpans[n];
+            else
+            {
+                var span = freeze.GetProperty("assertionSpans").EnumerateArray().Single(s => s.GetProperty("assertionId").GetString() == id);
+                start = span.GetProperty("start").GetInt32(); length = span.GetProperty("length").GetInt32();
+                Need(span.GetProperty("jsonPointer").GetString() == "/assertions/" + n.ToString(CultureInfo.InvariantCulture) + "/expected" &&
+                    assertion.GetProperty("definitionSource").GetProperty("jsonPointer").GetString() == span.GetProperty("jsonPointer").GetString(),
+                    "DefinitionSpan", "Exact frozen assertion span required.");
+            }
+            Need(start >= 0 && length > 0 && length <= 4096 && start <= oracleText.Length && length <= oracleText.Length - start,
+                "DefinitionSpan", "Exact bounded assertion span required.");
             var selectedProperty = CanonicalJson.Parse("{" + oracleText.Substring(start, length) + "}", 4098);
             Closed(selectedProperty, "expected");
             Need(JsonElement.DeepEquals(selectedProperty.GetProperty("expected"), assertion.GetProperty("expected")), "DefinitionSpan", "Frozen span must select the authored expectation.");
@@ -111,7 +145,9 @@ public sealed partial class ProjectCatalog : IDisposable
             plan.Context.GetProperty("modelId").GetString()!, snapshot.CurrentContentHash, plan.Context.GetProperty("sourceCatalogHash").GetString()!,
             plan.Context.GetProperty("sourceCatalogHash").GetString()!, state.Generation.ToString(CultureInfo.InvariantCulture), null, null, null, plan.Map.Identity,
             CanonicalJson.Hash(JsonSerializer.SerializeToElement(new { hierarchy, tests }, Json))), "current", Array.Empty<string>(), new ServiceLimits())));
-        var files = CurrentProject.Sources.Append(options.ProjectPath).Append(oraclePath).Append(Path.GetRelativePath(root, freezeFile).Replace(Path.DirectorySeparatorChar, '/')).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var files = currentProject.SourcePaths.Append(options.ProjectPath).Append(oraclePath)
+            .Concat(freezeFile == null ? [] : new[] { Path.GetRelativePath(root, freezeFile).Replace(Path.DirectorySeparatorChar, '/') })
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         discovery = JsonSerializer.SerializeToElement(new { schema = "chdl.services.r1.discovery.v1", project = new { projectId = ResourceId, resourceId = ResourceId,
             contextId = Context.ContextId, sourceGeneration = Context.Identity.SourceGeneration, contentHash = snapshot.CurrentContentHash,
             sourceCatalogHash = Context.Identity.SourceCatalogHash, projectFileHash = projectHash, sourceStatus = "Current" }, hierarchy, tests,
@@ -120,6 +156,35 @@ public sealed partial class ProjectCatalog : IDisposable
         InitializeLive(plan);
         cancellation.ThrowIfCancellationRequested();
     }
+
+    private static List<(int Start, int Length)> ReadExpectationSpans(ReadOnlySpan<byte> bytes)
+    {
+        var reader = new Utf8JsonReader(bytes);
+        var spans = new List<(int, int)>();
+        reader.Read();
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            bool assertions = reader.ValueTextEquals("assertions");
+            reader.Read();
+            if (!assertions) { reader.Skip(); continue; }
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    bool expected = reader.ValueTextEquals("expected");
+                    int start = (int)reader.TokenStartIndex;
+                    reader.Read(); reader.Skip();
+                    if (expected)
+                        spans.Add((ProjectFiles.Utf8.GetCharCount(bytes[..start]),
+                            ProjectFiles.Utf8.GetCharCount(bytes[start..(int)reader.BytesConsumed])));
+                }
+            }
+        }
+        return spans;
+    }
+
+    private bool CurrentDefinitions() => ProjectFiles.Hash(oracleFile, 1048576) == oracleHash &&
+        (freezeFile == null || ProjectFiles.Hash(freezeFile, 1048576) == freezeHash);
     private State ReadState()
     {
         if (options.WorkspaceStatePath == null) return new("local-host", 1, false);
@@ -135,7 +200,7 @@ public sealed partial class ProjectCatalog : IDisposable
     {
         Need(!disposed, "DisposedHandle", "Discovery host is disposed.", TraceOperationResult.Unavailable); token.ThrowIfCancellationRequested(); var now = ReadState();
         Need(!now.Dirty && now.OwnerId == state.OwnerId && now.Generation == state.Generation, "StaleWorkspace", "Workspace is dirty or its owner/generation changed; explicitly refresh.", TraceOperationResult.Stale);
-        Need(ProjectFiles.Hash(oracleFile, 1048576) == oracleHash && ProjectFiles.Hash(freezeFile, 1048576) == freezeHash, "StaleDefinition", "Authored case definitions changed; explicitly refresh.", TraceOperationResult.Stale);
+        Need(CurrentDefinitions(), "StaleDefinition", "Authored case definitions changed; explicitly refresh.", TraceOperationResult.Stale);
         var fresh = workspace.Read(token);
         Need(fresh.CurrentContentHash == snapshot.CurrentContentHash && fresh.CurrentConfigurationHash == snapshot.CurrentConfigurationHash &&
             fresh.SourceProducerFingerprint == snapshot.SourceProducerFingerprint && fresh.Descriptor.CanonicalIr == snapshot.Descriptor.CanonicalIr,

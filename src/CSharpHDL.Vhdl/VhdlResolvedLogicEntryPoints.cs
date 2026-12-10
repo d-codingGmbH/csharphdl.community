@@ -11,7 +11,7 @@ public sealed partial class VhdlAdmission
     /// <summary>Explicit M32 serialization envelope over unchanged M31 native semantics.</summary>
     public VerifiedVhdlModel AdmitM32(HardwareModel model, IReadOnlyDictionary<string, IrSourceFile> currentSources,
         VhdlDocument request, CancellationToken cancellationToken = default)
-        => VhdlResolvedLogicBackend.Admit(model, currentSources, request, cancellationToken, VhdlExportEnvelope.M32);
+        => VhdlResolvedLogicBackend.Admit(model, currentSources, request, cancellationToken, VhdlCompositionWire.Select(request));
 }
 
 public sealed partial class VhdlEmitter
@@ -21,5 +21,5 @@ public sealed partial class VhdlEmitter
         => VhdlResolvedLogicBackend.Emit(model, request, cancellationToken, VhdlExportEnvelope.M31);
     /// <summary>Pure M32-envelope projection with the shared M31 lowering.</summary>
     public VhdlEmission EmitM32(VerifiedVhdlModel model, VhdlDocument request, CancellationToken cancellationToken = default)
-        => VhdlResolvedLogicBackend.Emit(model, request, cancellationToken, VhdlExportEnvelope.M32);
+        => VhdlResolvedLogicBackend.Emit(model, request, cancellationToken, VhdlCompositionWire.Select(request));
 }

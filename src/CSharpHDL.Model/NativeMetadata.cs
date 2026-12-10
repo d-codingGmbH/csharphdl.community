@@ -140,8 +140,10 @@ namespace CSharpHDL.Model
         {
             Limits = limits ?? new NativeLimits(); var c = new NativeCounter(null, Limits, token); Limits.CountInto(c);
             var elements = new List<IrElement>();
-            Banks = NativeData.Rows(banks, 4, c, elements); Words = NativeData.Rows(words, 128, c, elements);
-            Artifacts = NativeData.Rows(artifacts, 32, c, elements); Contracts = NativeData.Rows(contracts, 4, c, elements);
+            Banks = NativeData.Rows(banks, NativeLimits.MaximumBanks, c, elements);
+            Words = NativeData.Rows(words, NativeLimits.MaximumBanks * 32, c, elements);
+            Artifacts = NativeData.Rows(artifacts, NativeLimits.MaximumRegisterArtifacts, c, elements);
+            Contracts = NativeData.Rows(contracts, NativeLimits.MaximumBanks, c, elements);
             Elements = elements.AsReadOnly(); RowCount = elements.Count;
             ItemCount = c.Items; WorkCount = c.Work; TextCharacters = c.Characters; ProducerWork = c.Producer;
         }
@@ -198,7 +200,7 @@ namespace CSharpHDL.Model
             limits = limits ?? new NativeLimits(); this.source = source; this.token = token;
             maxItems = Math.Min(1000000, limits.MaxCatalogItems); maxWork = Math.Min(67108864, limits.MaxDecodedWork);
             maxText = Math.Min(67108864, limits.MaxTextCharacters); maxProducer = Math.Min(1000000, limits.MaxProducerWork);
-            maxGenerated = Math.Min(4194304, limits.MaxGeneratedTotalBytes); maxFile = Math.Min(1048576, limits.MaxGeneratedFileBytes);
+            maxGenerated = Math.Min(NativeLimits.MaximumGeneratedRegisterBytes, limits.MaxGeneratedTotalBytes); maxFile = Math.Min(1048576, limits.MaxGeneratedFileBytes);
         }
         internal void Check() => token.ThrowIfCancellationRequested();
         internal InvalidIrException Limit() => new InvalidIrException(new[] { new IrFinding("ResourceLimit", "M17 immutable data exceeds its selected finite record/text/copy budget.", "", source) });

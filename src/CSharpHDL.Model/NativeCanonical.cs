@@ -76,7 +76,7 @@ namespace CSharpHDL.Model
                         if (++items > 1000000) Limit("M17 XML record count exceeds the preallocation cap.");
                         if (r.Depth == 1) group = r.Name;
                         if (group == "files" && r.Depth == 2 && r.Name == "file")
-                        { if (++files > 64) Limit("M17 source count exceeds its frozen cap before DOM allocation."); executable++; }
+                        { if (++files > NativeLimits.MaximumSourceFiles) Limit("M17 source count exceeds its absolute cap before DOM allocation."); executable++; }
                         else if (r.Depth == 2 && (group == "instances" && r.Name == "instance" || group == "storage" && r.Name == "storage" || group == "expressions" && r.Name == "expression" || group == "processes" && r.Name == "process" || group == "connections" && r.Name == "connection") || group == "processes" && (r.Name == "local" || r.Name == "statement")) executable++;
                         if (executable > 100000) Limit("M17 executable count exceeds its frozen cap before DOM allocation.");
                         if (r.MoveToFirstAttribute()) { do { chars += r.Value.Length; if (chars > 67108864) Limit("M17 XML text exceeds the preallocation cap."); } while (r.MoveToNextAttribute()); r.MoveToElement(); }
@@ -100,8 +100,8 @@ namespace CSharpHDL.Model
             var e = c.Element("limits");
             Shape(e, "limits", "maxWidth maxInstances maxHierarchyDepth maxArrayLength maxExpansionWork maxElements maxDepth maxCanonicalCharacters maxRuntimeWork maxStoredBits", "");
             var l = new StructuredLimits(N(e, "maxWidth"), N(e, "maxInstances"), N(e, "maxHierarchyDepth"), N(e, "maxArrayLength"), N(e, "maxExpansionWork"), N(e, "maxElements"), N(e, "maxDepth"), N(e, "maxCanonicalCharacters"), L(e, "maxRuntimeWork"), L(e, "maxStoredBits"));
-            if (!(l.MaxWidth > 0 && l.MaxWidth <= 1048576 && l.MaxInstances > 0 && l.MaxInstances <= 256 && l.MaxHierarchyDepth > 0 && l.MaxHierarchyDepth <= 32 && l.MaxArrayLength >= 0 && l.MaxArrayLength <= 256 && l.MaxExpansionWork > 0 && l.MaxExpansionWork <= 1000000 && l.MaxElements > 0 && l.MaxElements <= 100000 && l.MaxDepth > 0 && l.MaxDepth <= 128 && l.MaxCanonicalCharacters > 0 && l.MaxCanonicalCharacters <= 67108864 && l.MaxRuntimeWork > 0 && l.MaxRuntimeWork <= 1000000000 && l.MaxStoredBits > 0 && l.MaxStoredBits <= 4194304))
-                throw new InvalidIrException(new[] { new IrFinding("InvalidConfiguration", "M17 scalar limits may only reduce the frozen caps.", S(root, "id"), null) });
+            if (!(l.MaxWidth > 0 && l.MaxWidth <= 1048576 && l.HasM17HierarchyBounds && l.MaxExpansionWork > 0 && l.MaxExpansionWork <= 1000000 && l.MaxElements > 0 && l.MaxElements <= 100000 && l.MaxDepth > 0 && l.MaxDepth <= 128 && l.MaxCanonicalCharacters > 0 && l.MaxCanonicalCharacters <= 67108864 && l.MaxRuntimeWork > 0 && l.MaxRuntimeWork <= 1000000000 && l.MaxStoredBits > 0 && l.MaxStoredBits <= 4194304))
+                throw new InvalidIrException(new[] { new IrFinding("InvalidConfiguration", "M17 scalar limits exceed the supported model bounds.", S(root, "id"), null) });
             if (canonicalCharacters > l.MaxCanonicalCharacters) Limit("M17 canonical input exceeds its selected cap before core copies.");
             long files = 0, sourceCharacters = 0, executable = 0, instances = 0, nodes = 0;
             foreach (var group in root.Elements())
@@ -159,7 +159,7 @@ namespace CSharpHDL.Model
                 if (reserve > Math.Min(67108864, l.MaxDecodedWork) - work) Limit("Generated payload decoding exceeds composed work.");
                 work += reserve;
                 var bytes = Convert.FromBase64String(encoded); if (bytes.Length > maximum || Convert.ToBase64String(bytes) != encoded) throw new FormatException("Noncanonical payload.");
-                if (artifact) { generated += bytes.Length; if (generated > Math.Min(4194304, l.MaxGeneratedTotalBytes)) Limit("Generated source aggregate exceeds its cap."); }
+                if (artifact) { generated += bytes.Length; if (generated > Math.Min(NativeLimits.MaximumGeneratedRegisterBytes, l.MaxGeneratedTotalBytes)) Limit("Generated source aggregate exceeds its cap."); }
                 if (bytes.Length > Math.Min(67108864, l.MaxDecodedWork) - work) Limit("Decoded source text exceeds composed work."); work += bytes.Length;
                 return Utf8.GetString(bytes);
             }

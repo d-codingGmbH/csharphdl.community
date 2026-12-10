@@ -42,6 +42,38 @@ internal static class EdaJobFiles
         if(f.Length>max)throw Error("FileLimit");using var bytes=new MemoryStream();var buffer=new byte[8192];int n;
         while((n=f.Read(buffer))>0){if(bytes.Length+n>max)throw Error("FileLimit");bytes.Write(buffer,0,n);}Regular(path);return bytes.ToArray();
     }
+    internal static FileStream OpenBounded(string path, long maximum)
+    {
+        Regular(path);
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 32768);
+        if (stream.Length <= maximum) return stream;
+        stream.Dispose();
+        throw Error("FileLimit");
+    }
+
+    internal static string Hash(Stream stream, long maximum, CancellationToken token = default)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[32768];
+        long length = 0;
+        int read;
+        while ((read = stream.Read(buffer)) != 0)
+        {
+            token.ThrowIfCancellationRequested();
+            length += read;
+            if (length > maximum) throw Error("FileLimit");
+            hash.AppendData(buffer.AsSpan(0, read));
+        }
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    internal static string HashFile(string path, long maximum)
+    {
+        using var stream = OpenBounded(path, maximum);
+        string hash = Hash(stream, maximum);
+        Regular(path);
+        return hash;
+    }
     internal static JsonElement Payload(string path,int max=262144)
     {
         var d=CanonicalJson.Parse(Read(path,max),max);CanonicalJson.VerifyIntegrity(d);
@@ -76,7 +108,7 @@ internal static class EdaJobFiles
                     Regular(p);if(!allowed.Contains(rel))throw Error("UnownedArtifact");long length=new FileInfo(p).Length;
                     if((bytes+=length)>maxBytes)throw Error("StorageLimit");
                     // No hashing mutable outputs during process execution.
-                    found.Add(new(rel,requireAll?Hash(Read(p,maxBytes)):"",length));
+                    found.Add(new(rel,requireAll?HashFile(p,maxBytes):"",length));
                 }
             }
         }

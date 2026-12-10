@@ -35,7 +35,7 @@ namespace CSharpHDL.Compiler
             var configuration = new StructuredConfiguration(design.Instances.Single(i => i.Instance == design.Root).Key.Replace("global::", ""), IrProfile.M17, NativeLimits.CreateScalarLimits(), bindings,
                 closedTypeArguments: bindings.Where(b => b.Kind == StructuredBindingKind.Width || b.Kind == StructuredBindingKind.Type).Select(b => b.Id).Concat((design.MemoryMetadata ?? new MemoryModelMetadata()).DepthBindings.Select(d => d.Id)));
             options.ProductionBudget.Reserve(null, bindings.Sum(b => b.Dependencies.Count + 1));
-            var rows = Rows(design.Storage, banks, null, token);
+            var rows = Rows(design.Storage, banks, null, token, NativeLimits.ForRegisterModel(design.Sources, banks.Count));
             var origins = new List<StructuredElementOrigin>();
             foreach (var row in rows.Elements)
             {
@@ -51,8 +51,10 @@ namespace CSharpHDL.Compiler
         internal static HardwareModel Complete(HardwareModel scalar, ElaboratedDesign design, NativeRegisterGenerationPlan plan, ElaborationOptions options, CancellationToken token)
         {
             options.ProductionBudget.Reserve(null, scalar.Instances.Count + scalar.Storage.Count + scalar.Metadata.Origins.Elements.Count);
-            var own = plan.Banks.Where(b => scalar.Instances.Any(i => i.Instance == b.InstancePath && i.Key == b.ClosedTypeKey)).ToArray();
-            var rows = Rows(scalar.Storage, own, plan.Sources, token);
+            string root = scalar.Instances.Single(i => i.Instance == scalar.Root).Key;
+            var own = plan.Banks.Where(b => b.RootDeclarationKey == root).ToArray();
+            var limits = NativeLimits.ForRegisterModel(scalar.Sources, own.Length);
+            var rows = Rows(scalar.Storage, own, plan.Sources, token, limits);
             var metadata = scalar.Metadata; var origins = metadata.Origins.Elements.ToList();
             var instanceOrigins = scalar.Instances.ToDictionary(i => i.Instance, i => metadata.Origins.Elements.Single(o => o.ElementId == i.Id), StringComparer.Ordinal);
             foreach (var row in rows.Elements)
@@ -67,9 +69,9 @@ namespace CSharpHDL.Compiler
             options.ProductionBudget.Reserve(null, elementsList.Count); var elements = elementsList.ToArray();
             foreach (var artifact in rows.Artifacts)
             {
-                token.ThrowIfCancellationRequested(); var generated = plan.Sources.Single(s => s.RelativePath == artifact.RelativePath); var bank = own.Single(b => b.DeclarationKey == generated.BankDeclarationKey);
+                token.ThrowIfCancellationRequested(); var generated = plan.Sources.Single(s => s.RelativePath == artifact.RelativePath); var bank = own.Single(b => b.InstancePath == artifact.Instance && b.DeclarationKey == generated.BankDeclarationKey);
                 var spans = new List<NativeGeneratedSpanAssociation>();
-                foreach (var element in elements.Where(e => e.Source != null && e.Source.Path == artifact.RelativePath))
+                foreach (var element in elements.Where(e => e.Instance == artifact.Instance && e.Source != null && e.Source.Path == artifact.RelativePath))
                 {
                     token.ThrowIfCancellationRequested(); options.ProductionBudget.Reserve(element.Source, generated.SpanMap.Count + 1);
                     var map = generated.SpanMap.Where(m => m.Start <= element.Source.Start && (long)m.Start + m.Length >= (long)element.Source.Start + element.Source.Length).OrderBy(m => m.Length).FirstOrDefault();
@@ -79,18 +81,21 @@ namespace CSharpHDL.Compiler
                 }
                 artifacts.Add(new NativeGeneratedArtifact(artifact.Instance, artifact.Key, artifact.Source, artifact.Role, artifact.RelativePath, artifact.Utf8Content, artifact.Sha256, artifact.DeclarationKeys, spans, artifact.OriginId, artifact.Id));
             }
-            rows = new NativeModelMetadata(rows.Banks, rows.Words, artifacts, rows.Contracts, token: token);
-            var finalMetadata = new StructuredModelMetadata(metadata.Types, metadata.Aggregates, metadata.Configuration,
-                new StructuredOrigins(metadata.Origins.Constructs, metadata.Origins.Contexts, origins, rows.Limits, token), rows.Limits, token);
             var files = scalar.Sources.ToDictionary(f => f.Path, StringComparer.Ordinal);
             foreach (var generated in plan.Sources.Where(s => s.Role != "Documentation" && own.Any(b => b.DeclarationKey == s.BankDeclarationKey)))
-                files[generated.RelativePath] = IrSourceFile.FromText(generated.RelativePath, generated.Text);
+            {
+                var catalog = options.ProductionBudget.NativeSources;
+                files[generated.RelativePath] = catalog.Read(catalog.Tree(generated.RelativePath), options.SourceRoot, token);
+            }
+            rows = new NativeModelMetadata(rows.Banks, rows.Words, artifacts, rows.Contracts, NativeLimits.ForRegisterModel(files.Values.ToArray(), own.Length), token);
+            var finalMetadata = new StructuredModelMetadata(metadata.Types, metadata.Aggregates, metadata.Configuration,
+                new StructuredOrigins(metadata.Origins.Constructs, metadata.Origins.Contexts, origins, rows.Limits, token), rows.Limits, token);
             var result = new HardwareModel(scalar.Root, files.Values, scalar.Instances, scalar.Storage, scalar.Expressions, scalar.Processes, scalar.Connections, IrProfile.M17, scalar.Id, finalMetadata, scalar.MemoryMetadata, rows);
             var findings = IrVerifier.Verify(result, files, token);
             if (findings.Count != 0) throw new InvalidIrException(findings);
             return result;
         }
-        private static NativeModelMetadata Rows(IEnumerable<IrStorage> inventory, IReadOnlyList<NativeBankPlan> plans, IReadOnlyList<NativeGeneratedSource> sources, CancellationToken token)
+        private static NativeModelMetadata Rows(IEnumerable<IrStorage> inventory, IReadOnlyList<NativeBankPlan> plans, IReadOnlyList<NativeGeneratedSource> sources, CancellationToken token, NativeLimits limits = null)
         {
             var storage = inventory.ToArray(); var banks = new List<NativeRegisterBank>(); var words = new List<NativeRegisterWord>(); var artifacts = new List<NativeGeneratedArtifact>(); var contracts = new List<NativeRegisterContract>();
             foreach (var bank in plans)
@@ -104,8 +109,7 @@ namespace CSharpHDL.Compiler
                 {
                     for (int i = 0; i < 8; i++)
                     {
-                        string wordKey = key + ".CONTRACT_ID" + i; uint value = 0;
-                        for (int j = 0; j < 4; j++) value |= uint.Parse(bank.ContractSha256.Substring(i * 8 + 2 * j, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) << (8 * j);
+                        string wordKey = key + ".CONTRACT_ID" + i; uint value = bank.ContractWord(i);
                         ownWords.Add(new NativeRegisterWord(instance, wordKey, bank.Source, bankId, i * 4, 32, NativeRegisterAccess.ReadOnly, Bits(value), 0, uint.MaxValue, Port("__chdl_id_" + i), contractWordIndex: i,
                             originId: StructuredIdentity.Origin(Id(NativeRegisterWord.ElementKind, wordKey), wordKey)));
                     }
@@ -131,7 +135,7 @@ namespace CSharpHDL.Compiler
                     ownWords.Select(w => w.Id), ownArtifacts.Select(a => a.Id), contractId, StructuredIdentity.Origin(bankId, key)));
                 words.AddRange(ownWords); artifacts.AddRange(ownArtifacts);
             }
-            return new NativeModelMetadata(banks, words, artifacts, contracts, token: token);
+            return new NativeModelMetadata(banks, words, artifacts, contracts, limits, token);
         }
         private static string Bits(uint value) => Convert.ToString(value, 2).PadLeft(32, '0');
         private static IEnumerable<IrElement> Elements(HardwareModel model) => model.Instances.Cast<IrElement>().Concat(model.Storage).Concat(model.Expressions).Concat(model.Processes).Concat(model.Processes.SelectMany(p => p.Locals)).Concat(model.Processes.SelectMany(p => Statements(p.Body))).Concat(model.Connections);

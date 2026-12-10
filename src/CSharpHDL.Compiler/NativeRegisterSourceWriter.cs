@@ -138,11 +138,15 @@ namespace CSharpHDL.Compiler
             // only at acceptance; public values and hardware updates stay live.
             for (int i = 0; i < 4; i++) Drive(text, "__chdl_m17_lane_mask_" + i.ToString(CultureInfo.InvariantCulture), U(bank.DataWidthTypeName, 0));
             Drive(text, ByteMask, U(bank.DataWidthTypeName, 0));
+            if (bank.SharedContractHashes != null)
+                text.Line("// The compiler binds these eight generated placeholders to the concrete instance contract.");
             for (int i = 0; i < 8; i++)
             {
-                uint value = 0;
-                for (int b = 0; b < 4; b++) value |= uint.Parse(bank.ContractSha256.Substring(i * 8 + b * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) << (8 * b);
-                Drive(text, "__chdl_id_" + i.ToString(CultureInfo.InvariantCulture), U(bank.DataWidthTypeName, value));
+                string index = i.ToString(CultureInfo.InvariantCulture);
+                string value = bank.SharedContractHashes == null ? U(bank.DataWidthTypeName, bank.ContractWord(i)) :
+                    "global::CSharpHDL.Hw.U<" + bank.DataWidthTypeName + ">(0x" +
+                        (NativeBankPlan.ContractWordPlaceholder + (ulong)i).ToString("X16", CultureInfo.InvariantCulture) + "UL)";
+                Drive(text, "__chdl_id_" + index, value);
             }
             foreach (var word in bank.Words)
                 text.Part(word.DeclarationKey, () => {

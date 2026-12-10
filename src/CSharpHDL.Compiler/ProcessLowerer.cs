@@ -54,7 +54,8 @@ namespace CSharpHDL.Compiler
             foreach (var process in design.Processes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var tree = compilation.SyntaxTrees.Single(t => ExpressionBinding.Path(t.FilePath, configuration.SourceRoot) == process.Body.Path);
+                var tree = configuration.IsM17 ? configuration.ProductionBudget.NativeSources.Tree(process.Body.Path) :
+                    compilation.SyntaxTrees.Single(t => ExpressionBinding.Path(t.FilePath, configuration.SourceRoot) == process.Body.Path);
                 var body = tree.GetRoot(cancellationToken).FindNode(new Microsoft.CodeAnalysis.Text.TextSpan(process.Body.Start, process.Body.Length), getInnermostNodeForTie: true);
                 var semantic = compilation.GetSemanticModel(tree);
                 var method = body.AncestorsAndSelf().OfType<MethodDeclarationSyntax>().First();
@@ -120,17 +121,31 @@ namespace CSharpHDL.Compiler
                         catalog = configuration.IsM17 ? NativeProfileBuilder.Merge(new[] { catalog, moduleCatalog }, cancellationToken) : StructuredDeclaredCatalog.Merge(catalog, moduleCatalog);
                         if (findings.Count == 0 && configuration.IsM17)
                         {
+                            // Keep the existing canonical configuration for models that fit its
+                            // original bounds. Larger models declare their actual hierarchy needs.
+                            int maxInstances = Math.Min(configuration.MaxInstances, Math.Max(256, model.Instances.Count));
+                            int depth = model.Instances.Max(i => i.Instance.Count(c => c == '/') + 1);
+                            int maxDepth = Math.Min(configuration.MaxDepth, Math.Max(32, depth));
+                            int arrayElements = catalog.Evaluations.Sum(e => e.Indices.Count);
                             model = NativeProfiles.CatalogDeclaredModel(model,
                                 NativeProfileBuilder.WidthBindings(design),
-                                new StructuredLimits(maxInstances: configuration.MaxInstances, maxHierarchyDepth: configuration.MaxDepth, maxExpansionWork: 1000000, maxCanonicalCharacters: 67108864, maxRuntimeWork: 1000000000),
+                                new StructuredLimits(maxInstances: maxInstances, maxHierarchyDepth: maxDepth,
+                                    maxArrayLength: Math.Max(256, arrayElements), maxExpansionWork: 1000000,
+                                    maxCanonicalCharacters: 67108864, maxRuntimeWork: 1000000000),
                                 typeBindings, cancellationToken, constants, catalog, design.MemoryMetadata ?? new MemoryModelMetadata());
                             model = NativeProfileBuilder.Complete(model, design, configuration.RegisterPlan, configuration, cancellationToken);
                         }
-                        if (findings.Count == 0 && !configuration.IsM17) model = StructuredProfiles.UpgradeDeclaredModel(model,
-                            design.Widths.Select(w => new StructuredWidthBinding(w.Instance, w.ParameterKey, w.Width, w.ArgumentDeclaration, w.Source,
-                                w.DependencyDeclarations.Select(key => StructuredIdentity.Binding(model.Root, key)).OrderBy(id => id, StringComparer.Ordinal))),
-                            new StructuredLimits(maxInstances: configuration.UsesClockDomains ? Math.Min(64, configuration.MaxInstances) : configuration.MaxInstances, maxHierarchyDepth: configuration.MaxDepth, maxExpansionWork: configuration.UsesClockDomains ? 1000000 : 100000, maxRuntimeWork: configuration.UsesClockDomains ? 1000000000 : 10000000),
-                            typeBindings, cancellationToken, constants, catalog);
+                        if (findings.Count == 0 && !configuration.IsM17)
+                        {
+                            var widths = design.Widths.Select(w => new StructuredWidthBinding(w.Instance, w.ParameterKey, w.Width, w.ArgumentDeclaration, w.Source,
+                                w.DependencyDeclarations.Select(key => StructuredIdentity.Binding(model.Root, key)).OrderBy(id => id, StringComparer.Ordinal)));
+                            var limits = new StructuredLimits(maxInstances: configuration.UsesClockDomains ? Math.Min(64, configuration.MaxInstances) : configuration.MaxInstances,
+                                maxHierarchyDepth: configuration.MaxDepth, maxExpansionWork: configuration.UsesClockDomains ? 1000000 : 100000,
+                                maxRuntimeWork: configuration.UsesClockDomains ? 1000000000 : 10000000);
+                            model = configuration.IsM31
+                                ? StructuredProfiles.CatalogResolvedComposition(model, widths, limits, typeBindings, cancellationToken, constants, catalog)
+                                : StructuredProfiles.UpgradeDeclaredModel(model, widths, limits, typeBindings, cancellationToken, constants, catalog);
+                        }
                         if (findings.Count == 0 && configuration.IsM16) model = MemoryProfileBuilder.Build(model, design, configuration, cancellationToken);
                     }
                     catch (InvalidIrException error)
@@ -190,8 +205,13 @@ namespace CSharpHDL.Compiler
                     IrSourceFile file;
                     if (!sourceFiles.TryGetValue(syntax.SyntaxTree, out file))
                     {
-                        options.ProductionBudget.SourceText(syntax.SyntaxTree, syntax.SyntaxTree.GetText(token).Length);
-                        file = IrSourceFile.FromText(path, syntax.SyntaxTree.GetText(token).ToString());
+                        if (options.IsM17)
+                            file = options.ProductionBudget.NativeSources.Read(syntax.SyntaxTree, options.SourceRoot, token);
+                        else
+                        {
+                            options.ProductionBudget.SourceText(syntax.SyntaxTree, syntax.SyntaxTree.GetText(token).Length);
+                            file = IrSourceFile.FromText(path, syntax.SyntaxTree.GetText(token).ToString());
+                        }
                         options.ProductionBudget.Reserve(null);
                         sourceFiles.Add(syntax.SyntaxTree, file);
                     }

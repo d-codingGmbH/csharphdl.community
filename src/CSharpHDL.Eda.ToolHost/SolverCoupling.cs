@@ -22,7 +22,11 @@ public sealed record SolverAcquisition(string TimeFs,int LeftOrdinal,int RightOr
 public sealed record SolverIteration(int Number,string ElectricalSha256,string DigitalSha256,
     IReadOnlyList<SolverAnalogOriginal> Electrical,IReadOnlyList<SolverDigitalOriginal> Digital,IReadOnlyList<SolverCrossing> Crossings,
     IReadOnlyList<SolverJobStatus> Workers,
-    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SolverAcquisition>? Acquisitions=null);
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SolverAcquisition>? Acquisitions=null)
+{
+    internal SolverCaptureIndex? Indexed { get; init; }
+    internal int ElectricalRowCount => Indexed?.Rows ?? Electrical.Count;
+}
 public sealed record SolverCouplingResult(string Schema,string RequestSha256,string ConnectionSha256,
     string EffectiveConnectionSha256,string Lifecycle,string Domain,string Convergence,string Verification,string Code,
     IReadOnlyList<SolverIteration> Iterations);
@@ -37,14 +41,15 @@ public sealed class SolverCoupling(SolverLocalJobs workers)
     internal static JsonElement Profile { get; }=ReadProfile();
     internal static string ProfileSha256 { get; }=CanonicalJson.Hash(Profile);
     internal const string TightOptionsProfile="tight-reference-v1";
+    internal const int IndexedNominalSteps = 131_072;
     private static readonly JsonElement TightOptions=JsonSerializer.SerializeToElement(new {reltol="1e-10",abstol="1e-14",vntol="1e-11"});
     private static readonly decimal NumericalTolerance=Profile.GetProperty("rounding").GetProperty("numericalStepAndStopToleranceMilliFs").GetInt32()/1000m;
     internal sealed class CouplingFailure(string code) : Exception(code);
 
-    internal static string CircuitIdentity(SolverCircuit circuit,SolverConnections connection)
+    internal static string CircuitIdentity(SolverCircuit circuit,SolverConnections connection,bool indexed=false)
     {
         Require(circuit.Stimulus is {Count:>=1} && circuit.Stimulus.Count<=Limit("maximumStimuli"),"StimulusLimit");
-        ValidateCircuit(circuit,connection);
+        ValidateCircuit(circuit,connection,indexed);
         string baseline=CanonicalJson.Hash(JsonSerializer.SerializeToElement(new
         {
             schema="chdl.ams.solver-coupling.request.v1",toolProfile=SolverWorkerBindings.ProfileSha256,couplingProfile=ProfileSha256,
@@ -53,8 +58,9 @@ public sealed class SolverCoupling(SolverLocalJobs workers)
         }));
         string identity=circuit.OptionsProfile is null or "default" ? baseline :
             CanonicalJson.Hash(JsonSerializer.SerializeToElement(new {baseline,optionsSha256=CanonicalJson.Hash(Options(circuit.OptionsProfile))}));
-        return circuit.Acquisition is null ? identity :
-            CanonicalJson.Hash(JsonSerializer.SerializeToElement(new {identity,acquisition=circuit.Acquisition}));
+        if (circuit.Acquisition is not null)
+            identity=CanonicalJson.Hash(JsonSerializer.SerializeToElement(new {identity,acquisition=circuit.Acquisition}));
+        return indexed ? CanonicalJson.Hash(JsonSerializer.SerializeToElement(new {identity,capture=SolverIndexedTrace.Profile})) : identity;
     }
 
     internal static string DesignIdentity(SolverCircuit circuit,SolverConnections connection) => Sha(Bytes(Hdl(circuit,connection,[],false)));
@@ -67,12 +73,16 @@ public sealed class SolverCoupling(SolverLocalJobs workers)
     };
 
     public Task<SolverCouplingResult> RunAsync(SolverCircuit circuit,string runKey,CancellationToken cancel=default) =>
-        RunCore(circuit,runKey,false,cancel);
+        RunCore(circuit,runKey,false,cancel,null);
+
+    internal Task<SolverCouplingResult> RunIndexedAsync(SolverCircuit circuit,string runKey,string indexRoot,CancellationToken cancel) =>
+        RunCore(circuit,runKey,false,cancel,indexRoot);
 
     internal Task<SolverCouplingResult> RunWithDelayedReplay(SolverCircuit circuit,string runKey) =>
-        RunCore(circuit,runKey,true,CancellationToken.None);
+        RunCore(circuit,runKey,true,CancellationToken.None,null);
 
-    private async Task<SolverCouplingResult> RunCore(SolverCircuit input,string runKey,bool delayedReplay,CancellationToken cancel)
+    private async Task<SolverCouplingResult> RunCore(SolverCircuit input,string runKey,bool delayedReplay,CancellationToken cancel,
+        string? indexRoot)
     {
         var iterations=new List<SolverIteration>();
         string requestHash="", declared="", effective="";
@@ -88,7 +98,7 @@ public sealed class SolverCoupling(SolverLocalJobs workers)
             var circuit=input with {Stimulus=input.Stimulus.ToArray()};
             var connection=SolverConnections.Admit(circuit.ConnectionJson);
             declared=connection.DeclarationSha256;effective=connection.EffectiveSha256;
-            requestHash=CircuitIdentity(circuit,connection);
+            requestHash=CircuitIdentity(circuit,connection,indexRoot is not null);
             valid=true;
             var committed=new List<(ulong Time,bool High)>();
             for(int number=1;number<=circuit.MaximumIterations;number++)
@@ -97,29 +107,52 @@ public sealed class SolverCoupling(SolverLocalJobs workers)
                 var views=new List<SolverJobStatus>(3);
                 var limits=new SolverJobLimits(MaximumIterations:circuit.MaximumIterations);
                 string key=runKey+"/"+number.ToString(Culture);
-                async Task<byte[]> Execute(SolverWorkerKind stage,byte[] bytes,string suffix,string capture)
+                async Task<string> Start(SolverWorkerKind stage,byte[] bytes,string suffix)
                 {
-                    var plan=workers.Plan(stage,bytes,requestHash,limits);
+                    var stageLimits=stage==SolverWorkerKind.RunTransient && indexRoot is not null ?
+                        limits with { StorageBytes=SolverLocalJobs.IndexedStorageBytes, MaximumSteps=SolverLocalJobs.IndexedMaximumSteps } : limits;
+                    var plan=workers.Plan(stage,bytes,requestHash,stageLimits);
                     string jobKey=key+suffix;
                     var status=await workers.StartAsync(plan,plan.Identity,jobKey,stop.Token);
                     views.Add(status);
                     if (status.Code=="Cancelled") stop.Token.ThrowIfCancellationRequested();
                     Require(status.Lifecycle=="Completed",status.Code);
-                    return workers.ReadCapture(jobKey,capture);
+                    return jobKey;
                 }
 
-                byte[] program=await Execute(SolverWorkerKind.CompileHdl,Bytes(Hdl(circuit,connection,committed,delayedReplay)),"/compile","design.vvp");
-                byte[] hdl=await Execute(SolverWorkerKind.RunHdl,program,"/hdl","stdout.log");
+                string compile=await Start(SolverWorkerKind.CompileHdl,Bytes(Hdl(circuit,connection,committed,delayedReplay)),"/compile");
+                byte[] program=workers.ReadCapture(compile,"design.vvp");
+                string hdlKey=await Start(SolverWorkerKind.RunHdl,program,"/hdl");
+                byte[] hdl=workers.ReadCapture(hdlKey,"stdout.log");
                 var digital=ReadDigital(hdl,circuit,connection,committed);
-                byte[] raw=await Execute(SolverWorkerKind.RunTransient,Bytes(Netlist(circuit,connection,digital)),"/spice","electrical.tsv");
-                string diagnostics=Encoding.UTF8.GetString(workers.ReadCapture(key+"/spice","stderr.log"));
-                string stdout=Encoding.UTF8.GetString(workers.ReadCapture(key+"/spice","stdout.log"));
-                var (analog, crossings)=ReadTransient(raw,stdout,diagnostics,circuit,connection);
-                var acquisitions=circuit.Acquisition is null?null:Acquire(circuit,circuit.Acquisition,connection,analog);
+                string spice=await Start(SolverWorkerKind.RunTransient,Bytes(Netlist(circuit,connection,digital)),"/spice");
+                string diagnostics=Encoding.UTF8.GetString(workers.ReadCapture(spice,"stderr.log"));
+                string stdout=Encoding.UTF8.GetString(workers.ReadCapture(spice,"stdout.log"));
+                string analogHash;
+                SolverAnalogOriginal[] analog=[];
+                SolverCrossing[] crossings;
+                SolverCaptureIndex? index=null;
+                SolverAcquisition[]? acquisitions=null;
+                if (indexRoot is null)
+                {
+                    byte[] raw=workers.ReadCapture(spice,"electrical.tsv");
+                    (analog,crossings)=ReadTransient(raw,stdout,diagnostics,circuit,connection);
+                    analogHash=Sha(raw);
+                    if (circuit.Acquisition is not null)
+                        acquisitions=Acquire(circuit,circuit.Acquisition,connection,analog);
+                }
+                else
+                {
+                    using var raw=workers.OpenTransientCapture(spice,stop.Token);
+                    analogHash=views[^1].Artifacts.Single(file=>file.LogicalPath=="electrical.tsv").Sha256;
+                    (index,crossings)=BuildIndex(indexRoot,number,raw,stdout,diagnostics,circuit,connection,stop.Token);
+                    if (circuit.Acquisition is not null)
+                        acquisitions=Acquire(circuit,circuit.Acquisition,connection,SolverOriginalTable.Originals(raw,index,stop.Token));
+                }
                 var found=acquisitions is null ?
                     crossings.Select(item=>(Time:Time(item.DeliveryTimeFs)-circuit.EpochFs,item.High)).ToArray() :
                     acquisitions.Select(item=>(Time:Time(item.TimeFs)-circuit.EpochFs,High:item.Bits=="1")).ToArray();
-                iterations.Add(new(number,Sha(raw),Sha(hdl),analog,digital,crossings,views.AsReadOnly(),acquisitions));
+                iterations.Add(new(number,analogHash,Sha(hdl),analog,digital,crossings,views.AsReadOnly(),acquisitions) { Indexed=index });
                 Require(found.Length>=committed.Count && found.Take(committed.Count).SequenceEqual(committed),"CausalPrefixChanged");
                 if (found.Length==committed.Count) return Result("Completed","Converged","CausalExchangeComplete");
                 if (circuit.FeedbackLatch) committed.Add(found[committed.Count]);
@@ -133,13 +166,14 @@ public sealed class SolverCoupling(SolverLocalJobs workers)
         catch(ConnectionContractException error) {return Result("Incomplete","NotConverged",error.Code);}
         catch(EdaJobException error) {return Result("Incomplete","NotConverged",error.Code);}
         catch(CouplingFailure error) {return Result("Incomplete","NotConverged",error.Message);}
+        catch(IOException) when(indexRoot is not null) {return Result("Incomplete","NotConverged","SolverIndexIO");}
     }
 
-    private static void ValidateCircuit(SolverCircuit request,SolverConnections connection)
+    private static void ValidateCircuit(SolverCircuit request,SolverConnections connection,bool indexed)
     {
         Require(request.StopFs>=1 && request.StopFs<=(ulong)Limit("maximumDurationFs") &&
             request.MaximumStepFs>=1 && request.MaximumStepFs<=(ulong)Limit("maximumStepFs") &&
-            request.MaximumStepFs<=request.StopFs && request.StopFs/request.MaximumStepFs<=(ulong)Limit("maximumNominalSteps") &&
+            request.MaximumStepFs<=request.StopFs && request.StopFs/request.MaximumStepFs<=(ulong)(indexed?IndexedNominalSteps:Limit("maximumNominalSteps")) &&
             request.CapacitancePf>=1 && request.CapacitancePf<=Limit("maximumCapacitancePf") &&
             request.MaximumIterations>=1 && request.MaximumIterations<=Limit("maximumIterations") &&
             request.ControllerLatencyFs is >0 && request.ControllerLatencyFs<request.StopFs &&
@@ -280,49 +314,84 @@ public sealed class SolverCoupling(SolverLocalJobs workers)
         SolverCircuit circuit,SolverConnections model)
     {
         CheckSolverDiagnostics(stderr+"\n"+stdout);
-        var (analog,crossings)=ReadAnalog(raw,circuit,model);
+        using var reader=new StringReader(Encoding.UTF8.GetString(raw));
+        IEnumerable<string> Lines()
+        {
+            while(reader.ReadLine() is { } line) yield return line;
+        }
+        var originals=new List<SolverAnalogOriginal>();
+        var crossings=ReadAnalog(Lines(),circuit,model,Limit("maximumOriginals"),originals.Add,CancellationToken.None);
+        CheckRowCount(stdout,originals.Count);
+        return (originals.ToArray(),crossings);
+    }
+
+    internal static (SolverCaptureIndex,SolverCrossing[]) BuildIndex(string root,int iteration,Stream input,string stdout,
+        string stderr,SolverCircuit circuit,SolverConnections model,CancellationToken token)
+    {
+        CheckSolverDiagnostics(stderr+"\n"+stdout);
+        return SolverOriginalTable.Build(root,iteration,input,token,(table,publish) =>
+        {
+            var crossings=ReadAnalog(table,circuit,model,SolverLocalJobs.IndexedMaximumSteps,publish,token);
+            CheckRowCount(stdout,table.Rows);
+            return crossings;
+        });
+    }
+
+    private static void CheckRowCount(string stdout,int expected)
+    {
         const string rowPrefix="No. of Data Rows : ";
         var rowCounts=stdout.Split('\n').Where(line=>line.StartsWith(rowPrefix,StringComparison.Ordinal)).ToArray();
         Require(rowCounts.Length==1 && int.TryParse(rowCounts[0][rowPrefix.Length..],NumberStyles.None,Culture,out int count) &&
-            count==analog.Length,"ElectricalCaptureCount");
-        return (analog,crossings);
+            count==expected,"ElectricalCaptureCount");
     }
 
     private static SolverAcquisition[] Acquire(SolverCircuit circuit,SolverAcquisitionSchedule schedule,
-        SolverConnections model,IReadOnlyList<SolverAnalogOriginal> analog)
+        SolverConnections model,IEnumerable<SolverAnalogOriginal> analog)
     {
         var result=new SolverAcquisition[schedule.Count];
         var state=model.InitialLogic;
-        var times=analog.Select(row=>Number(row.RawTimeSeconds)*FsPerSecond).ToArray();
-        int right=1;
+        using var rows=analog.GetEnumerator();
+        Require(rows.MoveNext(),"AcquisitionCoverage");
+        var left=rows.Current;
+        Require(rows.MoveNext(),"AcquisitionCoverage");
+        var right=rows.Current;
+        decimal leftTime=Number(left.RawTimeSeconds)*FsPerSecond, rightTime=Number(right.RawTimeSeconds)*FsPerSecond;
         for(int index=0;index<result.Length;index++)
         {
             ulong time=schedule.FirstFs+(ulong)index*schedule.PeriodFs;
-            while(right<times.Length && times[right]<time) right++;
-            Require(right<times.Length && times[right-1]<=time,"AcquisitionCoverage");
-            decimal leftUv=Number(analog[right-1].SenseVolts)*VoltageScale;
-            decimal rightUv=Number(analog[right].SenseVolts)*VoltageScale;
-            decimal interpolated=leftUv+(rightUv-leftUv)*(time-times[right-1])/(times[right]-times[right-1]);
+            while(rightTime<time)
+            {
+                (left,leftTime)=(right,rightTime);
+                Require(rows.MoveNext(),"AcquisitionCoverage");
+                right=rows.Current;
+                rightTime=Number(right.RawTimeSeconds)*FsPerSecond;
+            }
+            Require(leftTime<=time,"AcquisitionCoverage");
+            decimal leftUv=Number(left.SenseVolts)*VoltageScale;
+            decimal rightUv=Number(right.SenseVolts)*VoltageScale;
+            decimal interpolated=leftUv+(rightUv-leftUv)*(time-leftTime)/(rightTime-leftTime);
             decimal clamped=Math.Clamp(interpolated,schedule.ClampMinimumUv,schedule.ClampMaximumUv);
             state=model.SenseAt(new(clamped),state);
-            result[index]=new(Stamp(circuit,time),right-1,right,Format(interpolated),Format(clamped),
+            result[index]=new(Stamp(circuit,time),left.Ordinal,right.Ordinal,Format(interpolated),Format(clamped),
                 interpolated<clamped?"Low":interpolated>clamped?"High":"None",state==ConnectionLogic.One?"1":"0");
         }
         return result;
     }
 
-    private static (SolverAnalogOriginal[],SolverCrossing[]) ReadAnalog(byte[] raw,SolverCircuit circuit,SolverConnections model)
+    private static SolverCrossing[] ReadAnalog(IEnumerable<string> lines,SolverCircuit circuit,SolverConnections model,
+        int maximumOriginals,Action<SolverAnalogOriginal> publish,CancellationToken token)
     {
-        using var reader=new StringReader(Encoding.UTF8.GetString(raw));
-        Require(Columns(reader.ReadLine()).SequenceEqual(new[]{"time","v(driver)","v(out)"}),"ElectricalCaptureShape");
-        var originals=new List<SolverAnalogOriginal>();
+        using var reader=lines.GetEnumerator();
+        Require(reader.MoveNext() && Columns(reader.Current).SequenceEqual(new[]{"time","v(driver)","v(out)"}),"ElectricalCaptureShape");
         var crossings=new List<SolverCrossing>();
         decimal previousTime=-1,previousUv=0;
         var state=model.InitialLogic;
-        while(reader.ReadLine() is { } line)
+        int index=0;
+        while(reader.MoveNext())
         {
-            string[] parts=Columns(line);
-            Require(parts.Length==3 && originals.Count<Limit("maximumOriginals"),"ElectricalCaptureShape");
+            token.ThrowIfCancellationRequested();
+            string[] parts=Columns(reader.Current);
+            Require(parts.Length==3 && index<maximumOriginals,"ElectricalCaptureShape");
             decimal time=Number(parts[0])*FsPerSecond;
             _=Number(parts[1]);
             decimal value=Number(parts[2])*VoltageScale;
@@ -330,8 +399,6 @@ public sealed class SolverCoupling(SolverLocalJobs workers)
             Require(time-Math.Max(previousTime,0)<=circuit.MaximumStepFs+NumericalTolerance,"ElectricalStepBound");
             ulong projected=(ulong)decimal.Ceiling(Math.Min(time,circuit.StopFs));
             var next=model.SenseAt(new(value),state);
-            int index=originals.Count;
-            originals.Add(new(index,parts[0],parts[1],parts[2],Stamp(circuit,projected)));
             if(next!=state)
             {
                 Require(index>0 && value!=previousUv,"UnbracketedCrossing");
@@ -341,10 +408,11 @@ public sealed class SolverCoupling(SolverLocalJobs workers)
                 Require(crossings.Count==0 || projected>Time(crossings[^1].DeliveryTimeFs)-circuit.EpochFs,"CrossingOrder");
                 crossings.Add(new(next==ConnectionLogic.One,Stamp(circuit,projected),Format(circuit.EpochFs+t),index-1,index,Format(threshold)));
             }
+            publish(new(index++,parts[0],parts[1],parts[2],Stamp(circuit,projected)));
             previousTime=time;previousUv=value;state=next;
         }
-        Require(originals.Count>=2 && Math.Abs(previousTime-circuit.StopFs)<=NumericalTolerance,"IncompleteCoverage");
-        return (originals.ToArray(),crossings.ToArray());
+        Require(index>=2 && Math.Abs(previousTime-circuit.StopFs)<=NumericalTolerance,"IncompleteCoverage");
+        return crossings.ToArray();
     }
 
     private static string[] Columns(string? text) => text?.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)??[];

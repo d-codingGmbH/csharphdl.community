@@ -12,7 +12,6 @@ internal sealed class RuntimeSettleCursor
     private readonly RuntimePhase phase;
     private readonly int startDelta;
     private readonly IReadOnlyList<IrProcess> processes;
-    private readonly string[] ids;
     private int round;
     internal int AbsoluteDelta { get; private set; }
     internal bool Completed { get; private set; }
@@ -34,18 +33,9 @@ internal sealed class RuntimeSettleCursor
                 if (process.Kind == IrProcessKind.Combinational) selected.Add(process);
             }
             processes = selected;
-            ids = selected.Select(p => p.Id).Order(StringComparer.Ordinal).ToArray();
             if (selected.Count == 0) { Completed = true; return; }
             if (startDelta > int.MaxValue - bank.Model.Limits.DeltaBudget)
                 throw new RuntimeException(RuntimeFailure.ResourceLimit, "Absolute delta range is exhausted.");
-            var owned = new HashSet<string>(ids, StringComparer.Ordinal); int possible = 0;
-            foreach (var binding in bank.Model.Bindings.Values)
-            {
-                work.Charge(1, token);
-                if (binding.OwnerKind == RuntimeOwnerKind.Process && owned.Contains(binding.OwnerId)) possible++;
-            }
-            if ((long)selected.Count + possible > Math.Min(bank.Model.Limits.MaxDiagnostics, 256))
-                throw new RuntimeException(RuntimeFailure.ResourceLimit, "Complete settling diagnostic context exceeds its count budget.");
         }
         catch (RuntimeException error) { throw Locate(error); }
     }
@@ -60,11 +50,8 @@ internal sealed class RuntimeSettleCursor
             if (changed.Count == 0) Completed = true;
             else if (round == bank.Model.Limits.DeltaBudget)
             {
-                var sources = processes.OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => p.Source)
-                    .Concat(changed.Select(id => bank.Model.Bindings[id].Storage.Source));
-                throw new RuntimeException(new RuntimeDiagnostic(RuntimeFailure.NonConvergence,
-                    "The final permitted combinational round still changed storage.", time, AbsoluteDelta, bank.Model.Limits.DeltaBudget,
-                    ids, changed, sources, instance: bank.Model.Model.Root, modelId: bank.Model.ModelId));
+                throw RuntimeSettler.NonConvergence(bank.Model, processes, changed, time, AbsoluteDelta,
+                    phase, bank.Model.Limits.DeltaBudget);
             }
             return observation;
         }
@@ -76,6 +63,6 @@ internal sealed class RuntimeSettleCursor
         var d = error.Diagnostic;
         return new(new RuntimeDiagnostic(d.Failure, d.Message, time, AbsoluteDelta, d.Budget ?? bank.Model.Limits.DeltaBudget,
             d.Processes, d.ChangedSignals, d.Sources, d.Instance ?? bank.Model.Model.Root, d.Code, d.Findings,
-            bank.Model.ModelId, d.ElementId, d.Phase ?? phase, d.BoundaryFailure));
+            bank.Model.ModelId, d.ElementId, d.Phase ?? phase, d.BoundaryFailure) { SettlingSummary = d.SettlingSummary });
     }
 }

@@ -187,7 +187,8 @@ namespace CSharpHDL.Compiler
             if (type == null) return null;
             if (method.Name == "U" || method.Name == "S" || method.Name == "Bits" || method.Name == "SignedBits" || method.Name == "BinaryBits" || method.Name == "StdLogicVector")
             {
-                var constant = Constant(args[0]);
+                var constant = method.Name == "U" && TryRegisterContractWord(args[0], out var word)
+                    ? new Optional<object>(word) : Constant(args[0]);
                 if (!constant.HasValue) return Fail("InvalidLiteral", "Literal input must be compiler constant data.", args[0].Syntax, "M01-VAL-LITERAL");
                 string bits;
                 if (method.Name == "Bits" || method.Name == "SignedBits" || method.Name == "BinaryBits" || method.Name == "StdLogicVector")
@@ -293,7 +294,7 @@ namespace CSharpHDL.Compiler
             var second = conversion ? null : Lower(args[1], depth + 1);
             if (first == null || (!conversion && second == null)) return null;
             if (!IrFixedPoint.IsWidth(first.Type.Width) || !IrFixedPoint.IsWidth(result.Width))
-                return Fail("FixedPointWidth", "Fixed-point words require a width from 2 through 32.", call.Syntax, rule);
+                return Fail("FixedPointWidth", FormattableString.Invariant($"Fixed-point words require a width from 2 through {IrFixedPoint.MaximumWidth}."), call.Syntax, rule);
             int fractionIndex = conversion ? 1 : 2;
             if (!(FixedPointConstant(args[fractionIndex]) is int from))
                 return Fail("FixedPointConstant", "Fraction must be an integral compiler constant.", args[fractionIndex].Syntax, rule);
@@ -359,6 +360,22 @@ namespace CSharpHDL.Compiler
             if (count.Type.Domain != IrDomain.Bits4 || count.Type.Signed)
                 return Fail("TypeMismatch", "A hardware shift count must be an unsigned fixed bitvector.", arguments[1].Syntax, rule);
             return Emit(call, op, type, new[] { data.Id, count.Id });
+        }
+
+        private bool TryRegisterContractWord(IOperation operation, out ulong value)
+        {
+            value = 0;
+            if (options.RegisterPlan == null || !(operation is ILiteralOperation) ||
+                !(operation.ConstantValue.Value is ulong marker) || marker < NativeBankPlan.ContractWordPlaceholder ||
+                marker - NativeBankPlan.ContractWordPlaceholder >= 8)
+                return false;
+            string root = design.Instances.Single(i => i.Instance == design.Root).Key;
+            var bank = options.RegisterPlan.Banks.SingleOrDefault(b => b.RootDeclarationKey == root && b.InstancePath == process.Instance &&
+                b.SharedContractHashes != null && process.Body.Path == b.DecoderPath &&
+                process.Key == b.DefinitionTypeKey + ".__chdl_m17_comb");
+            if (bank == null) return false;
+            value = bank.ContractWord((int)(marker - NativeBankPlan.ContractWordPlaceholder));
+            return true;
         }
 
         private Optional<object> Constant(IOperation operation)

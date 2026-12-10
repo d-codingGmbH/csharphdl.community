@@ -32,31 +32,23 @@ namespace CSharpHDL.Compiler
             var findings = new List<FrontendFinding>(); var banks = new List<NativeBankPlan>(); var sources = new List<NativeGeneratedSource>();
             NativePreparedCompilation Finish(CSharpCompilation c) => new NativePreparedCompilation(c, new NativeRegisterGenerationPlan(banks, sources, findings));
             if (api == null) { findings.Add(new FrontendFinding("UnsupportedApi", "The genuine M17 abstraction reference is required.", null, ruleId: "M01-BND-HOST")); return Finish(compilation); }
-            long chars = 0; int files = 0;
+            var catalog = options.ProductionBudget.NativeSources;
             foreach (var tree in compilation.SyntaxTrees)
             {
-                token.ThrowIfCancellationRequested(); var text = tree.GetText(token); chars += text.Length;
-                if (++files > 64 || text.Length > 1048576 || chars > 16777216 || Encoding.UTF8.GetByteCount(text.ToString()) > 1048576)
-                {
-                    IrSource source = null;
-                    if (text.Length <= 16777216)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        string path = null;
-                        try { path = SourcePaths.Relative(tree.FilePath, options.SourceRoot); }
-                        catch (ArgumentException) { /* No invented path for a source outside its declared root. */ }
-                        if (path != null) source = new IrSource(path, IrIdentity.Hash(text.ToString()), 0, 0, path);
-                        token.ThrowIfCancellationRequested();
-                    }
-                    findings.Add(new FrontendFinding("ResourceLimit", "M17 source files exceed the finite count/UTF8/character envelope.", source, ruleId: "M01-BND-HOST")); return Finish(compilation);
-                }
-                options.ProductionBudget.Reserve(null); options.ProductionBudget.SourceText(tree, text.Length); options.ProductionBudget.TextLength(null, text.Length);
+                catalog.Read(tree, options.SourceRoot, token, requirePath: false);
+                options.ProductionBudget.Reserve(null);
+            }
+            foreach (var tree in compilation.SyntaxTrees)
+            {
                 var semantic = compilation.GetSemanticModel(tree);
                 foreach (var declaration in tree.GetRoot(token).DescendantNodes().OfType<ClassDeclarationSyntax>())
                 {
                     token.ThrowIfCancellationRequested(); var type = semantic.GetDeclaredSymbol(declaration, token);
                     if (type != null && api.Attribute(type, "RegisterBankAttribute") != null && api.Attribute(type, "ModuleAttribute") == null)
-                    { findings.Add(new FrontendFinding("InvalidRegisterDeclaration", "RegisterBank belongs on an actual partial Module.", new IrSource(ExpressionBinding.Path(tree.FilePath, options.SourceRoot), IrIdentity.Hash(text.ToString()), declaration.SpanStart, declaration.Span.Length, ApiSymbols.DeclarationKey(type)), ruleId: "M01-BND-HOST")); }
+                    {
+                        var file = catalog.Read(tree, options.SourceRoot, token);
+                        findings.Add(new FrontendFinding("InvalidRegisterDeclaration", "RegisterBank belongs on an actual partial Module.", new IrSource(file.Path, file.Hash, declaration.SpanStart, declaration.Span.Length, ApiSymbols.DeclarationKey(type)), ruleId: "M01-BND-HOST"));
+                    }
                 }
             }
             var roots = selectedRoot == null ? Roots(compilation, api, token).ToArray() : new[] { compilation.GetTypeByMetadataName(selectedRoot) };
@@ -67,48 +59,72 @@ namespace CSharpHDL.Compiler
                 {
                     token.ThrowIfCancellationRequested(); var type = compilation.GetSemanticModel(tree).GetDeclaredSymbol(node, token);
                     if (type == null || api.Attribute(type, "ModuleAttribute") == null) continue;
-                    findings.Add(new FrontendFinding("CyclicHierarchy", "A nonempty M17 module graph requires a maximal closed source root.", new IrSource(ExpressionBinding.Path(tree.FilePath, options.SourceRoot), IrIdentity.Hash(tree.GetText(token).ToString()), node.SpanStart, node.Span.Length, ApiSymbols.DeclarationKey(type)), ruleId: "M01-BND-HOST")); return Finish(compilation);
+                    var file = catalog.Read(tree, options.SourceRoot, token);
+                    findings.Add(new FrontendFinding("CyclicHierarchy", "A nonempty M17 module graph requires a maximal closed source root.", new IrSource(file.Path, file.Hash, node.SpanStart, node.Span.Length, ApiSymbols.DeclarationKey(type)), ruleId: "M01-BND-HOST")); return Finish(compilation);
                 }
             }
-            var definitions = new HashSet<string>(StringComparer.Ordinal);
             foreach (var root in roots)
             {
                 token.ThrowIfCancellationRequested();
                 var result = SymbolElaborator.DiscoverRegisters(compilation, root.ToDisplayString(), options, token, out var ownBanks);
                 if (!result.Success) { findings.AddRange(result.Findings); continue; }
-                foreach (var bank in ownBanks)
+                long requested = (long)banks.Count + ownBanks.Count;
+                if (requested > NativeLimits.MaximumBanks)
                 {
-                    if (!definitions.Add(bank.DefinitionTypeKey))
-                    { findings.Add(new FrontendFinding("UnsupportedRegisterProfile", "SharedBankSpecialization: initial M17 source admission requires one actual closed instance per original bank definition.", bank.Source, ruleId: "M01-BND-HOST")); continue; }
-                    if (banks.Count >= 4) { findings.Add(new FrontendFinding("ResourceLimit", "M17 admits at most four bank definitions.", bank.Source, ruleId: "M01-BND-HOST")); continue; }
-                    options.ProductionBudget.Reserve(bank.Source); banks.Add(bank);
+                    findings.Add(new FrontendFinding("ResourceLimit", FormattableString.Invariant(
+                        $"Register bank usage {requested} exceeds the limit of {NativeLimits.MaximumBanks} instances."),
+                        ownBanks.FirstOrDefault()?.Source, ruleId: "M01-BND-HOST"));
+                    continue;
                 }
-                if (findings.Count != 0) continue;
                 var draft = NativeProfileBuilder.ProjectionDraft(compilation, result.Design, ownBanks, options, token);
                 foreach (var bank in ownBanks)
                 {
                     token.ThrowIfCancellationRequested();
+                    bank.RootDeclarationKey = ApiSymbols.TypeKey(root);
                     bank.CanonicalProjectionJson = NativeContractProjection.Create(draft, IrIdentity.Element(NativeRegisterBank.ElementKind, bank.InstancePath, bank.DeclarationKey), token);
                     bank.ContractSha256 = IrIdentity.Hash(bank.CanonicalProjectionJson);
+                    options.ProductionBudget.Reserve(bank.Source);
                     options.ProductionBudget.Text(bank.Source, bank.CanonicalProjectionJson, bank.ContractSha256);
-                    foreach (var generated in NativeRegisterSourceWriter.Generate(bank, token))
-                    {
-                        options.ProductionBudget.Reserve(bank.Source, generated.SpanMap.Count + 1); options.ProductionBudget.Text(bank.Source, generated.Text);
-                        if (generated.Text.Length > 1048576 || new UTF8Encoding(false, true).GetByteCount(generated.Text) > 1048576)
-                        { findings.Add(new FrontendFinding("ResourceLimit", "Generated M17 file exceeds1MiB.", bank.Source, ruleId: "M01-BND-HOST")); continue; }
-                        if (compilation.SyntaxTrees.Any(t => ExpressionBinding.Path(t.FilePath, options.SourceRoot) == generated.RelativePath) || sources.Any(s => s.RelativePath == generated.RelativePath))
-                        { findings.Add(new FrontendFinding("InvalidRegisterDeclaration", "Generated M17 logical source path collides with an existing source.", bank.Source, ruleId: "M01-BND-HOST")); continue; }
-                        sources.Add(generated);
-                    }
+                    banks.Add(bank);
                 }
             }
             if (findings.Count != 0) return Finish(compilation);
-            if (sources.Count > 32 || sources.Sum(s => (long)Encoding.UTF8.GetByteCount(s.Text)) > 4194304)
-            { findings.Add(new FrontendFinding("ResourceLimit", "Generated M17 artifacts exceed their aggregate count/byte cap.", banks.FirstOrDefault()?.Source, ruleId: "M01-BND-HOST")); return Finish(compilation); }
-            if (files + sources.Count(s => s.Role != "Documentation") > 64 || chars + sources.Where(s => s.Role != "Documentation").Sum(s => (long)s.Text.Length) > 16777216)
-            { findings.Add(new FrontendFinding("ResourceLimit", "M17 original and generated hardware sources exceed the composed envelope.", banks.FirstOrDefault()?.Source, ruleId: "M01-BND-HOST")); return Finish(compilation); }
+            var paths = new HashSet<string>(StringComparer.Ordinal);
+            long generatedBytes = 0;
+            foreach (var definition in banks.GroupBy(b => b.DefinitionTypeKey, StringComparer.Ordinal))
+            {
+                token.ThrowIfCancellationRequested();
+                var bank = definition.First();
+                if (definition.Count() > 1)
+                {
+                    var hashes = Array.AsReadOnly(definition.Select(b => b.ContractSha256).Distinct(StringComparer.Ordinal).OrderBy(h => h, StringComparer.Ordinal).ToArray());
+                    foreach (var use in definition) use.SharedContractHashes = hashes;
+                }
+                foreach (var generated in NativeRegisterSourceWriter.Generate(bank, token))
+                {
+                    options.ProductionBudget.Reserve(bank.Source, generated.SpanMap.Count + 1);
+                    options.ProductionBudget.Text(bank.Source, generated.Text);
+                    generatedBytes += Encoding.UTF8.GetByteCount(generated.Text);
+                    if (generatedBytes > NativeLimits.MaximumGeneratedRegisterBytes)
+                    {
+                        findings.Add(new FrontendFinding("ResourceLimit", FormattableString.Invariant(
+                            $"Generated register source usage {generatedBytes} bytes exceeds the limit of {NativeLimits.MaximumGeneratedRegisterBytes} bytes."),
+                            bank.Source, ruleId: "M01-BND-HOST"));
+                        return Finish(compilation);
+                    }
+                    if (catalog.Contains(generated.RelativePath) || !paths.Add(generated.RelativePath))
+                    {
+                        findings.Add(new FrontendFinding("InvalidRegisterDeclaration", "Generated register path collides with an existing source.",
+                            bank.Source, ruleId: "M01-BND-HOST"));
+                        continue;
+                    }
+                    sources.Add(generated);
+                }
+            }
+            if (findings.Count != 0) return Finish(compilation);
             var parse = compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions ?? CSharpParseOptions.Default;
             var trees = sources.Where(s => s.Role != "Documentation").Select(s => CSharpSyntaxTree.ParseText(s.Text, parse, s.RelativePath, Encoding.UTF8, token)).ToArray();
+            foreach (var tree in trees) catalog.Read(tree, options.SourceRoot, token);
             return Finish(compilation.AddSyntaxTrees(trees));
         }
     }

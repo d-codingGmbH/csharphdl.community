@@ -68,7 +68,7 @@ namespace CSharpHDL.Compiler
                         !EndpointSyntax((string)args[0].Value, labels) || !EndpointSyntax((string)args[1].Value, labels))
                     { Error("InvalidStructure", "Connect requires two finite declared endpoint paths.", attribute.ApplicationSyntaxReference?.GetSyntax(token) ?? site, key); return; }
                 }
-                var owner = instances.Single(i => i.Instance == parent.Path);
+                var owner = parent.Instance;
                 string selectId = null, repeatId = null;
                 string[] selectBindings = MetadataBindings(select), repeatBindings = MetadataBindings(repeat);
                 if (select != null)
@@ -80,7 +80,7 @@ namespace CSharpHDL.Compiler
                 }
                 if (repeat != null)
                 {
-                    if (selected && count > 256 - arrayLength)
+                    if (selected && count > options.AggregateArrayLimit - arrayLength)
                     { Error("ResourceLimit", "Aggregate active storage-array and Repeat length exceeds the profile cap.", site, key); return; }
                     if (selected && count > options.MaxInstances - instances.Count)
                     { Error("ResourceLimit", "Repeated children exceed the configured active instance cap.", site, key); return; }

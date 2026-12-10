@@ -28,28 +28,28 @@ public sealed class NativeModelSnapshot
         ArgumentNullException.ThrowIfNull(generatedBuffers);ArgumentNullException.ThrowIfNull(currentSources);
         if(generation<0||!Hash(currentContentHash)||!Hash(currentConfigurationHash)||!Hash(sourceProducerFingerprint)||descriptor.ContentHash!=currentContentHash)
             throw new NativeContractException("StaleSource","Current source proof identities do not match the descriptor.",TraceOperationResult.Stale);
-        if(originalBuffers.Count is <1 or >64||generatedBuffers.Count>32||originalBuffers.Count+generatedBuffers.Count>64||currentSources.Count is <1 or >64)
-            throw Limit();
+        if(originalBuffers.Count is <1 or >NativeLimits.MaximumSourceFiles||generatedBuffers.Count>32||
+            originalBuffers.Count+(long)generatedBuffers.Count>NativeLimits.MaximumSourceFiles||currentSources.Count is <1 or >NativeLimits.MaximumSourceFiles)
+            throw NativeSourceBufferBudget.Limit();
         var originals=new Dictionary<string,string>(StringComparer.Ordinal);var generated=new Dictionary<string,string>(StringComparer.Ordinal);
-        var buffers=new Dictionary<string,string>(StringComparer.Ordinal);var files=new Dictionary<string,IrSourceFile>(StringComparer.Ordinal);long total=0;
-        var utf8=new UTF8Encoding(false,true);
-        void Copy(IReadOnlyDictionary<string,string> values,Dictionary<string,string> target,int maximum)
+        var buffers=new Dictionary<string,string>(StringComparer.Ordinal);var files=new Dictionary<string,IrSourceFile>(StringComparer.Ordinal);
+        var budget = new NativeSourceBufferBudget();
+        void Copy(IReadOnlyDictionary<string,string> values,Dictionary<string,string> target,int maximum,int fileLimit)
         {
             foreach(var pair in values)
             {
-                if(target.Count>=maximum||buffers.Count>=64)throw Limit();TraceWire.CheckPath(pair.Key);
-                if(pair.Value is null||pair.Value.Length>1048576||pair.Value.Length>16777216-total)throw Limit();
-                try{if(utf8.GetByteCount(pair.Value)>1048576)throw Limit();_ =utf8.GetByteCount(pair.Key);}
-                catch(EncoderFallbackException){throw new NativeContractException("SourceEncoding","Current buffers require well-formed decoded Unicode.");}
+                if(target.Count>=maximum)throw NativeSourceBufferBudget.Limit();
+                budget.Add(pair.Key, pair.Value, fileLimit);
                 if(!buffers.TryAdd(pair.Key,pair.Value))throw new NativeContractException("SourceCollision","Original and derived paths must be disjoint.");
-                total+=pair.Value.Length;target.Add(pair.Key,pair.Value);files.Add(pair.Key,IrSourceFile.FromText(pair.Key,pair.Value));
+                target.Add(pair.Key,pair.Value);files.Add(pair.Key,IrSourceFile.FromText(pair.Key,pair.Value));
             }
         }
-        Copy(originalBuffers,originals,64);Copy(generatedBuffers,generated,32);
+        Copy(originalBuffers,originals,NativeLimits.MaximumSourceFiles,NativeLimits.MaximumSourceFileBytes);
+        Copy(generatedBuffers,generated,32,1048576);
         var proof=new Dictionary<string,IrSourceFile>(StringComparer.Ordinal);
         foreach(var pair in currentSources)
         {
-            if(proof.Count>=64)throw Limit();
+            if(proof.Count>=NativeLimits.MaximumSourceFiles)throw NativeSourceBufferBudget.Limit();
             if(pair.Value is null||pair.Key!=pair.Value.Path||!files.TryGetValue(pair.Key,out var actual)||actual.Hash!=pair.Value.Hash||actual.Utf16Length!=pair.Value.Utf16Length)
                 throw new NativeContractException("StaleSource","Fresh proof sources differ from actual current original/derived buffers.",TraceOperationResult.Stale);
             proof.Add(pair.Key,pair.Value);
@@ -63,7 +63,26 @@ public sealed class NativeModelSnapshot
     public IReadOnlyDictionary<string,string> OriginalBuffers{get;}public IReadOnlyDictionary<string,string> GeneratedBuffers{get;}public IReadOnlyDictionary<string,string> Buffers{get;}
     public IReadOnlyDictionary<string,IrSourceFile> Sources{get;}public IReadOnlyDictionary<string,IrSourceFile> BufferSources{get;}
     private static bool Hash(string? value)=>value is {Length:64}&&value.All(c=>c is>='0'and<='9'or>='a'and<='f');
-    private static NativeContractException Limit()=>new("SourceLimit","Current original/derived buffers exceed the finite M17 source envelope.",TraceOperationResult.ResourceLimit);
+}
+
+internal sealed class NativeSourceBufferBudget
+{
+    private static readonly UTF8Encoding Utf8 = new(false, true);
+    private int count;
+    private long characters, bytes;
+    internal void Add(string path, string value, int fileLimit)
+    {
+        TraceWire.CheckPath(path);
+        if (count >= NativeLimits.MaximumSourceFiles || value is null || value.Length > fileLimit ||
+            value.Length > NativeLimits.MaximumSourceCatalogCharacters - characters) throw Limit();
+        int size;
+        try { size = Utf8.GetByteCount(value); _ = Utf8.GetByteCount(path); }
+        catch (EncoderFallbackException) { throw new NativeContractException("SourceEncoding", "Current buffers require well-formed Unicode."); }
+        if (size > fileLimit || size > NativeLimits.MaximumSourceCatalogBytes - bytes) throw Limit();
+        count++; characters += value.Length; bytes += size;
+    }
+
+    internal static NativeContractException Limit() => new("SourceLimit", "Current buffers exceed the finite M17 source count, UTF-16 or UTF-8 envelope.", TraceOperationResult.ResourceLimit);
 }
 
 public sealed record NativeBufferSelection(string TargetKind,string TargetId,string InstanceId,string Path,string SourceHash,int Start,int Length,string SelectedText,long Generation);
@@ -80,14 +99,14 @@ public sealed class NativeSourceWorkspace:INativeCurrentModel
     public NativeBufferSelection? Selection{get{lock(gate)return selection;}}
     private static IReadOnlyDictionary<string,string> Originals(IReadOnlyDictionary<string,string> values)
     {
-        ArgumentNullException.ThrowIfNull(values);if(values.Count is<1 or>64)throw new NativeContractException("SourceLimit","Original buffers exceed64 files.",TraceOperationResult.ResourceLimit);
-        var copy=new Dictionary<string,string>(StringComparer.Ordinal);long characters=0;var utf8=new UTF8Encoding(false,true);
+        ArgumentNullException.ThrowIfNull(values);
+        if(values.Count is <1 or >NativeLimits.MaximumSourceFiles)throw NativeSourceBufferBudget.Limit();
+        var copy=new Dictionary<string,string>(StringComparer.Ordinal);
+        var budget = new NativeSourceBufferBudget();
         foreach(var p in values)
         {
-            if(copy.Count>=64||p.Value is null||p.Value.Length>1048576||p.Value.Length>16777216-characters)throw new NativeContractException("SourceLimit","Original buffers exceed source limits.",TraceOperationResult.ResourceLimit);
-            TraceWire.CheckPath(p.Key);try{if(utf8.GetByteCount(p.Value)>1048576)throw new NativeContractException("SourceLimit","Original UTF8 file exceeds1MiB.",TraceOperationResult.ResourceLimit);}
-            catch(EncoderFallbackException){throw new NativeContractException("SourceEncoding","Original buffers require well-formed Unicode.");}
-            copy.Add(p.Key,p.Value);characters+=p.Value.Length;
+            budget.Add(p.Key, p.Value, NativeLimits.MaximumSourceFileBytes);
+            copy.Add(p.Key,p.Value);
         }
         return new ReadOnlyDictionary<string,string>(copy);
     }

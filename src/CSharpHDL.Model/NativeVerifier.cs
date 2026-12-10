@@ -57,7 +57,7 @@ namespace CSharpHDL.Model
     {
         internal static string Kind(IrElement row)
         { if (row is NativeRegisterBank) return NativeRegisterBank.ElementKind; if (row is NativeRegisterWord) return NativeRegisterWord.ElementKind; if (row is NativeGeneratedArtifact) return NativeGeneratedArtifact.ElementKind; if (row is NativeRegisterContract) return NativeRegisterContract.ElementKind; return "unsupported-register-row"; }
-        internal static bool ValidLimits(NativeLimits l) => l != null && l.MaxCatalogItems > 0 && l.MaxCatalogItems <= 1000000 && l.MaxProducerWork > 0 && l.MaxProducerWork <= 1000000 && l.MaxDecodedWork > 0 && l.MaxDecodedWork <= 67108864 && l.MaxTextCharacters > 0 && l.MaxTextCharacters <= 67108864 && l.MaxBanks >= 0 && l.MaxBanks <= 4 && l.MaxWordsPerBank > 0 && l.MaxWordsPerBank <= 32 && l.MaxArtifacts >= 0 && l.MaxArtifacts <= 32 && l.MaxGeneratedFileBytes > 0 && l.MaxGeneratedFileBytes <= 1048576 && l.MaxGeneratedTotalBytes > 0 && l.MaxGeneratedTotalBytes <= 4194304 && l.MaxSourceFiles > 0 && l.MaxSourceFiles <= 64 && l.MaxSourceFileBytes > 0 && l.MaxSourceFileBytes <= 1048576 && l.MaxSourceCatalogCharacters > 0 && l.MaxSourceCatalogCharacters <= 16777216;
+        internal static bool ValidLimits(NativeLimits l) => l != null && l.MaxCatalogItems > 0 && l.MaxCatalogItems <= 1000000 && l.MaxProducerWork > 0 && l.MaxProducerWork <= 1000000 && l.MaxDecodedWork > 0 && l.MaxDecodedWork <= 67108864 && l.MaxTextCharacters > 0 && l.MaxTextCharacters <= 67108864 && l.MaxBanks >= 0 && l.MaxBanks <= NativeLimits.MaximumBanks && l.MaxWordsPerBank > 0 && l.MaxWordsPerBank <= 32 && l.MaxArtifacts >= 0 && l.MaxArtifacts <= NativeLimits.MaximumRegisterArtifacts && l.MaxGeneratedFileBytes > 0 && l.MaxGeneratedFileBytes <= 1048576 && l.MaxGeneratedTotalBytes > 0 && l.MaxGeneratedTotalBytes <= NativeLimits.MaximumGeneratedRegisterBytes && l.MaxSourceFiles > 0 && l.MaxSourceFiles <= NativeLimits.MaximumSourceFiles && l.MaxSourceFileBytes > 0 && l.MaxSourceFileBytes <= NativeLimits.MaximumSourceFileBytes && l.MaxSourceCatalogCharacters > 0 && l.MaxSourceCatalogCharacters <= NativeLimits.MaximumSourceCatalogCharacters;
         internal static IReadOnlyList<IrFinding> Preflight(HardwareModel model, CancellationToken token, IrVerificationLimits requested)
         {
             token.ThrowIfCancellationRequested(); var r = model.RegisterMetadata; var source = model.Instances.FirstOrDefault()?.Source;
@@ -122,6 +122,7 @@ namespace CSharpHDL.Model
             private readonly Dictionary<string, NativeRegisterBank> banks = new Dictionary<string, NativeRegisterBank>(StringComparer.Ordinal);
             private readonly Dictionary<string, NativeRegisterWord> words = new Dictionary<string, NativeRegisterWord>(StringComparer.Ordinal);
             private readonly Dictionary<string, NativeGeneratedArtifact> artifacts = new Dictionary<string, NativeGeneratedArtifact>(StringComparer.Ordinal);
+            private readonly Dictionary<string, NativeGeneratedArtifact> artifactsByPath = new Dictionary<string, NativeGeneratedArtifact>(StringComparer.Ordinal);
             private readonly Dictionary<string, NativeRegisterContract> contracts = new Dictionary<string, NativeRegisterContract>(StringComparer.Ordinal);
             private readonly Dictionary<string, IrSourceFile> files = new Dictionary<string, IrSourceFile>(StringComparer.Ordinal);
             private readonly Dictionary<string, StructuredElementOrigin> origins = new Dictionary<string, StructuredElementOrigin>(StringComparer.Ordinal);
@@ -141,7 +142,17 @@ namespace CSharpHDL.Model
                 foreach (var o in model.Metadata.Origins.Elements) { budget.Check(); origins.Add(o.ElementId, o); }
                 foreach (var b in metadata.Banks) { budget.Check(); banks.Add(b.Id, b); }
                 foreach (var w in metadata.Words) { budget.Check(); words.Add(w.Id, w); }
-                foreach (var a in metadata.Artifacts) { budget.Check(); artifacts.Add(a.Id, a); }
+                foreach (var a in metadata.Artifacts)
+                {
+                    budget.Check(); artifacts.Add(a.Id, a);
+                    if (artifactsByPath.TryGetValue(a.RelativePath ?? "", out var shared))
+                    {
+                        if (a.Sha256 != shared.Sha256 || a.Role != shared.Role || a.Key != shared.Key ||
+                            !Same(a.Source, shared.Source) || !a.DeclarationKeys.SequenceEqual(shared.DeclarationKeys, StringComparer.Ordinal))
+                            Error("InvalidGeneratedArtifact", "A shared path requires the exact same generated role, content and original declaration.", a);
+                    }
+                    else artifactsByPath.Add(a.RelativePath ?? "", a);
+                }
                 foreach (var c in metadata.Contracts) { budget.Check(); contracts.Add(c.Id, c); }
                 foreach (var e in metadata.Elements)
                 {
@@ -155,7 +166,7 @@ namespace CSharpHDL.Model
                 if (findings.Count != 0) return findings;
                 foreach (var e in elements.Values)
                 {
-                    budget.Check(); if (e.Source != null && metadata.Artifacts.Any(a => a.Role == "Decoder" && a.RelativePath == e.Source.Path) && !(e is NativeGeneratedArtifact))
+                    budget.Check(); if (e.Source != null && artifactsByPath.TryGetValue(e.Source.Path, out var generated) && generated.Role == "Decoder" && !(e is NativeGeneratedArtifact))
                         if (!associations.ContainsKey(e.Id)) Error("InvalidGeneratedArtifact", "Every generated executable element has an original declaration/span association.", e);
                 }
                 foreach (var artifact in metadata.Artifacts)

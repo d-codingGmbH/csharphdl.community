@@ -34,4 +34,56 @@
     <WriteLinesToFile File="$(TargetDir)Current/defines.txt" Lines="$(DefineConstants)" Overwrite="true" Encoding="UTF-8" />
     <WriteLinesToFile File="$(TargetDir)Current/project-name.txt" Lines="$(MSBuildProjectFile)" Overwrite="true" Encoding="UTF-8" />
   </Target>
+  <Target Name="CSharpHdlCollectProjectInputs" BeforeTargets="CoreCompile"
+          Condition="'$(CSharpHdlCaptureProjectInputs)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_ChdlProjectRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)'))</_ChdlProjectRoot>
+      <_ChdlDeclaredRoot>$([MSBuild]::NormalizeDirectory('$(CSharpHdlSourceRoot)'))</_ChdlDeclaredRoot>
+    </PropertyGroup>
+    <Error Condition="'$(CSharpHdlProfile)' != 'm17-v1' or '$(_ChdlDeclaredRoot)' != '$(_ChdlProjectRoot)' or '$(LangVersion)' != '14.0' or '$(OutputType)' != 'Library'"
+           Text="C# HDL project admission requires m17-v1, C# 14.0, a library, and CSharpHdlSourceRoot set to MSBuildProjectDirectory." />
+    <ItemGroup>
+      <_ChdlProjectSource Include="@(Compile)">
+        <Relative>$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', '%(Compile.FullPath)').Replace('\', '/'))</Relative>
+      </_ChdlProjectSource>
+      <_ChdlProjectReference Include="@(ReferencePathWithRefAssemblies)" />
+      <_ChdlProjectProducer Include="@(Analyzer)" Condition="$([System.String]::Copy('%(Analyzer.Filename)').StartsWith('CSharpHDL.'))" />
+    </ItemGroup>
+    <Error Condition="'%(_ChdlProjectSource.Relative)' == '' or $([System.String]::Copy('%(_ChdlProjectSource.Relative)').StartsWith('../'))"
+           Text="C# HDL project admission requires project-local compiler sources." />
+    <Error Condition="'@(_ChdlProjectSource->Count())' &gt; '4096' or '@(_ChdlProjectReference->Count())' &gt; '256' or '@(_ChdlProjectProducer->Count())' != '4'"
+           Text="C# HDL project admission supports up to 4096 sources and 256 references with the four C# HDL analyzers." />
+    <GetFileHash Files="@(_ChdlProjectSource);@(_ChdlProjectReference);@(_ChdlProjectProducer);$(MSBuildProjectFullPath)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ChdlProjectBefore" />
+    </GetFileHash>
+  </Target>
+  <Target Name="CSharpHdlCaptureProjectInputs" AfterTargets="Build"
+          Condition="'$(CSharpHdlCaptureProjectInputs)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true'">
+    <PropertyGroup><_ChdlSnapshot>$(TargetDir)ProjectInputs</_ChdlSnapshot></PropertyGroup>
+    <RemoveDir Directories="$(_ChdlSnapshot)" />
+    <GetFileHash Files="@(_ChdlProjectSource);@(_ChdlProjectReference);@(_ChdlProjectProducer);$(MSBuildProjectFullPath)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ChdlProjectAfter" />
+    </GetFileHash>
+    <Error Condition="'@(_ChdlProjectBefore->'%(FileHash)')' != '@(_ChdlProjectAfter->'%(FileHash)')'" Text="C# HDL project inputs changed during compilation; build again." />
+    <Copy SourceFiles="@(_ChdlProjectSource)" DestinationFiles="@(_ChdlProjectSource->'$(_ChdlSnapshot)/Originals/%(Relative)')" />
+    <Copy SourceFiles="@(_ChdlProjectReference)" DestinationFolder="$(_ChdlSnapshot)/References" />
+    <Copy SourceFiles="@(_ChdlProjectProducer)" DestinationFolder="$(_ChdlSnapshot)/Producer" />
+    <Copy SourceFiles="$(MSBuildProjectFullPath)" DestinationFiles="$(_ChdlSnapshot)/Project.csproj" />
+    <WriteLinesToFile File="$(_ChdlSnapshot)/sources.txt" Lines="@(_ChdlProjectSource->'%(Relative)')" Overwrite="true" Encoding="UTF-8" />
+    <WriteLinesToFile File="$(_ChdlSnapshot)/References/manifest.txt" Lines="@(_ChdlProjectReference->'%(Filename)%(Extension)')" Overwrite="true" Encoding="UTF-8" />
+    <WriteLinesToFile File="$(_ChdlSnapshot)/Producer/manifest.txt" Lines="@(_ChdlProjectProducer->'%(Filename)%(Extension)')" Overwrite="true" Encoding="UTF-8" />
+    <WriteLinesToFile File="$(_ChdlSnapshot)/defines.txt" Lines="$(DefineConstants)" Overwrite="true" Encoding="UTF-8" />
+    <WriteLinesToFile File="$(_ChdlSnapshot)/project-path.txt" Lines="$(MSBuildProjectFile)" Overwrite="true" Encoding="UTF-8" />
+    <ItemGroup>
+      <_ChdlSnapshotInput Include="@(_ChdlProjectSource->'$(_ChdlSnapshot)/Originals/%(Relative)');@(_ChdlProjectReference->'$(_ChdlSnapshot)/References/%(Filename)%(Extension)');@(_ChdlProjectProducer->'$(_ChdlSnapshot)/Producer/%(Filename)%(Extension)')" />
+      <_ChdlSnapshotInput Include="$(_ChdlSnapshot)/sources.txt;$(_ChdlSnapshot)/defines.txt;$(_ChdlSnapshot)/Project.csproj;$(_ChdlSnapshot)/project-path.txt;$(_ChdlSnapshot)/References/manifest.txt;$(_ChdlSnapshot)/Producer/manifest.txt;$(TargetPath)" />
+    </ItemGroup>
+    <GetFileHash Files="@(_ChdlSnapshotInput)" Algorithm="SHA256"><Output TaskParameter="Items" ItemName="_ChdlSnapshotHash" /></GetFileHash>
+    <ItemGroup>
+      <_ChdlSnapshotHash Update="@(_ChdlSnapshotHash)">
+        <Relative>$([MSBuild]::MakeRelative('$(_ChdlSnapshot)', '%(_ChdlSnapshotHash.FullPath)').Replace('\', '/'))</Relative>
+      </_ChdlSnapshotHash>
+    </ItemGroup>
+    <WriteLinesToFile File="$(_ChdlSnapshot)/hashes.txt" Lines="@(_ChdlSnapshotHash->'%(FileHash) %(Relative)')" Overwrite="true" Encoding="UTF-8" />
+  </Target>
 </Project>

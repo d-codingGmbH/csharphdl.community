@@ -26,6 +26,7 @@ namespace CSharpHDL.Compiler
             private readonly List<MemoryImage> images = new List<MemoryImage>();
             private readonly List<MemoryFifoContract> fifos = new List<MemoryFifoContract>();
             private long memoryBits, memoryWords, imageBits, imageWords;
+            private int maximumWordWidth;
 
             private ITypeSymbol CloseM16(ITypeSymbol type, IReadOnlyDictionary<ITypeParameterSymbol, ITypeSymbol> parameters, int depth = 0)
             {
@@ -45,7 +46,11 @@ namespace CSharpHDL.Compiler
                     marker.DeclaringSyntaxReferences.Length == 0 || marker.DeclaringSyntaxReferences.Any(r => !compilation.ContainsSyntaxTree(r.SyntaxTree)) ||
                     attribute == null || attribute.ConstructorArguments.Length != 1 || !(attribute.ConstructorArguments[0].Value is int count) || count < 1)
                 { if (report) Error("InvalidMemoryDeclaration", "Depth requires an empty nongeneric readonly source struct with genuine MemoryDepth metadata and IMemoryDepth.", site, ApiSymbols.TypeKey(type)); return null; }
-                if (count > 1024) { if (report) Error("ResourceLimit", "Memory depth exceeds 1024.", site, ApiSymbols.TypeKey(type)); return null; }
+                if (count > MemoryLimits.MaximumDepth)
+                {
+                    if (report) Error("ResourceLimit", FormattableString.Invariant($"Memory depth {count} exceeds {MemoryLimits.MaximumDepth}."), site, ApiSymbols.TypeKey(type));
+                    return null;
+                }
                 foreach (var declaration in marker.DeclaringSyntaxReferences) Source(declaration.GetSyntax(token), ApiSymbols.DeclarationKey(marker));
                 TrackAttribute(attribute, ApiSymbols.DeclarationKey(marker));
                 return count;
@@ -123,9 +128,19 @@ namespace CSharpHDL.Compiler
                     var shape = values.Resolve(api.TypeSymbol("Bits`1").Construct(tokenType.TypeArguments[0]), item.Scope.Parameters, item.Site, true);
                     var depth = FindDepth(tokenType.TypeArguments[1], item.Scope, item.Site, item.Key + "/depth");
                     if (shape == null || depth == null) continue;
-                    if (shape.PackedType.Width > 32) { Error("ResourceLimit", "Memory word width exceeds32.", item.Site, item.Key); continue; }
-                    if (memoryWords + depth.Depth > 16384 || memoryBits + (long)depth.Depth * shape.PackedType.Width > 262144)
-                    { Error("ResourceLimit", "Aggregate memory capacity exceeds the frozen word/bit caps.", item.Site, item.Key); continue; }
+                    if (shape.PackedType.Width > MemoryLimits.MaximumWordWidth)
+                    {
+                        Error("ResourceLimit", FormattableString.Invariant($"Memory word width {shape.PackedType.Width} exceeds {MemoryLimits.MaximumWordWidth}."), item.Site, item.Key);
+                        continue;
+                    }
+                    var words = memoryWords + depth.Depth;
+                    var bits = memoryBits + (long)depth.Depth * shape.PackedType.Width;
+                    if (words > MemoryLimits.MaximumWordSlots || bits > MemoryLimits.MaximumBits)
+                    {
+                        Error("ResourceLimit", FormattableString.Invariant($"Memory capacity would reach {words} words and {bits} bits. Limits are {MemoryLimits.MaximumWordSlots} words and {MemoryLimits.MaximumBits} bits."), item.Site, item.Key);
+                        continue;
+                    }
+                    maximumWordWidth = Math.Max(maximumWordWidth, shape.PackedType.Width);
                     memoryWords += depth.Depth; memoryBits += (long)depth.Depth * shape.PackedType.Width;
                     var attribute = api.Attribute(item.Field, "MemoryPortsAttribute");
                     var at = attribute?.ApplicationSyntaxReference?.GetSyntax(token) ?? item.Site;
@@ -179,7 +194,7 @@ namespace CSharpHDL.Compiler
                     if (flush == null || abort == null) continue;
                     string input = attribute.ConstructorArguments[1].Value as string, output = attribute.ConstructorArguments[2].Value as string;
                     if (!Segment(input) || !Segment(output)) { Error("InvalidConfiguration", "FIFO stream names are direct identifiers.", at, memory.Key); continue; }
-                    var owner = instances.Single(i => i.Instance == scope.Path); var read = readPorts.Single(r => r.MemoryId == memory.Id);
+                    var owner = scope.Instance; var read = readPorts.Single(r => r.MemoryId == memory.Id);
                     string key = ApiSymbols.DeclarationKey(scope.Type) + "/fifo-contract/" + input + "/" + output;
                     string id = IrIdentity.Element(MemoryFifoContract.ElementKind, scope.Path, key);
                     Reserve(Source(at, ApiSymbols.DeclarationKey(scope.Type)));
@@ -211,7 +226,7 @@ namespace CSharpHDL.Compiler
                 { argumentCount = inferred.Initializer.Expressions.Count; argumentSequence = inferred.Initializer.Expressions; }
                 if (argumentCount != words.Length)
                 { Error("InvalidMemoryImage", "MemoryImage has exactly depth source-constant words, without fill or truncation.", syntax, item.Key); return; }
-                if (imageWords + words.Length > 16384 || imageBits + (long)words.Length * width > 262144)
+                if (imageWords + words.Length > MemoryLimits.MaximumImageWords || imageBits + (long)words.Length * width > MemoryLimits.MaximumBits)
                 { Error("ResourceLimit", "Image word/bit totals exceed their finite caps.", syntax, item.Key); return; }
                 imageWords += words.Length; imageBits += (long)words.Length * width;
                 ReserveCopy(Source(syntax, item.Key), 4L * words.Length);
@@ -262,7 +277,15 @@ namespace CSharpHDL.Compiler
                     if (constants.TryGetValue(next, out var constant)) foreach (var dependency in constant.DependencyDeclarations) { Reserve(null); work.Push(dependency); }
                 }
             }
-            private MemoryModelMetadata MemoryCatalog() => options.IsM17 ? new MemoryModelMetadata(memories, readPorts, writePorts, images, fifos, depths, null, new NativeLimits(), token) : new MemoryModelMetadata(memories, readPorts, writePorts, images, fifos, depths);
+            private MemoryModelMetadata MemoryCatalog()
+            {
+                var legacy = new MemoryLimits();
+                bool expanded = maximumWordWidth > legacy.MaxWordWidth || memoryWords > legacy.MaxWordSlots || memoryBits > legacy.MaxMemoryBits ||
+                    imageWords > legacy.MaxImageWords || imageBits > legacy.MaxImageBits ||
+                    depths.Any(d => d.Depth > legacy.MaxMemoryDepth) || fifos.Any(f => f.Capacity > legacy.MaxFifoDepth);
+                return options.IsM17 ? new MemoryModelMetadata(memories, readPorts, writePorts, images, fifos, depths, expanded ? MemoryLimits.ExpandedForNativeComposition : null, new NativeLimits(), token)
+                    : new MemoryModelMetadata(memories, readPorts, writePorts, images, fifos, depths, expanded ? MemoryLimits.Expanded : legacy);
+            }
         }
     }
 }

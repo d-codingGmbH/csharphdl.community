@@ -67,6 +67,7 @@ internal static class SustainedCli
             {
                 if (i + 1 == args.Length || args[i] is not ("--model" or "--model-sha256" or "--inputs"
                     or "--until-fs" or "--deadline-ms" or "--seeds" or "--final-signals"
+                    or "--clock-half-period-fs" or "--clock-first-rising-fs"
                     or "--trace" or "--trace-file" or "--trace-window" or "--trace-signals") || !flags.TryAdd(args[i], args[i + 1]))
                     throw new FormatException("Invalid or repeated simulation option.");
             }
@@ -86,7 +87,12 @@ internal static class SustainedCli
             TimeSpan? deadline = flags.TryGetValue("--deadline-ms", out string? ms)
                 ? TimeSpan.FromMilliseconds(uint.Parse(ms, NumberStyles.None, CultureInfo.InvariantCulture)) : null;
             string[]? signals = flags.TryGetValue("--final-signals", out string? ids) ? ids.Split(',') : null;
-            var sourcePath = Require("--inputs");
+            SustainedClockOptions? clock = flags.TryGetValue("--clock-half-period-fs", out string? half)
+                ? new(RuntimeTime.Parse(half), flags.TryGetValue("--clock-first-rising-fs", out string? first) ? RuntimeTime.Parse(first) : null)
+                : null;
+            if (clock == null && flags.ContainsKey("--clock-first-rising-fs"))
+                throw new FormatException("A first rising time requires a clock half period.");
+            var sourcePath = clock != null ? flags.GetValueOrDefault("--inputs") : Require("--inputs");
             string mode = flags.GetValueOrDefault("--trace", "none");
             if (mode is not ("none" or "full" or "window")
                 || (mode == "none") == flags.ContainsKey("--trace-file")
@@ -102,20 +108,25 @@ internal static class SustainedCli
                 "window" => SustainedTraceRecorder.SelectedWindow(trace!, windowSize, Require("--trace-signals").Split(',')),
                 _ => null
             };
-            if (sourcePath == "-")
+            SustainedRunResult Execute(Func<CancellationToken, IEnumerable<IReadOnlyList<RuntimeInputEvent>>>? timestamps)
+            {
+                if (clock != null)
+                    return SustainedRunner.RunFixedClock(model, clock, timestamps, seeds, signals, until, deadline, cancel.Token, recording);
+                return SustainedRunner.Run(model, timestamps!, seeds, signals, until, deadline, cancel.Token, recording);
+            }
+            if (sourcePath == null) result = Execute(null);
+            else if (sourcePath == "-")
             {
                 // A redirected console read can block even after the runner is canceled.
                 // The CLI owns the process and waits only while the caller still wants input.
-                result = SustainedRunner.Run(model, token => ReadTimestamps(
-                    ct => Task.Run(Console.ReadLine, ct).WaitAsync(ct).GetAwaiter().GetResult(), model, token),
-                    seeds, signals, until, deadline, cancel.Token, recording);
+                result = Execute(token => ReadTimestamps(
+                    ct => Task.Run(Console.ReadLine, ct).WaitAsync(ct).GetAwaiter().GetResult(), model, token));
             }
             else
             {
                 using var reader = new StreamReader(sourcePath, new UTF8Encoding(false, true));
-                result = SustainedRunner.Run(model, token => ReadTimestamps(
-                    ct => reader.ReadLineAsync(ct).AsTask().GetAwaiter().GetResult(), model, token),
-                    seeds, signals, until, deadline, cancel.Token, recording);
+                result = Execute(token => ReadTimestamps(
+                    ct => reader.ReadLineAsync(ct).AsTask().GetAwaiter().GetResult(), model, token));
             }
         }
         catch (RuntimeException error) when (error.Failure == RuntimeFailure.Canceled && cancel.IsCancellationRequested)

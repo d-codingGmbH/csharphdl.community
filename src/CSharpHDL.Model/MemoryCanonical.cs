@@ -11,7 +11,7 @@ namespace CSharpHDL.Model
     // Schema 3 alone owns these groups. Parsing never grants execution authority.
     internal static class MemoryCanonical
     {
-        private static readonly MemoryLimits HardLimits = new MemoryLimits();
+        private static readonly MemoryLimits HardLimits = MemoryLimits.Expanded;
         private static XAttribute A(string name, object value) => value == null ? null : new XAttribute(name, Convert.ToString(value, CultureInfo.InvariantCulture));
         private static XElement Source(IrSource s) => s == null ? null : new XElement("source", A("path", s.Path), A("hash", s.Hash), A("start", s.Start), A("length", s.Length), A("declaration", s.Declaration));
         private static XElement Refs(string name, IEnumerable<string> refs) => new XElement(name, refs.Select(id => new XElement("binding", A("ref", id))));
@@ -80,7 +80,7 @@ namespace CSharpHDL.Model
                             var value = reader.GetAttribute("bits");
                             if (value != null)
                             {
-                                if (value.Length > HardLimits.MaxWordWidth || ++words > HardLimits.MaxImageWords || (bits += value.Length) > HardLimits.MaxImageBits) Limit("M16 image words exceed the frozen decode budget.");
+                                if (value.Length > HardLimits.MaxWordWidth || ++words > HardLimits.MaxImageWords || (bits += value.Length) > HardLimits.MaxImageBits) Limit("M16 image words exceed the absolute decode budget.");
                             }
                         }
                         if (reader.IsEmptyElement && reader.Depth == groupDepth) groupDepth = -1;

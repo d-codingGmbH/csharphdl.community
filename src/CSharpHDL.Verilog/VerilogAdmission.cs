@@ -111,7 +111,7 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
 
     /// <summary>Explicit larger serialization envelope; native M31 semantics and data limits are unchanged.</summary>
     public VerifiedVerilogModel AdmitM32(HardwareModel model, IReadOnlyDictionary<string, IrSourceFile> currentSources, VerilogDocument request, CancellationToken cancellationToken = default)
-        => AdmitResolution(model, currentSources, request, VerilogExportEnvelope.M32, cancellationToken);
+        => AdmitResolution(model, currentSources, request, VerilogCompositionWire.Select(request), cancellationToken);
 
     private static VerifiedVerilogModel AdmitResolution(HardwareModel model, IReadOnlyDictionary<string, IrSourceFile> currentSources, VerilogDocument request, VerilogExportEnvelope envelope, CancellationToken cancellationToken)
     {
@@ -205,6 +205,8 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
             if (depth > Limit("maxExpressionDepth")) throw Error("StatementDepth", "Statement nesting exceeds the selected budget.", VerilogStatus.ResourceLimit);
             foreach (var statement in body) { Add(statement); Body(statement.WhenTrue, depth + 1); Body(statement.WhenFalse, depth + 1); }
         }
+        private int SourceCountLimit => m17 ? Math.Min(NativeLimits.MaximumSourceFiles, model.RegisterMetadata?.Limits.MaxSourceFiles ?? NativeLimits.MaximumSourceFiles) : 64;
+        private int SourceFileLimit => m17 ? Math.Min(NativeLimits.MaximumSourceFileBytes, model.RegisterMetadata?.Limits.MaxSourceFileBytes ?? NativeLimits.MaximumSourceFileBytes) : 1048576;
         internal VerifiedVerilogModel Run()
         {
             Charge(0);
@@ -212,11 +214,11 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
                 throw Error("StaticSpecialization", "This profile uses compiled concrete model specializations, not runtime parameter elaboration.");
             if (fixedPoint ? !IrProfile.IsFixedPoint(model.Profile) : asyncReset ? !IrProfile.IsAsyncRegisterReset(model.Profile) : m31 ? !IrProfile.IsM31(model.Profile) : m30 ? !IrProfile.IsM30(model.Profile) : m17 ? !IrProfile.IsM17(model.Profile) : m16 ? !IrProfile.IsM16(model.Profile) : m15 ? !IrProfile.IsM15(model.Profile) : model.Profile.Schema != 1 || model.Profile.Id != "m02-v1" || model.Profile.Semantics != "m01-v1" || model.Profile.ContractHash != IrProfile.ContractDigest || model.Profile.NativeRules != IrProfile.NativeContract)
                 throw Error("NativeProfile", "Only the accepted exact native profile is supported.");
-            if (model.Instances.Count > Limit("maxInstances") || model.Storage.Count > Limit("maxStorage") || model.Processes.Count > Limit("maxProcesses") || model.Sources.Count > 64 || current.Count > 64)
+            if (model.Instances.Count > Limit("maxInstances") || model.Storage.Count > Limit("maxStorage") || model.Processes.Count > Limit("maxProcesses") || model.Sources.Count > SourceCountLimit || current.Count > SourceCountLimit)
                 throw Error("ModelBudget", "Complete model/source shape exceeds its selected count budget.", VerilogStatus.ResourceLimit);
             if (m31) m31ShiftCounts = VerilogResolvedLogicRules.ShiftCountLiterals(model, Charge);
-            foreach (var source in model.Sources) { Metadata(source.Path, 512); Metadata(source.Hash, 64); if (source.Utf16Length > 1048576) throw Error("SourceBudget", "Original source exceeds its selected text budget.", VerilogStatus.ResourceLimit); }
-            if (ReferenceEquals(envelope, VerilogExportEnvelope.M32) && model.Sources.Sum(s => (long)s.Utf16Length) > 1048576)
+            foreach (var source in model.Sources) { Metadata(source.Path, 512); Metadata(source.Hash, 64); if (source.Utf16Length > SourceFileLimit) throw Error("SourceBudget", "Original source exceeds its selected text budget.", VerilogStatus.ResourceLimit); }
+            if (envelope?.Family == "m32" && model.Sources.Sum(s => (long)s.Utf16Length) > 1048576)
                 throw Error("SourceBudget", "Complete M32 current-source catalog exceeds 1 MiB UTF16 units.", VerilogStatus.ResourceLimit);
             foreach (var instance in model.Instances)
             {
@@ -233,7 +235,7 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
             if (m16 && model.MemoryMetadata is { } memoryRows) foreach (var row in memoryRows.Elements) Add(row);
             if (m17 && model.RegisterMetadata is { } registerRows) foreach (var row in registerRows.Elements) Add(row);
             var catalog = new Dictionary<string, IrSourceFile>(StringComparer.Ordinal);
-            foreach (var pair in current) { Charge(1); if (m15 && catalog.Count >= 64) throw Error("SourceBudget", "Current source enumeration exceeds its finite cap.", VerilogStatus.ResourceLimit); Metadata(pair.Key, 512); if (pair.Value is null || pair.Key != pair.Value.Path || !catalog.TryAdd(pair.Key, pair.Value)) throw Error("CurrentSource", "Invalid current source catalog.", VerilogStatus.RejectedModel); }
+            foreach (var pair in current) { Charge(1); if (m15 && catalog.Count >= SourceCountLimit) throw Error("SourceBudget", "Current source enumeration exceeds its finite cap.", VerilogStatus.ResourceLimit); Metadata(pair.Key, 512); if (pair.Value is null || pair.Key != pair.Value.Path || !catalog.TryAdd(pair.Key, pair.Value)) throw Error("CurrentSource", "Invalid current source catalog.", VerilogStatus.RejectedModel); }
             IReadOnlyList<IrFinding> findings;
             // All noncontrol types were bounded above. The verifier must also
             // inspect the exact UInt32 controls, without truncating their type.
@@ -244,11 +246,12 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
                 var finding = findings.OrderBy(f => f.Element, StringComparer.Ordinal).ThenBy(f => f.Code, StringComparer.Ordinal).First();
                 var at = elements.FirstOrDefault(e => e.Id == finding.Element);
                 bool stale = finding.Code.Contains("Stale", StringComparison.Ordinal) || finding.Code.Contains("Current", StringComparison.Ordinal);
+                var status = finding.Code == "ResourceLimit" ? VerilogStatus.ResourceLimit : stale ? VerilogStatus.StaleSource : VerilogStatus.RejectedModel;
+                string code = "NativeIR." + finding.Code;
+                string message = "Native verification rejected this complete model. " + finding.FormatDiagnostic(code, status.ToString());
                 if (m15 && at is null && finding.Source is not null)
-                    throw new VerilogAdmissionException("NativeIR." + finding.Code, "Native verification rejected this complete model.",
-                        finding.Code == "ResourceLimit" ? VerilogStatus.ResourceLimit : stale ? VerilogStatus.StaleSource : VerilogStatus.RejectedModel,
-                        finding.Element, model.Root, finding.Source);
-                throw Error("NativeIR." + finding.Code, "Native verification rejected this complete model.", finding.Code == "ResourceLimit" ? VerilogStatus.ResourceLimit : stale ? VerilogStatus.StaleSource : VerilogStatus.RejectedModel, at);
+                    throw new VerilogAdmissionException(code, message, status, finding.Element, model.Root, finding.Source);
+                throw Error(code, message, status, at);
             }
             context = model.Instances.Single(i => i.Instance == model.Root);
             if (m31) VerilogResolvedLogicRules.Validate(model, m31ShiftCounts);
@@ -269,7 +272,8 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
             if (m15) estimateCanonical += model.Metadata!.WorkCount * 6 + model.Metadata.ItemCount * 1024L;
             if (m16) estimateCanonical += model.MemoryMetadata.WorkCount * 6 + model.MemoryMetadata.ItemCount * 128L;
             if (m17) estimateCanonical += model.RegisterMetadata.WorkCount * 6 + model.RegisterMetadata.ItemCount * 128L;
-            if (estimateCanonical > (m17 ? 67_108_864 : 16_777_216)) throw Error("CanonicalBudget", "Conservative canonical expansion exceeds its allocation budget.", VerilogStatus.ResourceLimit);
+            if (envelope?.Large != true && !(m17 && model.RegisterMetadata?.Limits.MaxBanks > 4) && estimateCanonical > (m17 ? 67_108_864 : 16_777_216))
+                throw Error("CanonicalBudget", "Conservative canonical expansion exceeds its allocation budget.", VerilogStatus.ResourceLimit);
             string encoded = CanonicalIr.Serialize(model, token);
             if (Encoding.UTF8.GetByteCount(encoded) > Limit("maxModelBytes")) throw Error("CanonicalBudget", "Canonical model exceeds the selected byte budget.", VerilogStatus.ResourceLimit);
             string contentHash = IrIdentity.Hash(encoded);
@@ -374,7 +378,8 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
             var instances = model.Instances.ToDictionary(i => i.Instance, i => i.Id, StringComparer.Ordinal);
             var regions = elements.OrderBy(e => e.Id, StringComparer.Ordinal).Select(e => new VerilogOriginRegion(e.Id, instances[e.Instance], VerilogNativeRegisters.Kind(e), symbols[e.Id], file, e.Source)).ToArray();
             estimated += elements.Count * 192L + symbols.Values.Sum(s => (long)s.Length) * 4 + model.Expressions.Sum(e => (long)(e.Bits?.Length ?? 0));
-            if (estimated > Limit("maxGeneratedBytes")) throw Error("OutputExpansion", "Conservative planned lowering expansion exceeds the selected output budget.", VerilogStatus.ResourceLimit);
+            // M17 emission measures the actual UTF-8 bytes against the request cap.
+            if (!m17 && envelope?.Large != true && estimated > Limit("maxGeneratedBytes")) throw Error("OutputExpansion", "Conservative planned lowering expansion exceeds the selected output budget.", VerilogStatus.ResourceLimit);
             object TypeData(IrType type) => new { width = type.Width, signed = type.Signed, domain = type.Domain.ToString() };
             IEnumerable<IrStatement> StatementNodes(IEnumerable<IrStatement> body)
             { foreach (var statement in body) { yield return statement; foreach (var nested in StatementNodes(statement.WhenTrue)) yield return nested; foreach (var nested in StatementNodes(statement.WhenFalse)) yield return nested; } }
@@ -386,8 +391,8 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
                 processes = model.Processes.OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => new { p.Id, kind = p.Kind.ToString(), trigger = p.Trigger.ToString(), p.Clock, locals = p.Locals.OrderBy(l => l.Id, StringComparer.Ordinal).Select(l => new { l.Id, type = TypeData(l.Type) }), body = p.Body.Select(s => s.Id), statements = StatementNodes(p.Body).OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => new { s.Id, kind = s.Kind.ToString(), s.Value, s.Target, whenTrue = s.WhenTrue.Select(c => c.Id), whenFalse = s.WhenFalse.Select(c => c.Id) }) }),
                 connections = model.Connections.OrderBy(c => c.Id, StringComparer.Ordinal).Select(c => new { c.Id, c.From, c.To }), combinationalOrder = order
             };
-            var shape = m17 ? JsonSerializer.SerializeToElement(shapeData) :
-                CanonicalJson.Parse(JsonSerializer.Serialize(shapeData), ReferenceEquals(envelope, VerilogExportEnvelope.M32) ? envelope!.DocumentBytes : 1048576);
+            var shape = m17 || envelope?.Large == true ? JsonSerializer.SerializeToElement(shapeData) :
+                CanonicalJson.Parse(JsonSerializer.Serialize(shapeData), envelope?.Family == "m32" ? envelope!.DocumentBytes : 1048576);
             if (m16)
             {
                 Charge(memoryPlans.Count);
@@ -418,7 +423,7 @@ public sealed class VerilogAdmission : IVerilogModelAdmission
                 fields.Add("clockDomains", VerilogResolvedLogicWire.ClockCatalog(model)); fields.Add("processDomains", VerilogResolvedLogicWire.ProcessDomains(model));
                 fields.Add("resolutionCatalog", VerilogResolvedLogicWire.ResolutionCatalog(model)); fields.Add("boundaries", VerilogResolvedLogicWire.Boundaries(model));
                 shape = JsonSerializer.SerializeToElement(fields);
-                if (Encoding.UTF8.GetByteCount(CanonicalJson.Canonical(shape)) > envelope!.DocumentBytes) throw Error("PlanEncodingBudget", "Complete plan exceeds its selected document envelope.", VerilogStatus.ResourceLimit);
+                if (CanonicalJson.CountCanonicalUtf8(shape) > envelope!.DocumentBytes) throw Error("PlanEncodingBudget", "Complete plan exceeds its selected document envelope.", VerilogStatus.ResourceLimit);
             }
             var identity = m31 ? VerilogResolvedLogicWire.Identity(request.Data) : m30 ? VerilogClockedWire.Identity(request.Data) : m17 ? VerilogNativeWire.Identity(request.Data) : m16 ? VerilogMemoryWire.Identity(request.Data) : m15 ? VerilogStructuredWire.Identity(request.Data) : CanonicalJson.Parse(JsonSerializer.Serialize(new { model = expected, exporterImplementationHash = VerilogWire.ImplementationHash, configurationHash = CanonicalJson.Hash(request.Data.GetProperty("configuration")), parametersHash = CanonicalJson.Hash(request.Data.GetProperty("parameters")) }));
             Charge(0);

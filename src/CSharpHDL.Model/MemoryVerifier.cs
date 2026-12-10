@@ -31,7 +31,7 @@ namespace CSharpHDL.Model
             { findings.Add(new IrFinding("MissingMetadata", "M16 requires its complete memory and FIFO catalogs, including explicit empty groups.", model.Id, at)); return findings; }
             var l = memory.Limits; bool m17 = IrProfile.IsM17(model.Profile);
             if (!ValidLimits(l, m17))
-            { findings.Add(new IrFinding("InvalidConfiguration", "Memory limits must be finite and may only reduce the frozen M16 caps.", model.Id, at)); return findings; }
+            { findings.Add(new IrFinding("InvalidConfiguration", "Memory limits must stay within the finite admitted envelope.", model.Id, at)); return findings; }
             if (memory.Memories.Count > l.MaxMemories || (long)memory.ReadPorts.Count + memory.WritePorts.Count > l.MaxPorts ||
                 memory.ItemCount > l.MaxCatalogItems || memory.ProducerWork > l.MaxProducerWork || memory.WorkCount > l.MaxDecodedWork || memory.TextCharacters > l.MaxTextCharacters)
             { findings.Add(new IrFinding("ResourceLimit", "Memory catalogs exceed their effective declaration/port/record/producer/decoded/text budget.", model.Id, at)); return findings; }
@@ -80,15 +80,15 @@ namespace CSharpHDL.Model
             long sourceCharacters = 0;
             foreach (var source in model.Sources)
             { token.ThrowIfCancellationRequested(); sourceCharacters += Math.Max(0, source.Utf16Length); }
-            if (sourceCharacters > 16777216)
-            { findings.Add(new IrFinding("ResourceLimit", "M16 source catalog exceeds the frozen UTF-16 text cap.", model.Id, at)); return findings; }
+            if (sourceCharacters > (m17 ? NativeLimits.MaximumSourceCatalogCharacters : 16777216))
+            { findings.Add(new IrFinding("ResourceLimit", "Memory profile source catalog exceeds the absolute UTF-16 text cap.", model.Id, at)); return findings; }
             return findings;
         }
 
         private static bool ValidLimits(MemoryLimits l, bool m17) => l != null &&
-            l.MaxWordWidth > 0 && l.MaxWordWidth <= 32 && l.MaxMemoryDepth > 0 && l.MaxMemoryDepth <= 1024 && l.MaxFifoDepth > 0 && l.MaxFifoDepth <= 64 &&
-            l.MaxMemories >= 0 && l.MaxMemories <= 16 && l.MaxPorts >= 0 && l.MaxPorts <= 32 && l.MaxWordSlots >= 0 && l.MaxWordSlots <= 16384 &&
-            l.MaxMemoryBits >= 0 && l.MaxMemoryBits <= 262144 && l.MaxImageWords >= 0 && l.MaxImageWords <= 16384 && l.MaxImageBits >= 0 && l.MaxImageBits <= 262144 &&
+            l.MaxWordWidth > 0 && l.MaxWordWidth <= MemoryLimits.MaximumWordWidth && l.MaxMemoryDepth > 0 && l.MaxMemoryDepth <= MemoryLimits.MaximumDepth && l.MaxFifoDepth > 0 && l.MaxFifoDepth <= MemoryLimits.MaximumFifoDepth &&
+            l.MaxMemories >= 0 && l.MaxMemories <= 16 && l.MaxPorts >= 0 && l.MaxPorts <= 32 && l.MaxWordSlots >= 0 && l.MaxWordSlots <= MemoryLimits.MaximumWordSlots &&
+            l.MaxMemoryBits >= 0 && l.MaxMemoryBits <= MemoryLimits.MaximumBits && l.MaxImageWords >= 0 && l.MaxImageWords <= MemoryLimits.MaximumImageWords && l.MaxImageBits >= 0 && l.MaxImageBits <= MemoryLimits.MaximumBits &&
             l.MaxCatalogItems > 0 && l.MaxCatalogItems <= (m17 ? 1000000 : 100000) && l.MaxProducerWork > 0 && l.MaxProducerWork <= (m17 ? 1000000 : 100000) &&
             l.MaxDecodedWork > 0 && l.MaxDecodedWork <= (m17 ? 67108864 : 4194304) && l.MaxTextCharacters > 0 && l.MaxTextCharacters <= (m17 ? 67108864 : 4194304);
 

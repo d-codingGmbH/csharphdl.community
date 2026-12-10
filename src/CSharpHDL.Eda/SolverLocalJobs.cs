@@ -49,6 +49,9 @@ public sealed class SolverLocalJobs
     private const int MaxJobs = 16;
     private const int ParallelJobs = 2;
     private const long StoreBytes = 33_554_432;
+    internal const long IndexedStoreBytes = 100_663_296;
+    internal const int IndexedStorageBytes = 16_777_216;
+    internal const int IndexedMaximumSteps = 196_608;
     internal const int ScratchBytes = 262_144;
     private const int ControlBytes = 262_144;
     private static readonly UTF8Encoding Utf8 = new(false,true);
@@ -56,16 +59,21 @@ public sealed class SolverLocalJobs
     private readonly string scope;
     private readonly Guid owner;
     private readonly SolverWorkerBindings bindings;
+    private readonly bool indexed;
+    private long StoreBudget => indexed ? IndexedStoreBytes : StoreBytes;
 
     private sealed record StoreOwner(Guid OwnerId, string Scope);
     private sealed record Attempt(Guid OwnerId, string Scope, string KeyHash, long Reserve, SolverJobStatus Status,
         string InputName, string? OutputName, SolverJobLimits Limits);
 
-    public SolverLocalJobs(string root, Guid owner, SolverWorkerRoots roots)
+    public SolverLocalJobs(string root, Guid owner, SolverWorkerRoots roots) : this(root, owner, roots, false) { }
+
+    internal SolverLocalJobs(string root, Guid owner, SolverWorkerRoots roots, bool indexed)
     {
         if (owner == Guid.Empty || !Path.IsPathFullyQualified(root) || root.Any(char.IsControl)) throw Error("SolverJobOwner");
         this.root=Path.GetFullPath(root);
         this.owner=owner;
+        this.indexed=indexed;
         bindings=new(roots);
         scope=CanonicalJson.Hash(JsonSerializer.SerializeToElement(new { owner, root=this.root, bindings.ScopeSha256,
             profile=SolverWorkerBindings.ProfileSha256, guardian=EdaJobProcess.SolverGuardianHash },Json));
@@ -74,9 +82,12 @@ public sealed class SolverLocalJobs
     internal SolverWorkerPlan Plan(SolverWorkerKind worker, ReadOnlySpan<byte> input, string configurationSha256,
         SolverJobLimits limits)
     {
+        bool indexedTransient = indexed && worker == SolverWorkerKind.RunTransient;
         if (limits is not { WallTimeMs: >=25 and <=15_000, MemoryBytes: >=33_554_432 and <=536_870_912,
-            StorageBytes: >=1024 and <=1_048_576, OutputBytes: >=128 and <=65_536,
-            MaximumSteps: >=1 and <=4096, MaximumEvents: >=1 and <=4096, MaximumIterations: >=1 and <=16 })
+            StorageBytes: >=1024, OutputBytes: >=128 and <=65_536,
+            MaximumSteps: >=1, MaximumEvents: >=1 and <=4096, MaximumIterations: >=1 and <=16 } ||
+            limits.StorageBytes > (indexedTransient ? IndexedStorageBytes : 1_048_576) ||
+            limits.MaximumSteps > (indexedTransient ? IndexedMaximumSteps : 4096))
             throw Error("SolverJobLimits");
         if (!SolverWorkerBindings.IsSha256(configurationSha256) || input.IsEmpty || input.Length > limits.StorageBytes / 2)
             throw Error("SolverInputBinding");
@@ -116,7 +127,7 @@ public sealed class SolverLocalJobs
                 return existing.Status;
             }
             long reserve=plan.Limits.StorageBytes + plan.Limits.OutputBytes + ScratchBytes + ControlBytes;
-            if (entries.Length>=MaxJobs || entries.Sum(item=>item.Reserve)+reserve>StoreBytes) throw Error("SolverStoreReserve");
+            if (entries.Length>=MaxJobs || entries.Sum(item=>item.Reserve)+reserve>StoreBudget) throw Error("SolverStoreReserve");
             if (entries.Count(item=>IsActive(item.Status))>=ParallelJobs) throw Error("SolverParallelLimit");
             token.ThrowIfCancellationRequested();
             Directory.CreateDirectory(directory);
@@ -204,7 +215,7 @@ public sealed class SolverLocalJobs
             using var session=ExclusiveOrNull(Path.Combine(directory,".session"));
             if (lease is null || session is null) throw Error("SolverAttemptActive");
             string work=Path.Combine(directory,"work"), scratch=Path.Combine(directory,"scratch");
-            if (Directory.Exists(work)) _=Scan(work,Roster(row.InputName,row.OutputName),2_097_152,false);
+            if (Directory.Exists(work)) _=Scan(work,Roster(row.InputName,row.OutputName),Math.Max(2_097_152,row.Limits.StorageBytes),false);
             if (Directory.Exists(scratch)) Ecp5JobScratch.Check(scratch,ScratchBytes);
             // Withdraw capture authority before removing any bytes. A repeated cleanup is safe after interruption.
             row=row with {Status=row.Status with {Artifacts=[]}};
@@ -236,6 +247,25 @@ public sealed class SolverLocalJobs
         }
     }
 
+    internal FileStream OpenTransientCapture(string key, CancellationToken token)
+    {
+        string hash=KeyHash(key);
+        using var gate=Gate(create:false);
+        var row=ReadAttempt(hash);
+        var artifact=row.Status.Artifacts.SingleOrDefault(item=>item.LogicalPath=="electrical.tsv");
+        if (row.Status is not {Lifecycle:"Completed",Worker:SolverWorkerKind.RunTransient} || artifact is null)
+            throw Error("SolverCaptureUnavailable");
+        var stream=OpenBounded(Path.Combine(AttemptPath(hash),"work",artifact.LogicalPath),row.Limits.StorageBytes);
+        try
+        {
+            if (stream.Length!=artifact.Bytes || Hash(stream,row.Limits.StorageBytes,token)!=artifact.Sha256)
+                throw Error("SolverCaptureChanged");
+            stream.Position=0;
+            return stream;
+        }
+        catch { stream.Dispose(); throw; }
+    }
+
     private Task<EdaJobProcessExit> Execute(SolverWorkerPlan plan,string directory,CancellationToken cancel)
     {
         string work=Path.Combine(directory,"work"), control=Path.Combine(directory,"control"), scratch=Path.Combine(directory,"scratch");
@@ -260,8 +290,11 @@ public sealed class SolverLocalJobs
             {
                 var output=Scan(Path.Combine(directory,"work"),Roster(plan.InputName,plan.OutputName),plan.Limits.StorageBytes,true);
                 if (output.Single(item=>item.LogicalPath==plan.InputName).Sha256!=plan.InputSha256) throw Error("SolverInputChanged");
-                if (plan.Worker==SolverWorkerKind.RunTransient && LineCount(Read(Path.Combine(directory,"work",plan.OutputName!),
-                    plan.Limits.StorageBytes))>plan.Limits.MaximumSteps+1) throw Error("SolverStepLimit");
+                if (plan.Worker==SolverWorkerKind.RunTransient)
+                {
+                    using var data=OpenBounded(Path.Combine(directory,"work",plan.OutputName!),plan.Limits.StorageBytes);
+                    if (TooManyLines(data,plan.Limits.MaximumSteps+1)) throw Error("SolverStepLimit");
+                }
                 if (plan.Worker==SolverWorkerKind.RunHdl && LineCount(result!.Output)>plan.Limits.MaximumEvents)
                     throw Error("SolverEventLimit");
                 artifacts=output.Where(item=>item.LogicalPath==plan.OutputName).ToArray();
@@ -348,7 +381,7 @@ public sealed class SolverLocalJobs
     private Attempt ReadAttempt(string hash)
     {
         var row=ReadWrapped<Attempt>(Path.Combine(AttemptPath(hash),"attempt.json"));
-        if (row.KeyHash!=hash || row.OwnerId!=owner || row.Scope!=scope || row.Reserve is <ControlBytes or >StoreBytes)
+        if (row.KeyHash!=hash || row.OwnerId!=owner || row.Scope!=scope || row.Reserve<ControlBytes || row.Reserve>StoreBudget)
             throw Error("SolverForeignAttempt");
         return row;
     }
@@ -363,6 +396,19 @@ public sealed class SolverLocalJobs
         int lines=data.Length>0 && data[^1]!='\n' ? 1 : 0;
         foreach (byte value in data) if (value=='\n') lines++;
         return lines;
+    }
+
+    private static bool TooManyLines(Stream data, int maximum)
+    {
+        var buffer=new byte[32768];
+        int lines=0, read, last=-1;
+        while ((read=data.Read(buffer))!=0)
+        {
+            last=buffer[read-1];
+            for (int i=0;i<read;i++)
+                if (buffer[i]=='\n' && ++lines>maximum) return true;
+        }
+        return lines+(last>=0 && last!='\n'?1:0)>maximum;
     }
 
     private static FileStream? ExclusiveOrNull(string path)

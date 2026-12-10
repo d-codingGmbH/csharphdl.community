@@ -11,6 +11,7 @@ public static partial class VhdlNativeWire
 {
     public const string Profile = "m17-expanded-vhdl-v4";
     public static string ImplementationHash { get; } = IrIdentity.Hash("m17-expanded-vhdl-v4\n" + VhdlWire.ImplementationHash + "\n" + IrProfile.M17.ContractHash);
+    private const int LargeMapMaximumBytes = 64 * 1024 * 1024;
     private static readonly string[] Names = ["chdl.vhdl.request.v4", "chdl.vhdl.map.v4", "chdl.vhdl.manifest.v4", "chdl.vhdl.report.v4", "chdl.vhdl.plan.v4"];
     public static IReadOnlyList<string> SchemaNames { get; } = Array.AsReadOnly(Names);
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -24,6 +25,26 @@ public static partial class VhdlNativeWire
         fields["maxLoweringMilliseconds"] = 0;
         return JsonSerializer.SerializeToElement(fields, JsonOptions);
     }
+    private static JsonElement ModelLimits(HardwareModel model, bool largeMap = false)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        largeMap |= model.RegisterMetadata?.Limits.MaxBanks > 4;
+        int instances = model.Instances.Count;
+        int depth = model.Instances.Select(i => i.Instance.Count(c => c == '/') + 1).DefaultIfEmpty().Max();
+        int processes = model.Processes.Count;
+        if (!largeMap && instances <= Limits.GetProperty("maxInstances").GetInt32() &&
+            depth <= Limits.GetProperty("maxInstanceDepth").GetInt32() &&
+            processes <= Limits.GetProperty("maxProcesses").GetInt32())
+            return Limits;
+
+        var fields = Limits.EnumerateObject().ToDictionary(p => p.Name, p => (object)p.Value, StringComparer.Ordinal);
+        fields["maxInstances"] = Math.Max(instances, Limits.GetProperty("maxInstances").GetInt32());
+        fields["maxInstanceDepth"] = Math.Max(depth, Limits.GetProperty("maxInstanceDepth").GetInt32());
+        fields["maxProcesses"] = Math.Max(processes, Limits.GetProperty("maxProcesses").GetInt32());
+        if (largeMap) fields["maxMapBytes"] = LargeMapMaximumBytes;
+        return JsonSerializer.SerializeToElement(fields, JsonOptions);
+    }
+
     private static JsonElement Seal(JsonElement payload)
     {
         if (payload.ValueKind != JsonValueKind.Object || payload.TryGetProperty("recordIntegrity", out _)) throw Error("Integrity", "Unsealed object required.");
@@ -33,10 +54,14 @@ public static partial class VhdlNativeWire
         _ = Size(sealedValue, Cap(Schema(payload)), default); return sealedValue;
     }
 
+    /// <summary>Requests a complete M17 export with a larger source-map byte envelope.</summary>
+    public static VhdlDocument RequestLargeMap(HardwareModel model, bool sourceComments = true)
+        => Request(model, sourceComments, ModelLimits(model, largeMap: true));
+
     public static VhdlDocument Request(HardwareModel model, bool sourceComments = true, JsonElement? limits = null)
     {
         var configuration = new { profile = Profile, dialect = "IEEE1076-2008", clockStrategy = "exact-event-last-value-v1",
-            layout = "ReadableFlattened", sourceComments, initialization = "SourceOrUnknown", limits = limits ?? Limits,
+            layout = "ReadableFlattened", sourceComments, initialization = "SourceOrUnknown", limits = limits ?? ModelLimits(model),
             domainProfile = "m09-native-01xz-v1", observationProfile = "m09-vhdl-observation-v1", libraryPolicy = "selected-fresh-work-v1" };
         return Create(new { schema = Names[0], operation = "export", resourceId = "m17-expanded", model = ModelIdentity(model),
             exporterImplementationHash = ImplementationHash, configuration, parameters = new { }, artifactId = (string?)null,
@@ -48,7 +73,7 @@ public static partial class VhdlNativeWire
         {
             Native(model, cancellationToken); var canonical = CanonicalIr.Serialize(model, cancellationToken);
             if (Encoding.UTF8.GetByteCount(canonical) > 16777216) throw Error("ModelBytes", "Native canonical artifact exceeds the M17 backend cap.", VhdlStatus.ResourceLimit);
-            SelectedModel(model, canonical, Limits, cancellationToken);
+            SelectedModel(model, canonical, ModelLimits(model), cancellationToken);
             return JsonSerializer.SerializeToElement(new { modelId = model.Id, contentHash = IrIdentity.Hash(canonical),
                 sourceCatalogHash = CanonicalJson.Hash(Sources(model)), nativeConfigurationHash = model.ConfigurationHash,
                 schemaVersion = model.Profile.Schema, profile = model.Profile.Id, semantics = model.Profile.Semantics, nativeRules = model.Profile.NativeRules,
@@ -62,9 +87,9 @@ public static partial class VhdlNativeWire
             configurationHash = CanonicalJson.Hash(request.GetProperty("configuration")), parametersHash = CanonicalJson.Hash(request.GetProperty("parameters")) }, JsonOptions);
 
     public static VhdlDocument Parse(string json, CancellationToken cancellationToken = default)
-        => Boundary(() => { Check(cancellationToken); var value = CanonicalJson.Parse(json, 16777216); RawSize(value, Encoding.UTF8.GetByteCount(json)); return Validate(value, cancellationToken); });
+        => Boundary(() => { Check(cancellationToken); var value = CanonicalJson.Parse(json, LargeMapMaximumBytes); RawSize(value, Encoding.UTF8.GetByteCount(json)); return Validate(value, cancellationToken); });
     public static VhdlDocument Parse(ReadOnlyMemory<byte> json, CancellationToken cancellationToken = default)
-        => Boundary(() => { Check(cancellationToken); var value = CanonicalJson.Parse(json, 16777216); RawSize(value, json.Length); return Validate(value, cancellationToken); });
+        => Boundary(() => { Check(cancellationToken); var value = CanonicalJson.Parse(json, LargeMapMaximumBytes); RawSize(value, json.Length); return Validate(value, cancellationToken); });
     // Structured construction owns a new serialized value. Prove canonical
     // size before making its normalized copy; never copy an external DOM's
     // unbounded original whitespace via GetRawText.
@@ -120,7 +145,14 @@ public static partial class VhdlNativeWire
         {
             if (cap.Name == "maxLoweringMilliseconds")
                 Number(limits, cap.Name, 0, VhdlWire.Limits.GetProperty(cap.Name).GetInt32());
-            else if (cap.Value.ValueKind == JsonValueKind.Number) Number(limits, cap.Name, 1, cap.Value.GetInt32());
+            else if (cap.Value.ValueKind == JsonValueKind.Number)
+                Number(limits, cap.Name, 1, cap.Name switch
+                {
+                    "maxInstances" or "maxProcesses" => Limits.GetProperty("maxModelElements").GetInt32(),
+                    "maxInstanceDepth" => StructuredLimits.M17MaximumHierarchyDepth,
+                    "maxMapBytes" => LargeMapMaximumBytes,
+                    _ => cap.Value.GetInt32()
+                });
             else { string text = Text(limits, cap.Name, 39); var bound = VhdlTime.Parse(text); if (bound.Femtoseconds == 0 || bound.CompareTo(VhdlTime.Parse(cap.Value.GetString()!)) > 0) throw Error("Limits", "Caller limits may only reduce finite backend caps.", VhdlStatus.ResourceLimit); }
         }
         if (Number(limits, "maxInputEvents") < Number(limits, "maxInputBatches") || Number(limits, "maxOperationMilliseconds") < Number(limits, "maxCompileMilliseconds") ||
@@ -158,15 +190,24 @@ public static partial class VhdlNativeWire
     { if (!value.TryGetProperty(field, out var a) || a.ValueKind != JsonValueKind.Array) throw Error("Schema", "Array required."); if (a.GetArrayLength() > max) throw Error("ResourceLimit", "Array exceeds its finite cap.", VhdlStatus.ResourceLimit); return a; }
     internal static void Check(CancellationToken token) { if (token.IsCancellationRequested) throw Error("Canceled", "Vhdl data operation canceled.", VhdlStatus.Canceled); }
     internal static VhdlContractException Error(string code, string message, VhdlStatus status = VhdlStatus.InvalidRequest) => new(code, message, status);
+    internal static VhdlContractException VerificationFailure(InvalidIrException error)
+    {
+        var finding = error.Findings.FirstOrDefault();
+        var status = error.Findings.Any(f => f.Code == "ResourceLimit") ? VhdlStatus.ResourceLimit : VhdlStatus.RejectedModel;
+        string code = finding?.Code ?? "NativeIR";
+        string detail = finding?.FormatDiagnostic(code, status.ToString()) ?? $"{code} ({status})";
+        return Error(code, "Native catalog verification rejected export data. " + detail, status);
+    }
+
     private static T Boundary<T>(Func<T> operation)
     {
         try { return operation(); }
         catch (ProtocolContractException e) { throw Error(e.Code, e.Message, e.Code == "PayloadLimit" ? VhdlStatus.ResourceLimit : e.Code == "Integrity" ? VhdlStatus.IntegrityMismatch : VhdlStatus.InvalidRequest); }
-        catch (InvalidIrException e) { throw Error(e.Findings.FirstOrDefault()?.Code ?? "NativeIR", "Native catalog verification rejected export data.", e.Findings.Any(f => f.Code == "ResourceLimit") ? VhdlStatus.ResourceLimit : VhdlStatus.RejectedModel); }
+        catch (InvalidIrException e) { throw VerificationFailure(e); }
         catch (OperationCanceledException) { throw Error("Canceled", "Vhdl data operation canceled.", VhdlStatus.Canceled); }
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException or OverflowException or JsonException) { throw Error("Schema", "Malformed closed Vhdl data."); }
     }
-    private static int Cap(string schema) => schema switch { "chdl.vhdl.map.v4" or "chdl.vhdl.plan.v4" => 16777216, "chdl.vhdl.report.v4" => 131072, _ => 65536 };
+    private static int Cap(string schema) => schema switch { "chdl.vhdl.map.v4" => LargeMapMaximumBytes, "chdl.vhdl.plan.v4" => 16777216, "chdl.vhdl.report.v4" => 131072, _ => 65536 };
     private static void RawSize(JsonElement value, int bytes)
     {
         string schema = Schema(value); if (!Names.Contains(schema, StringComparer.Ordinal)) return;

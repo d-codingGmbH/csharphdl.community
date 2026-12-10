@@ -54,10 +54,18 @@ namespace CSharpHDL.Compiler
             if (descriptor.Name.Length < 1 || descriptor.Name.Length > 4096 ||
                 descriptor.FrontendVersion != "m17-frontend-v1" || !Hash(descriptor.ContentHash))
                 throw Failure("StaleSource", "The descriptor envelope is not the exact current M17 source profile.");
-            var selected = options ?? new ElaborationOptions(profile: IrProfile.M17.Id);
+            var selected = options ?? ElaborationOptions.ForProject(null, IrProfile.M17.Id);
             if (!selected.IsM17)
                 throw Failure("UnsupportedProfile", "Current M17 source revalidation requires the exact M17 selection.");
-            var result = CompilationFrontend.Analyze(originals, selected, token);
+            return FromCatalog(CompilationFrontend.Analyze(originals, selected, token), descriptor.Name, descriptor.ContentHash, descriptor.CanonicalIr, token);
+        }
+
+        /// <summary>Bind the selected current model to a hash read from a compiled catalog.</summary>
+        public static NativeCurrentSources FromCatalog(FrontendCompilation result, string name, string hash, CancellationToken token = default(CancellationToken))
+            => FromCatalog(result, name, hash, null, token);
+
+        private static NativeCurrentSources FromCatalog(FrontendCompilation result, string name, string hash, string canonicalIr, CancellationToken token)
+        {
             if (!result.Success)
             {
                 if (result.Findings.Count > 256)
@@ -66,7 +74,7 @@ namespace CSharpHDL.Compiler
                     throw new InvalidIrException(result.Findings.Select(f => new IrFinding(f.Code, f.Message, "", f.Source)).ToArray());
                 throw Failure("StaleSource", "Current original C# did not produce a valid complete M17 model.");
             }
-            var candidates = result.Models.Where(m => m.Name == descriptor.Name).ToArray();
+            var candidates = result.Models.Where(m => m.Name == name).ToArray();
             if (candidates.Length != 1 || !IrProfile.IsM17(candidates[0].Model.Profile))
                 throw Failure("StaleSource", "The descriptor root is absent from the current original compilation.");
             var model = candidates[0].Model;
@@ -74,8 +82,8 @@ namespace CSharpHDL.Compiler
             token.ThrowIfCancellationRequested();
             var contentHash = IrIdentity.Hash(canonical);
             token.ThrowIfCancellationRequested();
-            if (!string.Equals(canonical, descriptor.CanonicalIr, StringComparison.Ordinal) ||
-                !string.Equals(contentHash, descriptor.ContentHash, StringComparison.Ordinal))
+            if ((canonicalIr != null && !string.Equals(canonical, canonicalIr, StringComparison.Ordinal)) ||
+                !string.Equals(contentHash, hash, StringComparison.Ordinal))
                 throw Failure("StaleSource", "Current original declarations, configuration or generated artifacts differ from the descriptor.",
                     model.Instances.FirstOrDefault(i => i.Instance == model.Root)?.Source);
             return new NativeCurrentSources(model, contentHash, result.GeneratedSources, token);

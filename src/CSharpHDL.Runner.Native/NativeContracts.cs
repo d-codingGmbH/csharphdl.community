@@ -61,6 +61,6 @@ public static class NativeConsumerLimits
     public const int RequestBytes=65536,NativeArtifactBytes=16777216,MapBytes=16777216,ArchiveBytes=1048576,
         ResponseBytes=131072,ContextBytes=65536,ReceiptBytes=32768,Frames=2048,Samples=32768,Signals=512,QuerySignals=32,
         QueryRecords=256,Work=10000000,OperationMilliseconds=30000,SourceExcerptUtf16=512,RetainedRuns=16,StoreBytes=67108864,
-        CombinedElements=65536,Width=4096,Instances=64,HierarchyDepth=16,Storage=8192,Processes=256,ExpressionDepth=64,
+        CombinedElements=65536,Width=4096,Instances=1024,HierarchyDepth=16,Storage=8192,Processes=1024,ExpressionDepth=64,
         MaximumClockEdges=8192;
 }

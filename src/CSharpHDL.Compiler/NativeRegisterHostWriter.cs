@@ -26,20 +26,39 @@ namespace CSharpHDL.Compiler
         {
             var text = new SourceText(token); Open(text, bank);
             text.Line("public sealed class RegisterAccessors {");
-            text.Line("public const string ContractSha256 = \"" + bank.ContractSha256 + "\";");
+            bool shared = bank.SharedContractHashes != null;
+            if (!shared) text.Line("public const string ContractSha256 = \"" + bank.ContractSha256 + "\";");
             text.Line("private readonly global::CSharpHDL.IRegisterTransport __transport;");
-            text.Line("public RegisterAccessors(global::CSharpHDL.IRegisterTransport transport) { if (transport == null) throw new global::System.ArgumentNullException(nameof(transport)); __transport = transport; }");
+            if (!shared)
+                text.Line("public RegisterAccessors(global::CSharpHDL.IRegisterTransport transport) { if (transport == null) throw new global::System.ArgumentNullException(nameof(transport)); __transport = transport; }");
+            else
+            {
+                text.Line("public string ContractSha256 { get; }");
+                text.Line("public RegisterAccessors(global::CSharpHDL.IRegisterTransport transport, string contractSha256) {");
+                text.Line("if (transport == null) throw new global::System.ArgumentNullException(nameof(transport));");
+                text.Line("switch (contractSha256) {");
+                foreach (string hash in bank.SharedContractHashes)
+                    text.Line("case \"" + hash + "\":");
+                text.Line("break; default: throw new global::System.ArgumentException(\"UnknownRegisterContract\",nameof(contractSha256)); }");
+                text.Line("__transport = transport; ContractSha256 = contractSha256; }");
+            }
             text.Line("public async global::System.Threading.Tasks.Task CheckContractAsync(global::System.Threading.CancellationToken token = default(global::System.Threading.CancellationToken)) {");
             text.Line("token.ThrowIfCancellationRequested(); using (var operation = global::CSharpHDL.RegisterTransportOperations.Enter(__transport)) { await __CheckContractCoreAsync(operation,token).ConfigureAwait(false); } }");
-            text.Line("private static async global::System.Threading.Tasks.Task __CheckContractCoreAsync(global::CSharpHDL.IRegisterTransport operation, global::System.Threading.CancellationToken token) {");
+            text.Line("private " + (shared ? "" : "static ") + "async global::System.Threading.Tasks.Task __CheckContractCoreAsync(global::CSharpHDL.IRegisterTransport operation, global::System.Threading.CancellationToken token) {");
             for (int i = 0; i < 8; i++)
             {
-                uint value = 0;
-                for (int j = 0; j < 4; j++) value |= uint.Parse(bank.ContractSha256.Substring(i * 8 + j * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) << (8 * j);
-                text.Line("token.ThrowIfCancellationRequested(); var word" + i + " = await operation.TransactAsync(new global::CSharpHDL.RegisterRequest(" + (4 * i).ToString(CultureInfo.InvariantCulture) + ",false,0U,0),token).ConfigureAwait(false);");
-                text.Line("if (word" + i + ".Error || word" + i + ".ReadData != " + value.ToString(CultureInfo.InvariantCulture) + "U) throw new global::System.InvalidOperationException(\"RegisterContractMismatch\");");
+                string index = i.ToString(CultureInfo.InvariantCulture);
+                text.Line("token.ThrowIfCancellationRequested(); var word" + index + " = await operation.TransactAsync(new global::CSharpHDL.RegisterRequest(" + (4 * i).ToString(CultureInfo.InvariantCulture) + ",false,0U,0),token).ConfigureAwait(false);");
+                string word = shared ? "__ContractWord(" + index + ")" : bank.ContractWord(i).ToString(CultureInfo.InvariantCulture) + "U";
+                text.Line("if (word" + index + ".Error || word" + index + ".ReadData != " + word + ") throw new global::System.InvalidOperationException(\"RegisterContractMismatch\");");
             }
             text.Line("}");
+            if (shared)
+            {
+                text.Line("private uint __ContractWord(int index) { uint value = 0;");
+                text.Line("for (int i = 0; i < 4; i++) value |= uint.Parse(ContractSha256.Substring(index * 8 + i * 2, 2), global::System.Globalization.NumberStyles.HexNumber, global::System.Globalization.CultureInfo.InvariantCulture) << (8 * i);");
+                text.Line("return value; }");
+            }
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var word in bank.Words)
             {
@@ -66,8 +85,17 @@ namespace CSharpHDL.Compiler
         {
             var text = new SourceText(token);
             text.Line("# Register declaration contract"); text.Line("");
-            text.Line("Bank: `" + bank.ClosedTypeKey + "`; instance: `" + bank.InstancePath + "`.");
-            text.Line("Declaration contract SHA256: `" + bank.ContractSha256 + "`.");
+            if (bank.SharedContractHashes == null)
+            {
+                text.Line("Bank: `" + bank.ClosedTypeKey + "`; instance: `" + bank.InstancePath + "`.");
+                text.Line("Declaration contract SHA256: `" + bank.ContractSha256 + "`.");
+            }
+            else
+            {
+                text.Line("Shared bank definition: `" + bank.DefinitionTypeKey + "`.");
+                text.Line("The host accessor requires the concrete instance's digest from the native register contract catalog.");
+                foreach (string hash in bank.SharedContractHashes) text.Line("- `" + hash + "`");
+            }
             text.Line("Profile: `m17-v1`; bus: `r1-reg32-v1`; data32, byte addresses, four little-endian strobes, one pending response and II2.");
             text.Line("Requests are accepted before the edge; response payload is held after acceptance until ResponseReady. Reads snapshot old state. Reset cancels pending responses.");
             text.Line(""); text.Line("| Offset | Declaration | Access | Reset | Write mask | Maximum |");

@@ -71,8 +71,9 @@ internal sealed class SolverRunStore
         using (var stop = CancellationTokenSource.CreateLinkedTokenSource(token))
         {
             SolverCouplingResult result;
-            var engine = new SolverCoupling(new(FileAt("workers"), registration.Owner, registration.Roots));
-            var running = engine.RunAsync(plan.Circuit, RunKey, stop.Token);
+            var engine = new SolverCoupling(new(FileAt("workers"), registration.Owner, registration.Roots, plan.Indexed));
+            var running = plan.Indexed ? engine.RunIndexedAsync(plan.Circuit, RunKey, root, stop.Token) :
+                engine.RunAsync(plan.Circuit, RunKey, stop.Token);
             try
             {
                 while (!running.IsCompleted)
@@ -89,10 +90,14 @@ internal sealed class SolverRunStore
             var status = accepted with
             {
                 Lifecycle = result.Lifecycle, Domain = result.Domain, Convergence = result.Convergence, Code = result.Code,
-                Diagnostics = Encode(result.Iterations.Select(row => new
+                Diagnostics = plan.Indexed ? Encode(result.Iterations.Select(row => new
                 {
                     row.Number, row.ElectricalSha256, row.DigitalSha256, row.Crossings, row.Workers,
-                    rowCount = row.Electrical.Count, eventCount = row.Digital.Count
+                    rowCount = row.ElectricalRowCount, eventCount = row.Digital.Count, row.Indexed
+                })) : Encode(result.Iterations.Select(row => new
+                {
+                    row.Number, row.ElectricalSha256, row.DigitalSha256, row.Crossings, row.Workers,
+                    rowCount = row.ElectricalRowCount, eventCount = row.Digital.Count
                 }))
             };
             using (Gate(create: false))
@@ -116,6 +121,8 @@ internal sealed class SolverRunStore
         if (EdaJobFiles.Hash(raw) != publication.ProvenanceSha256)
             throw EdaJobFiles.Error("SolverProvenanceChanged");
         var provenance = CanonicalJson.Parse(raw, MaximumProvenanceBytes);
+        if (publication.Artifact.Schema == SolverIndexedTrace.PublicationSchema)
+            return SolverIndexedTrace.Query(root, planHash, publication, provenance, requestFile, token);
         foreach (var original in provenance.GetProperty("observations").EnumerateArray())
         {
             byte[] capture = EdaJobFiles.Read(FileAt(original.GetProperty("path").GetString()!), 1_048_576);
@@ -141,7 +148,8 @@ internal sealed class SolverRunStore
             return status with { Verification = "Failed", Code = "SolverGoalFailed" };
         try
         {
-            var publication = SolverRunTrace.Publish(root, plan, capture, token);
+            var publication = plan.Indexed ? SolverIndexedTrace.Publish(root, plan, capture, token) :
+                SolverRunTrace.Publish(root, plan, capture, token);
             return status with { Verification = "Verified", Code = "SolverGoalVerified", Publication = publication };
         }
         catch (OperationCanceledException) { return status with { Lifecycle = "Cancelled", Code = "Cancelled" }; }

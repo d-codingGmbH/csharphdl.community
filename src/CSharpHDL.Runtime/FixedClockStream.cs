@@ -218,7 +218,8 @@ public sealed class FixedClockStream:IDisposable
             d.Processes.Count>Math.Min(l.MaxDiagnostics,256)||d.ChangedSignals.Count>Math.Min(l.MaxDiagnostics,256)||d.Sources.Count>Math.Min(l.MaxDiagnostics,256))
             d=new RuntimeDiagnostic(RuntimeFailure.ResourceLimit,"",code:"DiagnosticBudget");
         var located=new RuntimeDiagnostic(d.Failure,d.Message,d.Time??time,d.Delta,d.Budget,d.Processes,d.ChangedSignals,d.Sources,
-            d.Instance??Model.Model.Root,d.Code,d.Findings,Model.ModelId,d.ElementId,d.Phase??Phase,d.BoundaryFailure);
+            d.Instance??Model.Model.Root,d.Code,d.Findings,Model.ModelId,d.ElementId,d.Phase??Phase,d.BoundaryFailure)
+            { SettlingSummary = d.SettlingSummary };
         Volatile.Write(ref failure,located);At(time,null);SetState(d.Failure==RuntimeFailure.Canceled?RuntimeSessionState.Canceled:RuntimeSessionState.Failed);
         return new RuntimeException(located);
     }

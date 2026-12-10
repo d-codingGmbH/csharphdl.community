@@ -14,6 +14,8 @@ internal static class Program
         public required ServiceHeadlessOptions Host { get; init; }
         public string? R1SourceRoot { get; init; }
     }
+    private sealed record VcdImport(string Input, string ExpectedHash, string Output, bool AcknowledgeLoss);
+    private sealed record VcdExport(ServiceTraceIndexOptions Index, ServiceTraceWindowRequest Window, string Origin, string Output, bool AcknowledgeLoss);
     private static readonly JsonSerializerOptions Json = new()
     { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -22,8 +24,8 @@ internal static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        if (args.Length != 2 || args[0] != "--config")
-        { Console.Error.WriteLine("Use --config TRUSTED_HOST_CONFIG.json; send shared v1 NDJSON requests on stdin."); return 2; }
+        if (args.Length != 2 || args[0] is not ("--config" or "--vcd-import" or "--vcd-export"))
+        { Console.Error.WriteLine("Use --config TRUSTED_HOST_CONFIG.json for NDJSON requests, or --vcd-import / --vcd-export with a trusted file configuration."); return 2; }
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
         using var input = new BufferedStream(Console.OpenStandardInput(), 8192); using var output = Console.OpenStandardOutput();
@@ -31,6 +33,23 @@ internal static class Program
         {
             string path = Path.GetFullPath(args[1]); TraceFileBoundary.RejectLinks(path);
             byte[] config = ReadConfiguration(path); _ = CanonicalJson.Parse(config, RequestLimit);
+            if (args[0] != "--config")
+            {
+                ServiceVcdFileReceipt receipt;
+                if (args[0] == "--vcd-import")
+                {
+                    var import = JsonSerializer.Deserialize<VcdImport>(config, Json) ?? throw ServiceWire.Error("VcdConfiguration", "A trusted file import configuration is required.");
+                    receipt = ServiceVcd.ImportFile(import.Input, import.ExpectedHash, import.Output, import.AcknowledgeLoss, stop.Token);
+                }
+                else
+                {
+                    var export = JsonSerializer.Deserialize<VcdExport>(config, Json) ?? throw ServiceWire.Error("VcdConfiguration", "A trusted file export configuration is required.");
+                    using var index = ServiceTraceIndex.Open(export.Index);
+                    receipt = ServiceVcd.ExportFile(index, export.Window, export.Origin, export.Output, export.AcknowledgeLoss, stop.Token);
+                }
+                await Write(output, JsonSerializer.Serialize(new { schema = "chdl.services.vcd-file-receipt.v1", receipt }, Json), stop.Token);
+                return 0;
+            }
             var options = JsonSerializer.Deserialize<Configuration>(config, Json)
                 ?? throw ServiceWire.Error("HostConfiguration", "A trusted complete host configuration is required.");
             using var current = options.R1SourceRoot == null ? null : OpenR1(options.R1SourceRoot, stop.Token);

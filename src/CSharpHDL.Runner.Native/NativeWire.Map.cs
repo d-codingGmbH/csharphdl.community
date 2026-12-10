@@ -49,7 +49,7 @@ public static partial class NativeWire
         if (!IrProfile.IsM17(model.Profile) || model.Metadata is null || model.MemoryMetadata is null || model.RegisterMetadata is null)
             throw Error("UnsupportedProfile", "The additive adapter requires the exact M17 native tuple and catalogs.", TraceOperationResult.Unsupported);
         if (model.Storage.Count > NativeConsumerLimits.Storage || model.Storage.Any(s => s.Type.Width > NativeConsumerLimits.Width) ||
-            model.Sources.Count > 64 || model.Instances.Count > NativeConsumerLimits.Instances || model.Processes.Count > NativeConsumerLimits.Processes ||
+            model.Sources.Count > model.RegisterMetadata.Limits.MaxSourceFiles || model.Instances.Count > NativeConsumerLimits.Instances || model.Processes.Count > NativeConsumerLimits.Processes ||
             model.Instances.Any(i => i.Instance.Substring(model.Root.Length).Count(c => c == '/') + 1 > NativeConsumerLimits.HierarchyDepth))
             throw Error("ResourceLimit", "Native topology exceeds the finite M17 consumer boundary.", TraceOperationResult.ResourceLimit);
         var work = new WireWork(token); work.Add(model.Metadata.WorkCount); work.Add(model.MemoryMetadata.WorkCount); work.Add(model.RegisterMetadata.WorkCount);

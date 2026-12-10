@@ -60,19 +60,21 @@ public sealed class VerilogDocument
     public JsonElement Data { get; }
     public string Identity { get; }
     public string Json => CanonicalJson.Canonical(Data);
-    public string GenerateOriginAvailability => Schema is "chdl.verilog.map.v2" or "chdl.verilog.map.v3" or "chdl.verilog.map.v4" or "chdl.verilog.m30.map.v1" or "chdl.verilog.m31.map.v1" or "chdl.verilog.m32.map.v1" ? "Available" : "Unavailable";
+    public void WriteTo(Stream output) => CanonicalJson.WriteCanonicalUtf8(Data, output);
+    public string GenerateOriginAvailability => Schema is "chdl.verilog.map.v2" or "chdl.verilog.map.v3" or "chdl.verilog.map.v4" or "chdl.verilog.m30.map.v1" or "chdl.verilog.m31.map.v1" or "chdl.verilog.m32.map.v1" or VerilogCompositionWire.LargeMapSchema ? "Available" : "Unavailable";
 }
 
 /// <summary>Pure emitted bytes; no filesystem path resolution, process launch or publication.</summary>
 public sealed class GeneratedVerilogFile
 {
     private readonly byte[] bytes;
-    public GeneratedVerilogFile(string path, ReadOnlySpan<byte> content) : this(path, content, false) { }
-    public static GeneratedVerilogFile ForM17(string path, ReadOnlySpan<byte> content) => new(path, content, true);
-    private GeneratedVerilogFile(string path, ReadOnlySpan<byte> content, bool m17)
+    public GeneratedVerilogFile(string path, ReadOnlySpan<byte> content) : this(path, content, 1048576) { }
+    public static GeneratedVerilogFile ForM17(string path, ReadOnlySpan<byte> content) => new(path, content, 4194304);
+    internal static GeneratedVerilogFile ForLargeComposition(string path, ReadOnlySpan<byte> content) => new(path, content, 50331648);
+    private GeneratedVerilogFile(string path, ReadOnlySpan<byte> content, int maximumBytes)
     {
         VerilogWire.CheckPath(path);
-        if (!path.EndsWith(".v", StringComparison.Ordinal) || (content.Length < 1 || content.Length > (m17 ? 4194304 : 1048576)) ||
+        if (!path.EndsWith(".v", StringComparison.Ordinal) || (content.Length < 1 || content.Length > maximumBytes) ||
             content.IndexOf((byte)0) >= 0)
             throw new VerilogContractException("GeneratedFile", "Bounded nonempty .v payload required.");
         try { _ = new UTF8Encoding(false, true).GetCharCount(content); }
@@ -109,7 +111,7 @@ public sealed class VerilogEmission
         // V4 reconstructs only a finite complete closure, before copying payload inventories.
         var copy = map.Schema == "chdl.verilog.map.v4" ? M17Files(files) : files.ToArray();
         if (copy.Length is < 1 or > 64 || copy.Any(f => f is null) || copy.Select(f => f.Path).Distinct(StringComparer.Ordinal).Count() != copy.Length ||
-            copy.Sum(f => (long)f.ByteLength) > (map.Schema == "chdl.verilog.map.v4" ? 4194304 : 1048576) ||
+            copy.Sum(f => (long)f.ByteLength) > (map.Schema == VerilogCompositionWire.LargeMapSchema ? 50331648 : map.Schema == "chdl.verilog.map.v4" ? 4194304 : 1048576) ||
             !(map.Schema == "chdl.verilog.map.v1" && manifest.Schema == "chdl.verilog.manifest.v1" ||
               map.Schema == "chdl.verilog.map.v2" && manifest.Schema == "chdl.verilog.manifest.v2" ||
               map.Schema == "chdl.verilog.map.v3" && manifest.Schema == "chdl.verilog.manifest.v3" ||
@@ -118,7 +120,8 @@ public sealed class VerilogEmission
               map.Schema == "chdl.verilog.m31.map.v1" && manifest.Schema == "chdl.verilog.m31.manifest.v1" ||
               map.Schema == VerilogWire.AsyncResetSchema("map") && manifest.Schema == VerilogWire.AsyncResetSchema("manifest") ||
               map.Schema == VerilogWire.SpecializedSchema("map", true) && manifest.Schema == VerilogWire.SpecializedSchema("manifest", true) ||
-              map.Schema == "chdl.verilog.m32.map.v1" && manifest.Schema == "chdl.verilog.m32.manifest.v1"))
+              map.Schema == "chdl.verilog.m32.map.v1" && manifest.Schema == "chdl.verilog.m32.manifest.v1" ||
+              map.Schema == VerilogCompositionWire.LargeMapSchema && manifest.Schema == VerilogCompositionWire.LargeManifestSchema))
             throw new VerilogContractException("Emission", "Complete bounded distinct emission data required.");
         Files = Array.AsReadOnly(copy); Map = map; Manifest = manifest;
         var actualFiles = CanonicalJson.Parse(JsonSerializer.Serialize(copy.OrderBy(f => f.Path, StringComparer.Ordinal).Select(f => new { path = f.Path, sha256 = f.Hash, byteLength = f.ByteLength }).ToArray()));
@@ -126,7 +129,7 @@ public sealed class VerilogEmission
             CanonicalJson.Canonical(actualFiles) != CanonicalJson.Canonical(manifest.Data.GetProperty("files")) ||
             map.Identity != manifest.Data.GetProperty("map").GetProperty("sha256").GetString() ||
             map.Identity != manifest.Data.GetProperty("map").GetProperty("id").GetString() ||
-            (map.Schema == VerilogWire.AsyncResetSchema("map") || map.Schema == VerilogWire.SpecializedSchema("map", true) || map.Schema is "chdl.verilog.map.v3" or "chdl.verilog.map.v4" or "chdl.verilog.m30.map.v1" or "chdl.verilog.m31.map.v1" or "chdl.verilog.m32.map.v1" ? Encoding.UTF8.GetByteCount(map.Json) : map.Json.Length) != manifest.Data.GetProperty("map").GetProperty("byteLength").GetInt32() ||
+            (map.Schema == VerilogWire.AsyncResetSchema("map") || map.Schema == VerilogWire.SpecializedSchema("map", true) || map.Schema is "chdl.verilog.map.v3" or "chdl.verilog.map.v4" or "chdl.verilog.m30.map.v1" or "chdl.verilog.m31.map.v1" or "chdl.verilog.m32.map.v1" or VerilogCompositionWire.LargeMapSchema ? CanonicalJson.CountCanonicalUtf8(map.Data) : map.Json.Length) != manifest.Data.GetProperty("map").GetProperty("byteLength").GetInt32() ||
             CanonicalJson.Canonical(map.Data.GetProperty("identity")) != CanonicalJson.Canonical(manifest.Data.GetProperty("identity")))
             throw new VerilogContractException("EmissionIdentity", "Map/manifest do not bind the exact emitted payloads.");
         var payloads = copy.ToDictionary(f => f.Path, f => f.GetBytes(), StringComparer.Ordinal);

@@ -15,7 +15,7 @@ public static partial class VhdlResolvedLogicWire
         Fields(shape,"profile nativeCanonicalIr entity architecture library clockId files valueProjection scheduler storage processes combinationalOrder clockDomains processDomains resolutionCatalog boundaries");
         string canonical=shape.GetProperty("nativeCanonicalIr").GetString()!;
         if(Encoding.UTF8.GetByteCount(canonical)>envelope.MaxModelBytes)throw Error("ModelBytes",$"{envelope.Profile} canonical plan IR exceeds the fixed {envelope.MaxModelBytes}-byte cap.",VhdlStatus.ResourceLimit);
-        var model=CanonicalIr.Deserialize(canonical,token);Native(model,token);
+        var model=CanonicalIr.Deserialize(canonical,token);Native(model,envelope,token);
         if(!Same(ModelIdentity(model,envelope,token),value.GetProperty("identity").GetProperty("model")))throw Error("ModelIdentity","Plan differs from its complete native IR.",VhdlStatus.IntegrityMismatch);
         var root=model.Instances.Single(i=>i.Instance==model.Root);
         string entity="m_"+VhdlNames.Stem(root.Key.Split('.').Last())+"_"+model.Id;

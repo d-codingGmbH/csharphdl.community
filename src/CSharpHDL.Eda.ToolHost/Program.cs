@@ -4,6 +4,8 @@ if (args.Length > 0 && args[0].StartsWith("solver-coupling-", StringComparison.O
     return await SolverCouplingMain.RunAsync(args);
 if (args.Length > 0 && args[0].StartsWith("sampled-experiment-", StringComparison.Ordinal))
     return SampledExperimentMain.Run(args);
+if (args.Length > 0 && args[0] == "sampled-converter-stream")
+    return SampledConverterMain.RunStream(args);
 if (args.Length > 0 && args[0] is "sampled-converter" or "sampled-adc-compare" or "sampled-pwm-rc")
     return SampledConverterMain.Run(args);
 if (args.Length > 0 && args[0].StartsWith("fpga-resource-", StringComparison.Ordinal))

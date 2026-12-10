@@ -133,7 +133,7 @@ public static partial class VhdlStructuredWire
     {
         try { return operation(); }
         catch (ProtocolContractException e) { throw Error(e.Code, e.Message, e.Code == "PayloadLimit" ? VhdlStatus.ResourceLimit : e.Code == "Integrity" ? VhdlStatus.IntegrityMismatch : VhdlStatus.InvalidRequest); }
-        catch (InvalidIrException e) { throw Error(e.Findings.FirstOrDefault()?.Code ?? "NativeIR", "Native catalog verification rejected export data.", e.Findings.Any(f => f.Code == "ResourceLimit") ? VhdlStatus.ResourceLimit : VhdlStatus.RejectedModel); }
+        catch (InvalidIrException e) { throw VhdlNativeWire.VerificationFailure(e); }
         catch (OperationCanceledException) { throw Error("Canceled", "Vhdl data operation canceled.", VhdlStatus.Canceled); }
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException or OverflowException or JsonException) { throw Error("Schema", "Malformed closed Vhdl data."); }
     }

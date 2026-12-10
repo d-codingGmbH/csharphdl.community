@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Diagnostics;
 using System.Text.Json;
 using CSharpHDL.Model;
 using CSharpHDL.Protocol;
@@ -65,7 +66,8 @@ public sealed partial class ProjectCatalog
             instancePath = p.Instance, source = LiveSource(p.Source), kind = p.Kind.ToString() }).ToArray();
     private LiveSignal FindLiveSignal(string signalId, string instanceId)
     {
-        var selected = liveSignals.SingleOrDefault(s => s.Map.GetProperty("storageId").GetString() == signalId);
+        var selected=liveCatalog is not null ? liveCatalog.GetValueOrDefault(signalId) :
+            liveSignals.SingleOrDefault(s => s.Map.GetProperty("storageId").GetString() == signalId);
         Need(selected != null && selected.Map.GetProperty("instanceId").GetString() == instanceId,
             "ForeignConditionSignal", "Exact selected signal and concrete instance required.", TraceOperationResult.ForeignContext);
         return selected!;
@@ -78,6 +80,8 @@ public sealed partial class ProjectCatalog
         {
             Closed(row, "signalId", "instanceId", "type", "predicate", "value", "enumTypeId", "enumMember");
             string signalId = LiveText(row, "signalId"), instanceId = LiveText(row, "instanceId");
+            Need(sustainedLive is null || sustainedLive.HistoryIds.Contains(signalId,StringComparer.Ordinal),
+                "UnrecordedConditionSignal","Sustained conditions require a selected history signal.",TraceOperationResult.Unavailable);
             var signal = FindLiveSignal(signalId, instanceId); var nativeType = liveModel!.Bindings[signalId].Storage.Type;
             var type = row.GetProperty("type"); Closed(type, "width", "signed", "domain");
             Need(type.GetProperty("width").ValueKind == JsonValueKind.Number && type.GetProperty("width").TryGetInt32(out int width) && width == nativeType.Width &&
@@ -118,7 +122,7 @@ public sealed partial class ProjectCatalog
         if (kind == "signal")
         {
             Need(binding.GetProperty("processId").ValueKind == JsonValueKind.Null, "BreakpointSource", "Signal binding does not take a process ID.");
-            expected = TraceSourceSpan.FromJson(signal.GetProperty("source"));
+            expected = TraceSourceSpan.FromJson(signal.GetProperty("source"), NativeLimits.MaximumSourceFileBytes);
         }
         else
         {
@@ -174,7 +178,9 @@ public sealed partial class ProjectCatalog
         if (operation == "m26.breakpoint.remove") { removeId = LiveText(parameters, "breakpointId"); Need(current.Breakpoints.ContainsKey(removeId), "ForeignBreakpoint", "Breakpoint is not retained by this session.", TraceOperationResult.ForeignContext); }
         if (operation == "m26.live.continue")
         {
-            var ids = parameters.GetProperty("breakpointIds"); Need(ids.ValueKind == JsonValueKind.Array && ids.GetArrayLength() is >= 1 and <= 16 && ids.EnumerateArray().All(v => v.ValueKind == JsonValueKind.String), "BreakpointLimit", "Continue requires1..16 owned breakpoint IDs.");
+            var ids = parameters.GetProperty("breakpointIds"); Need(ids.ValueKind == JsonValueKind.Array &&
+                ids.GetArrayLength() <=16 && (current.History is not null || ids.GetArrayLength()>=1) &&
+                ids.EnumerateArray().All(v => v.ValueKind == JsonValueKind.String), "BreakpointLimit", "Continue requires a bounded set of owned breakpoint IDs.");
             string[] selected = ids.EnumerateArray().Select(v => v.GetString()!).ToArray();
             Need(selected.Distinct(StringComparer.Ordinal).Count() == selected.Length && selected.All(current.Breakpoints.ContainsKey), "ForeignBreakpoint", "Continue IDs must be unique retained registrations.", TraceOperationResult.ForeignContext);
             requested = selected.Select(id => current.Breakpoints[id]).ToArray();
@@ -184,6 +190,7 @@ public sealed partial class ProjectCatalog
         try
         {
             CheckLiveCurrent(linked.Token);
+            RenewSustained(current);
             if (operation == "m26.breakpoint.add")
             {
                 var registered = new LiveBreakpoint(Guid.NewGuid().ToString("N"), definition.GetProperty("binding").Clone(), definition.GetProperty("condition").Clone(), terms!);
@@ -193,20 +200,24 @@ public sealed partial class ProjectCatalog
             if (operation == "m26.breakpoint.remove") { current.Breakpoints.Remove(removeId!); return new { breakpointId = removeId, removed = true }; }
             if (operation == "m26.condition.inspect")
             {
-                var point = current.Native.ReadLiveSnapshot(linked.Token); var evidence = EvaluateLiveTerms(terms!, point, current.PreviousObservation, out bool matched);
+                var point = current.History is null ? current.Native.ReadLiveSnapshot(linked.Token) :
+                    ReadOwnedLive(current,linked.Token,terms!.Select(term=>term.SignalId).Distinct(StringComparer.Ordinal).ToArray());
+                var evidence = EvaluateLiveTerms(terms!, point, current.PreviousObservation, out bool matched);
                 CheckLiveCurrent(linked.Token); return new { schema = "chdl.services.m26.condition-result.v1", sessionId = current.Id,
                     version = current.Version.ToString(CultureInfo.InvariantCulture), position = LivePosition(point), matched, terms = evidence, executionOccurred = false };
             }
             int steps = 0;
-            while (steps < 1024)
+            var slice=Stopwatch.StartNew();
+            while (SliceAvailable(current,steps,slice))
             {
                 linked.Token.ThrowIfCancellationRequested();
-                if (current.Native.State == RuntimeSessionState.Ready && current.Native.PendingEventCount == 0)
+                if (!PrepareLiveEvent(current,linked.Token))
                 {
-                    var point = current.Native.ReadLiveSnapshot(linked.Token); CheckLiveCurrent(linked.Token);
+                    var point = ReadOwnedLive(current,linked.Token); CheckLiveCurrent(linked.Token);
                     return ContinueData(current, point, steps, [], [], "NoLaterEvent");
                 }
-                var observation = current.Native.AdvanceObservation(linked.Token); steps++; current.Version++; RememberLive(current, observation);
+                var observation=AdvanceOwnedLive(current,linked.Token); steps++;
+                if (requested!.Length==0) continue;
                 var hits = new List<string>(); var evaluations = new List<object>();
                 foreach (var breakpoint in requested!)
                 {
@@ -221,9 +232,14 @@ public sealed partial class ProjectCatalog
                 }
                 if (hits.Count != 0)
                 {
-                    var point = current.Native.ReadLiveSnapshot(linked.Token); CheckLiveCurrent(linked.Token);
+                    var point = ReadOwnedLive(current,linked.Token); CheckLiveCurrent(linked.Token);
                     return ContinueData(current, point, steps, hits.ToArray(), evaluations.ToArray(), "BreakpointHit");
                 }
+            }
+            if (current.History is not null)
+            {
+                var point=ReadOwnedLive(current,linked.Token); CheckLiveCurrent(linked.Token);
+                return ContinueData(current,point,steps,[],[],"Yielded");
             }
             EndLive(current, "ResourceLimit", "LiveContinueLimit", true);
             throw ServiceWire.Error("LiveContinueLimit", "Finite continue exhausted1024 observations.", TraceOperationResult.ResourceLimit);

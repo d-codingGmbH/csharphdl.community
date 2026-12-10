@@ -2,6 +2,18 @@ using CSharpHDL.Model;
 
 namespace CSharpHDL.Runtime;
 
+public sealed partial class LoadedModel
+{
+    /// <summary>Creates a live session retaining only the selected observations of the current timestamp.</summary>
+    public RuntimeSession CreateSustainedLiveSession(IReadOnlyCollection<string> observedSignals,
+        IReadOnlyDictionary<string, RuntimeValue>? inputSeeds = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(observedSignals);
+        if (observedSignals.Count == 0) throw new ArgumentException("Select at least one captured signal.", nameof(observedSignals));
+        return new ReferenceSession(this, [], inputSeeds, cancellationToken, null, observedSignals);
+    }
+}
+
 internal sealed partial class ReferenceSession
 {
     private enum LiveStage { Before, Stimulus, Intake, PreCommit, Evaluate, Commit, Propagate, Settled }
@@ -26,12 +38,14 @@ internal sealed partial class ReferenceSession
             {
                 Require(RuntimeSessionState.Ready);
                 var time = queue.NextTime ?? throw Error(RuntimeFailure.InvalidPhase, "No explicit input timestamp remains.");
+                if (work.Sustained) capture.Clear();
                 liveEpisode = new(time, capture.Count);
             }
             else Require(RuntimeSessionState.Paused);
             SetState(RuntimeSessionState.Running);
             try { return AdvanceLive(cancellationToken); }
             catch (RuntimeException error) { throw FailLive(error); }
+            catch (OutOfMemoryException) when (work.Sustained) { throw FailLive(AllocationFailed()); }
             catch (Exception) { throw FailLive(Internal()); }
         }
         finally { Exit(); }
@@ -53,6 +67,7 @@ internal sealed partial class ReferenceSession
             {
                 case LiveStage.Before:
                 {
+                    if (work.Sustained) episode.Checkpoint = bank.SaveBank();
                     capture.ActiveDomainIds = Array.Empty<string>();
                     capture.RegisterActivations = Array.Empty<RuntimeRegisterActivation>();
                     var observation = Record(RuntimePhase.Before); episode.Stage = LiveStage.Stimulus;
@@ -93,7 +108,7 @@ internal sealed partial class ReferenceSession
                 case LiveStage.Evaluate:
                 {
                     Volatile.Write(ref position, new(episode.Time, RuntimePhase.Evaluate));
-                    if (IrProfile.IsM16(Model.Model.Profile) || IrProfile.IsM17(Model.Model.Profile) || Model.UsesDomainEvents)
+                    if (!work.Sustained && (IrProfile.IsM16(Model.Model.Profile) || IrProfile.IsM17(Model.Model.Profile) || Model.UsesDomainEvents))
                     { episode.Checkpoint = bank.SaveBank(); episode.CheckpointFrames = capture.Count; }
                     var observation = Record(RuntimePhase.Evaluate); episode.Stage = LiveStage.Commit;
                     return Pause(observation);
@@ -118,6 +133,7 @@ internal sealed partial class ReferenceSession
                     _ = Record(RuntimePhase.Settled);
                     var complete = capture.CompleteSince(episode.Start, work, token);
                     queue.CompleteStep(episode.Batch!); bank.ReleaseCheckpoint(); liveEpisode = null;
+                    if (work.Sustained) Volatile.Write(ref lastCommitted, new(episode.Time, RuntimePhase.Settled));
                     SetState(RuntimeSessionState.Ready); return complete[^1];
                 }
                 default: throw Error(RuntimeFailure.InternalFailure, "Unknown live execution boundary.");
@@ -135,13 +151,24 @@ internal sealed partial class ReferenceSession
     }
 
     public override RuntimeObservation ReadLiveSnapshot(CancellationToken cancellationToken = default)
+        => ReadLiveSelection(null, cancellationToken);
+
+    public override RuntimeObservation ReadLiveSignals(IReadOnlyCollection<string> signalIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(signalIds);
+        var bindings = signalIds.Select(id => Model.Bindings.TryGetValue(id, out var binding) ? binding :
+            throw Error(RuntimeFailure.InvalidValue, "Unknown live signal.")).ToArray();
+        return ReadLiveSelection(bindings, cancellationToken);
+    }
+
+    private RuntimeObservation ReadLiveSelection(IReadOnlyList<RuntimeBinding>? selected, CancellationToken cancellationToken)
     {
         Enter();
         try
         {
             if (State != RuntimeSessionState.Paused) Require(RuntimeSessionState.Ready);
             var last = capture.Last ?? throw Error(RuntimeFailure.InvalidPhase, "No native observation boundary exists.");
-            try { return capture.Snapshot(bank, last.Time, last.Delta, last.Phase, State == RuntimeSessionState.Ready, work, cancellationToken); }
+            try { return capture.Snapshot(bank, last.Time, last.Delta, last.Phase, State == RuntimeSessionState.Ready, work, cancellationToken, selected); }
             catch (RuntimeException error)
             { throw liveEpisode is not null ? FailLive(error) : Terminal(error, CurrentTime, capture.Count); }
             catch (Exception)

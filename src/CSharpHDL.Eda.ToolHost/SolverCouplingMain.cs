@@ -23,6 +23,8 @@ internal static class SolverCouplingMain
             {
                 case "catalog" when args.Length == 3:
                     return Print(Catalog(registration, cancel.Token));
+                case "catalog-indexed" when args.Length == 3:
+                    return Print(IndexedCatalog(registration, cancel.Token));
                 case "plan" when Has(args, "--request"):
                     return Print(Plan(args[4], registration, cancel.Token).Receipt);
                 case "start" when Has(args, "--request", "--expect-plan", "--store"):

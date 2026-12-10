@@ -8,7 +8,13 @@ namespace CSharpHDL.Compiler
     internal sealed class StructuredProductionBudget
     {
         private readonly int MaxItems, MaxCharacters;
-        internal StructuredProductionBudget(bool m17 = false) { MaxItems = m17 ? 1000000 : 100000; MaxCharacters = m17 ? 67108864 : 16777216; }
+        internal StructuredProductionBudget(bool expanded = false, bool m17 = false)
+        {
+            MaxItems = expanded ? 1000000 : 100000;
+            MaxCharacters = expanded ? 67108864 : 16777216;
+            if (m17) NativeSources = new NativeSourceCatalog();
+        }
+        internal NativeSourceCatalog NativeSources { get; }
         private int items, sourceCharacters, metadataCharacters;
         private readonly HashSet<object> sources = new HashSet<object>();
         private IrSource location;

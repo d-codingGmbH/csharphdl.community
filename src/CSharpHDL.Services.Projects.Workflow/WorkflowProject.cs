@@ -60,7 +60,7 @@ public sealed class WorkflowProject
         var input = CSharpCompilation.Create("M29CurrentR1", originals.Select(p => CSharpSyntaxTree.ParseText(p.Value,
             new CSharpParseOptions(LanguageVersion.CSharp14, preprocessorSymbols: defines), p.Key, Utf8, cancellationToken: token)),
             references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var analysis = CompilationFrontend.Analyze(input, new ElaborationOptions(profile: "m17-v1"), token);
+        var analysis = CompilationFrontend.Analyze(input, ElaborationOptions.ForProject(null, "m17-v1"), token);
         Require(analysis.Success, "SourceCompilation");
         var complete = input.AddSyntaxTrees(analysis.GeneratedSources.Where(s => s.RelativePath.EndsWith(".cs", StringComparison.Ordinal))
             .Select(s => CSharpSyntaxTree.ParseText(s.Text, (CSharpParseOptions)input.SyntaxTrees.First().Options, s.RelativePath, Utf8, cancellationToken: token)));

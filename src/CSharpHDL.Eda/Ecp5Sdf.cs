@@ -25,13 +25,14 @@ internal sealed record Ecp5SdfNode(string? Atom, IReadOnlyList<Ecp5SdfNode> Item
 
 internal static class Ecp5Sdf
 {
-    internal static Ecp5SdfNode Parse(string text)
+    internal static Ecp5SdfNode Parse(string text, int maxTokens = 200000, CancellationToken token = default)
     {
         int index = 0, work = 0;
         void Space() { while (index < text.Length && char.IsWhiteSpace(text[index])) index++; }
         Ecp5SdfNode Read(int depth)
         {
-            if (depth > 32 || ++work > 200000) throw Ecp5TimingWire.Error("SdfLimit", "/sdf", "SDF depth/token budget exceeded.");
+            if (depth > 32 || ++work > maxTokens) throw Ecp5TimingWire.Error("SdfLimit", "/sdf", "SDF depth/token budget exceeded.");
+            if ((work & 4095) == 0) token.ThrowIfCancellationRequested();
             Space();
             if (index >= text.Length || text[index] == ')') throw Ecp5TimingWire.Error("SdfShape", "/sdf", "Unexpected SDF end.");
             if (text[index] == '(')
@@ -57,6 +58,7 @@ internal static class Ecp5Sdf
             if (!closed || word.Length == 0) throw Ecp5TimingWire.Error("SdfShape", "/sdf", "Invalid SDF token.");
             return new(word.ToString(), []);
         }
+        token.ThrowIfCancellationRequested();
         var root = Read(0); Space();
         if (index != text.Length || root.Tag != "DELAYFILE") throw Ecp5TimingWire.Error("SdfShape", "/sdf", "One complete DELAYFILE required.");
         return root;

@@ -19,7 +19,7 @@ namespace CSharpHDL.Model
                 using (var reader = XmlReader.Create(input, new XmlReaderSettings
                 {
                     DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
-                    MaxCharactersInDocument = 16777216
+                    MaxCharactersInDocument = 33554432
                 }))
                 {
                     reader.MoveToContent(); cancellationToken.ThrowIfCancellationRequested();

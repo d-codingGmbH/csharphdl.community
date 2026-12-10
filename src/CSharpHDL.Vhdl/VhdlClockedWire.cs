@@ -70,7 +70,13 @@ public static class VhdlClockedWire
         if (!IrProfile.IsM30(model.Profile) || model.ClockMetadata is null || model.Metadata is null || model.MemoryMetadata is not null || model.RegisterMetadata is not null)
             throw Error("NativeProfile", "Exact verified scalar M30 clock metadata required; memory/register-bank catalogs are unsupported.", VhdlStatus.UnsupportedModel);
         var findings = IrVerifier.Verify(model, cancellationToken:token, limits:new IrVerificationLimits(4096,8192,64));
-        if (findings.Count != 0) throw Error("NativeIR."+findings[0].Code, "M30 IR/domain verification rejected export.", VhdlStatus.RejectedModel);
+        if (findings.Count != 0)
+        {
+            var finding = findings[0];
+            const VhdlStatus status = VhdlStatus.RejectedModel;
+            string code = "NativeIR." + finding.Code;
+            throw Error(code, "M30 IR/domain verification rejected export. " + finding.FormatDiagnostic(code, status.ToString()), status);
+        }
     }
     internal static void VerifyClockRoots(HardwareModel model, string[] clocks, IReadOnlyDictionary<string,string> canonical)
     {

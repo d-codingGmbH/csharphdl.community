@@ -20,6 +20,12 @@ public static partial class VhdlResolvedLogicWire
     public const int MaxDocumentBytes = 2097152;
     private static JsonElement SealM31(JsonElement payload, VhdlExportEnvelope envelope)
     {
+        if (envelope.Large)
+        {
+            var fields = payload.EnumerateObject().ToDictionary(p => p.Name, p => p.Value, StringComparer.Ordinal);
+            fields.Add("recordIntegrity", Data(new { algorithm = "sha256", payloadHash = CanonicalJson.Hash(payload) }));
+            return Data(fields);
+        }
         string canonical=CanonicalJson.Canonical(payload);
         string sealedJson=canonical[..^1]+",\"recordIntegrity\":{\"algorithm\":\"sha256\",\"payloadHash\":\""+CanonicalJson.Hash(payload)+"\"}}";
         int bytes=Encoding.UTF8.GetByteCount(sealedJson);
@@ -31,10 +37,17 @@ public static partial class VhdlResolvedLogicWire
     private static VhdlContractException Error(string code, string message, VhdlStatus status = VhdlStatus.InvalidRequest) => new(code, message, status);
     private static void Fields(JsonElement value, string names) => VhdlStructuredWire.Fields(value, names);
     private static JsonElement Limits(VhdlExportEnvelope envelope) => Data(VhdlWire.Limits.EnumerateObject().ToDictionary(p=>p.Name,
-        p=>(object)(p.Name is "maxMapBytes" or "maxManifestBytes" ? Data(envelope.MaxDocumentBytes) : p.Name=="maxModelBytes"?Data(envelope.MaxModelBytes):p.Name=="maxWidth"?Data(8):p.Value.Clone()),StringComparer.Ordinal));
+        p=>(object)(envelope.Large && p.Name is "maxModelElements" or "maxStorage" or "maxProcesses" or
+            "maxGeneratedBytes" or "maxLoweringWork" or "maxLoweringMilliseconds" or "maxStoreBytes"
+            ? Data(p.Name switch
+            {
+                "maxModelElements" => envelope.Elements, "maxStorage" => envelope.Storage, "maxProcesses" => envelope.Processes,
+                "maxGeneratedBytes" => envelope.GeneratedBytes, "maxLoweringWork" => 100000000,
+                "maxLoweringMilliseconds" => 120000, _ => 134217728
+            }) : p.Name is "maxMapBytes" or "maxManifestBytes" ? Data(envelope.MaxDocumentBytes) : p.Name=="maxModelBytes"?Data(envelope.MaxModelBytes):p.Name=="maxWidth"?Data(8):p.Value.Clone()),StringComparer.Ordinal));
     public static JsonElement Capability() => Capability(VhdlExportEnvelope.M31);
     internal static JsonElement Capability(VhdlExportEnvelope envelope) => Data(new {
-        schema=envelope == VhdlExportEnvelope.M32 ? "chdl.vhdl.m32.capability.v1" : "chdl.vhdl.m31.capability.v1",profile=envelope.Profile,nativeProfile=IrProfile.M31.Id,language="VHDL-2008",projectionOnly=true,
+        schema=envelope != VhdlExportEnvelope.M31 ? "chdl.vhdl.m32.capability." + envelope.Version : "chdl.vhdl.m31.capability.v1",profile=envelope.Profile,nativeProfile=IrProfile.M31.Id,language="VHDL-2008",projectionOnly=true,
         valueProjection="Logic4Scalar_NewBinary2AndStdLogic9Vectors",widthMinimum=1,widthMaximum=8,unsignedOnly=true,rootClocksMaximum=2,
         domains=new[]{new {domain="StdLogic9",status="Supported",resolver="IEEE1164FixedPermanentSlots",minimumDrivers=0,maximumDrivers=4},new {domain="Logic4",status="Supported",resolver="Checked01XZ_IEEE1164FixedPermanentSlots",minimumDrivers=0,maximumDrivers=4},new {domain="Binary2",status="SupportedRestricted",resolver="Checked01SinglePermanentSlot",minimumDrivers=1,maximumDrivers=1}},
         namedConversions="AllSix_ExplicitStrictOrLossy_ExplicitBinaryXmap",newOperations="NotAndOrXorExactEqualKnownMux",inheritedFourState="SelectedM30Helpers",
@@ -46,15 +59,15 @@ public static partial class VhdlResolvedLogicWire
     });
     public static VhdlDocument Request(HardwareModel model, bool sourceComments = true)
         => Request(model, VhdlExportEnvelope.M31, sourceComments);
-    internal static VhdlDocument Request(HardwareModel model, VhdlExportEnvelope envelope, bool sourceComments)
+    internal static VhdlDocument Request(HardwareModel model, VhdlExportEnvelope envelope, bool sourceComments, CancellationToken cancellationToken = default)
         => Parse(CanonicalJson.Canonical(Data(new { schema = envelope.RequestSchema, operation = "export", resourceId = envelope.ResourceId,
-            model = ModelIdentity(model, envelope), exporterImplementationHash = ImplementationHash, configuration = Configuration(sourceComments, envelope),
+            model = ModelIdentity(model, envelope, cancellationToken), exporterImplementationHash = ImplementationHash, configuration = Configuration(sourceComments, envelope),
             parameters = new { }, artifactId = (string?)null, toolProfileHash = (string?)null, comparison = (object?)null })), envelope);
     public static JsonElement ModelIdentity(HardwareModel model, CancellationToken cancellationToken = default)
         => ModelIdentity(model, VhdlExportEnvelope.M31, cancellationToken);
     internal static JsonElement ModelIdentity(HardwareModel model, VhdlExportEnvelope envelope, CancellationToken cancellationToken = default)
     {
-        Native(model, cancellationToken); string canonical = CanonicalIr.Serialize(model, cancellationToken);
+        Native(model, envelope, cancellationToken); string canonical = CanonicalIr.Serialize(model, cancellationToken);
         if (Encoding.UTF8.GetByteCount(canonical) > envelope.MaxModelBytes) throw Error("ModelBytes", "Canonical model exceeds the explicitly selected export envelope.", VhdlStatus.ResourceLimit);
         return Data(new { modelId = model.Id, contentHash = IrIdentity.Hash(canonical), sourceCatalogHash = CanonicalJson.Hash(Sources(model)),
             nativeConfigurationHash = model.ConfigurationHash, schemaVersion = model.Profile.Schema, profile = model.Profile.Id,
@@ -94,13 +107,19 @@ public static partial class VhdlResolvedLogicWire
                 source=new { path=e.Source.Path, hash=e.Source.Hash, start=e.Source.Start, length=e.Source.Length } };
         }));
     }
-    private static void Native(HardwareModel model, CancellationToken token)
+    private static void Native(HardwareModel model, VhdlExportEnvelope envelope, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(model); token.ThrowIfCancellationRequested();
         if (!IrProfile.IsM31(model.Profile) || model.ResolutionMetadata is null || model.Metadata is null || model.MemoryMetadata is not null || model.RegisterMetadata is not null)
             throw Error("NativeProfile", "Exact verified M31 resolution profile required; memory/register-bank catalogs are unsupported.", VhdlStatus.UnsupportedModel);
-        var findings = IrVerifier.Verify(model, cancellationToken:token, limits:new IrVerificationLimits(4096,8192,64));
-        if (findings.Count != 0) throw Error("NativeIR."+findings[0].Code, "M31 IR/domain verification rejected export.", VhdlStatus.RejectedModel);
+        var findings = IrVerifier.Verify(model, cancellationToken:token, limits:new IrVerificationLimits(4096,envelope.Elements,64));
+        if (findings.Count != 0)
+        {
+            var finding = findings[0];
+            var status = envelope.Large && finding.Code == "ResourceLimit" ? VhdlStatus.ResourceLimit : VhdlStatus.RejectedModel;
+            string code = "NativeIR." + finding.Code;
+            throw Error(code, "M31 IR/domain verification rejected export. " + finding.FormatDiagnostic(code, status.ToString()), status);
+        }
     }
     internal static void VerifyClockRoots(HardwareModel model, string[] clocks, IReadOnlyDictionary<string,string> canonical)
     {
@@ -123,17 +142,49 @@ public static partial class VhdlResolvedLogicWire
         catch(OperationCanceledException) { throw Error("Canceled","M31 export data canceled.",VhdlStatus.Canceled); }
         catch(Exception e) when(e is KeyNotFoundException or InvalidOperationException or ArgumentException or FormatException or OverflowException or JsonException) { throw Error("Schema","Malformed closed M31 export data."); }
     }
+    internal static VhdlDocument ParseLarge(ReadOnlyMemory<byte> utf8, CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            var envelope = VhdlExportEnvelope.LargeComposition;
+            var value = CanonicalJson.Parse(utf8, envelope.MaxDocumentBytes);
+            return ValidateDocument(value, envelope, token, utf8.Length);
+        }
+        catch (ProtocolContractException error) { throw Error(error.Code, error.Message, error.Code == "PayloadLimit" ? VhdlStatus.ResourceLimit : VhdlStatus.InvalidRequest); }
+        catch (InvalidIrException) { throw Error("NativeIR", "Invalid complete M31 native model.", VhdlStatus.RejectedModel); }
+        catch (OperationCanceledException) { throw Error("Canceled", "Export document validation canceled.", VhdlStatus.Canceled); }
+        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException or FormatException or OverflowException)
+        { throw Error("Schema", "Malformed closed composition export data."); }
+    }
+
     private static VhdlDocument ParseCore(string json, VhdlExportEnvelope envelope, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (Encoding.UTF8.GetByteCount(json)>envelope.MaxDocumentBytes) throw Error("PayloadLimit", $"{envelope.Profile} export document exceeds the fixed {envelope.MaxDocumentBytes}-byte cap.", VhdlStatus.ResourceLimit);
-        var value=CanonicalJson.Parse(json,envelope.MaxDocumentBytes); string schema=value.GetProperty("schema").GetString()!;
+        return ValidateDocument(CanonicalJson.Parse(json,envelope.MaxDocumentBytes), envelope, cancellationToken, Encoding.UTF8.GetByteCount(json));
+    }
+
+    private static VhdlDocument ReadSealed(JsonElement value, VhdlExportEnvelope envelope, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        long bytes = CanonicalJson.CountCanonicalUtf8(value);
+        if (bytes > envelope.MaxDocumentBytes)
+            throw Error("PayloadLimit", $"Complete export document requires {bytes} bytes; selected cap is {envelope.MaxDocumentBytes}.", VhdlStatus.ResourceLimit);
+        return ValidateDocument(value, envelope, token, bytes);
+    }
+
+    private static VhdlDocument ValidateDocument(JsonElement value, VhdlExportEnvelope envelope, CancellationToken cancellationToken, long byteCount)
+    {
+        string schema=value.GetProperty("schema").GetString()!;
         if(schema==envelope.PlanSchema)
         {
             Fields(value,"schema identity structureHash structure storageCount processCount recordIntegrity"); CanonicalJson.VerifyIntegrity(value);
             var identity=value.GetProperty("identity");Fields(identity,"model exporterImplementationHash configurationHash parametersHash");CheckModel(identity.GetProperty("model"));
             if(identity.GetProperty("exporterImplementationHash").GetString()!=ImplementationHash || !VhdlWire.IsHash(identity.GetProperty("configurationHash").GetString()!) || identity.GetProperty("parametersHash").GetString()!=CanonicalJson.Hash(Data(new{})) || value.GetProperty("structureHash").GetString()!=CanonicalJson.Hash(value.GetProperty("structure")))throw Error("PlanIdentity","M31 plan identity/hash differs.",VhdlStatus.IntegrityMismatch);
-            if(value.GetProperty("storageCount").GetInt32() is <1 or >8192 || value.GetProperty("processCount").GetInt32() is <0 or >8192)throw Error("PlanBudget","M31 plan counts exceed the finite cap.",VhdlStatus.ResourceLimit);
+            int storageCount = value.GetProperty("storageCount").GetInt32(), processCount = value.GetProperty("processCount").GetInt32();
+            if(storageCount < 1 || storageCount > (envelope.Large ? envelope.Storage : 8192) ||
+               processCount < 0 || processCount > (envelope.Large ? envelope.Processes : 8192))throw Error("PlanBudget","M31 plan counts exceed the finite cap.",VhdlStatus.ResourceLimit);
             if (!SelectedConfiguration(identity.GetProperty("configurationHash").GetString(), envelope)) throw Error("Configuration", "Plan configuration differs from its selected immutable envelope.", VhdlStatus.ForeignContext);
             ValidatePlan(value,envelope,cancellationToken);
             return new(schema,value);
@@ -143,7 +194,7 @@ public static partial class VhdlResolvedLogicWire
             Fields(value,"schema operation resourceId model exporterImplementationHash configuration parameters artifactId toolProfileHash comparison");
             if (value.GetProperty("operation").GetString()!="export" || value.GetProperty("resourceId").GetString()!=envelope.ResourceId || value.GetProperty("exporterImplementationHash").GetString()!=ImplementationHash)
                 throw Error("RequestContext","Exact M31 operation/resource/exporter context required.",VhdlStatus.ForeignContext);
-            if (Encoding.UTF8.GetByteCount(json)>65536) throw Error("PayloadLimit","M31 request exceeds 64 KiB.",VhdlStatus.ResourceLimit);
+            if (byteCount>65536) throw Error("PayloadLimit","M31 request exceeds 64 KiB.",VhdlStatus.ResourceLimit);
             foreach(string field in new[]{"artifactId","toolProfileHash","comparison"}) if(value.GetProperty(field).ValueKind!=JsonValueKind.Null) throw Error("Operation","M31 export does not claim tool execution or comparison.");
             if(value.GetProperty("parameters").ValueKind!=JsonValueKind.Object || value.GetProperty("parameters").EnumerateObject().Any()) throw Error("Parameters","Concrete verified specialization required.");
             CheckModel(value.GetProperty("model"));
@@ -157,18 +208,18 @@ public static partial class VhdlResolvedLogicWire
             if(schema==envelope.MapSchema)
             {
                 string canonical=value.GetProperty("nativeCanonicalIr").GetString()!;
-                var model=CanonicalIr.Deserialize(canonical,cancellationToken); Native(model,cancellationToken);
+                var model=CanonicalIr.Deserialize(canonical,cancellationToken); Native(model,envelope,cancellationToken);
                 if(!Same(ModelIdentity(model,envelope,cancellationToken),identity.GetProperty("model")) || !Same(ClockCatalog(model),value.GetProperty("clockDomains")) || !Same(ProcessDomains(model),value.GetProperty("processDomains")) || !Same(ResolutionCatalog(model),value.GetProperty("resolutionCatalog")) || !Same(BoundaryCatalog(model),value.GetProperty("boundaries"))) throw Error("ModelIdentity","M31 map differs from its verified complete native model.",VhdlStatus.IntegrityMismatch);
-                if(value.GetProperty("mappings").GetArrayLength()>8192) throw Error("MapEntries","M31 map exceeds 8192 intervals.",VhdlStatus.ResourceLimit);
+                if(value.GetProperty("mappings").GetArrayLength()>envelope.Elements) throw Error("MapEntries","The map exceeds the selected interval budget.",VhdlStatus.ResourceLimit);
                 var instances=Data(model.Instances.OrderBy(i=>i.Instance,StringComparer.Ordinal).Select(i=>new {instanceId=i.Id,path=i.Instance,declaration=i.Key}));
                 if(!Same(instances,value.GetProperty("instances")))throw Error("InstanceCatalog","Map instance facts differ from actual complete IR.",VhdlStatus.IntegrityMismatch);
-                MappingRows(value,model);
+                MappingRows(value, model, envelope.Large, cancellationToken);
             }
             else
             {
                 string canonical=value.GetProperty("nativeCanonicalIr").GetString()!;
                 if(Encoding.UTF8.GetByteCount(canonical)>envelope.MaxModelBytes)throw Error("ModelBytes",$"{envelope.Profile} manifest native IR exceeds the fixed {envelope.MaxModelBytes}-byte cap.",VhdlStatus.ResourceLimit);
-                var actual=CanonicalIr.Deserialize(canonical,cancellationToken);Native(actual,cancellationToken);
+                var actual=CanonicalIr.Deserialize(canonical,cancellationToken);Native(actual,envelope,cancellationToken);
                 if(!Same(ModelIdentity(actual,envelope,cancellationToken),identity.GetProperty("model"))||!Same(ResolutionCatalog(actual),value.GetProperty("resolutionCatalog"))||!Same(BoundaryCatalog(actual),value.GetProperty("boundaries")))throw Error("ModelIdentity","Manifest catalogs differ from complete native IR.",VhdlStatus.IntegrityMismatch);
                 var map=value.GetProperty("map");Fields(map,"kind id sha256 byteLength");
                 if(map.GetProperty("kind").GetString()!="map" || map.GetProperty("id").GetString()!=map.GetProperty("sha256").GetString() || !VhdlWire.IsHash(map.GetProperty("id").GetString()!) || (map.GetProperty("byteLength").GetInt32()<1 || map.GetProperty("byteLength").GetInt32()>envelope.MaxDocumentBytes)) throw Error("MapIdentity","M31 map reference is invalid.");
@@ -177,8 +228,8 @@ public static partial class VhdlResolvedLogicWire
             }
             var files=value.GetProperty("files"); if(files.ValueKind!=JsonValueKind.Array || files.GetArrayLength() is <1 or >64) throw Error("Files","Finite complete file list required.");
             var seen=new HashSet<string>(StringComparer.Ordinal);long total=0;
-            foreach(var file in files.EnumerateArray()) { Fields(file,"path sha256 byteLength");string path=file.GetProperty("path").GetString()!;VhdlWire.CheckPath(path);if(!seen.Add(path)||!VhdlWire.IsHash(file.GetProperty("sha256").GetString()!)||file.GetProperty("byteLength").GetInt32() is <1 or >1048576)throw Error("Files","Invalid or duplicate M31 file.");total+=file.GetProperty("byteLength").GetInt32(); }
-            if(total>1048576)throw Error("PayloadLimit","M31 file closure exceeds 1 MiB.",VhdlStatus.ResourceLimit);
+            foreach(var file in files.EnumerateArray()) { Fields(file,"path sha256 byteLength");string path=file.GetProperty("path").GetString()!;VhdlWire.CheckPath(path);if(!seen.Add(path)||!VhdlWire.IsHash(file.GetProperty("sha256").GetString()!)||(file.GetProperty("byteLength").GetInt32() <1 || file.GetProperty("byteLength").GetInt32() >envelope.GeneratedBytes))throw Error("Files","Invalid or duplicate M31 file.");total+=file.GetProperty("byteLength").GetInt32(); }
+            if(total>envelope.GeneratedBytes)throw Error("PayloadLimit","The generated file closure exceeds the selected byte budget.",VhdlStatus.ResourceLimit);
         }
         else throw Error("SchemaVersion","Explicit M31 export schema required.");
         var configuration=value.GetProperty("configuration"); bool comments=configuration.GetProperty("sourceComments").GetBoolean();
@@ -190,7 +241,7 @@ public static partial class VhdlResolvedLogicWire
     private static void CatalogFields(JsonElement value)
     {
         var sources=value.GetProperty("sources");var domains=value.GetProperty("clockDomains");var mappings=value.GetProperty("processDomains");
-        if(sources.ValueKind!=JsonValueKind.Array || sources.GetArrayLength()>64 || domains.ValueKind!=JsonValueKind.Array || domains.GetArrayLength() is <0 or >64 || mappings.ValueKind!=JsonValueKind.Array || mappings.GetArrayLength() is <0 or >8192)throw Error("CatalogBudget","M31 finite source/domain/process catalogs required.",VhdlStatus.ResourceLimit);
+        if(sources.ValueKind!=JsonValueKind.Array || sources.GetArrayLength()>64 || domains.ValueKind!=JsonValueKind.Array || domains.GetArrayLength() is <0 or >64 || mappings.ValueKind!=JsonValueKind.Array || mappings.GetArrayLength() >8192)throw Error("CatalogBudget","M31 finite source/domain/process catalogs required.",VhdlStatus.ResourceLimit);
         var sourceLengths=new Dictionary<string,int>(StringComparer.Ordinal);string? previous=null;
         foreach(var source in sources.EnumerateArray())
         {
@@ -262,7 +313,7 @@ public static partial class VhdlResolvedLogicWire
             SourceSpan(boundary.GetProperty("source"));
         }
     }
-    private static void MappingRows(JsonElement value, HardwareModel model)
+    private static void MappingRows(JsonElement value, HardwareModel model, bool complete, CancellationToken token)
     {
         var elements=new Dictionary<string,IrElement>(StringComparer.Ordinal);
         void Add(IrElement e){if(!elements.TryAdd(e.Id,e))throw Error("NativeIdentity","Duplicate native mapping identity.",VhdlStatus.RejectedModel);}
@@ -274,10 +325,13 @@ public static partial class VhdlResolvedLogicWire
         var incoming=model.Connections.ToDictionary(c=>c.To,c=>c.From,StringComparer.Ordinal);
         string Root(string id){while(incoming.TryGetValue(id,out var from))id=from;return id;}
         var files=value.GetProperty("files").EnumerateArray().ToDictionary(f=>f.GetProperty("path").GetString()!,StringComparer.Ordinal);
+        var covered = new HashSet<string>(StringComparer.Ordinal);
         foreach(var row in value.GetProperty("mappings").EnumerateArray())
         {
+            token.ThrowIfCancellationRequested();
             Fields(row,"elementId instanceId kind key type canonicalCellId source generated");
             if(!elements.TryGetValue(row.GetProperty("elementId").GetString()!,out var element) || row.GetProperty("instanceId").GetString()!=instances[element.Instance] || row.GetProperty("kind").GetString()!=VhdlNativeRegisters.Kind(element))throw Error("NativeMapping","M31 interval names a foreign native element/instance/kind.",VhdlStatus.IntegrityMismatch);
+            if (complete) covered.Add(element.Id);
             IrType? type=element switch{IrStorage s=>s.Type,IrExpression e=>e.Type,IrLocal l=>l.Type,_=>null};
             var expectedType=type is null?Data((object?)null):Data(new {width=type.Width,signed=type.Signed,domain=type.Domain.ToString()});
             var expectedSource=Data(new {path=element.Source.Path,hash=element.Source.Hash,sourceUtf16Length=sources[element.Source.Path].Utf16Length,start=element.Source.Start,length=element.Source.Length});
@@ -288,6 +342,8 @@ public static partial class VhdlResolvedLogicWire
             int start=g.GetProperty("startByte").GetInt32(), length=g.GetProperty("lengthBytes").GetInt32(), total=file.GetProperty("byteLength").GetInt32();
             if(start<0 || length<0 || start>total || length>total-start || g.GetProperty("line").GetInt32()<1 || g.GetProperty("column").GetInt32()<1)throw Error("MappingRange","M31 interval exceeds its exact file bound.");
         }
+        if (complete && elements.Values.Any(element => element is not IrInstance && !covered.Contains(element.Id)))
+            throw Error("MapCoverage", "The complete map must cover each native declaration, expression and operation.", VhdlStatus.IntegrityMismatch);
     }
     private static void CheckModel(JsonElement model)
     {
@@ -296,23 +352,23 @@ public static partial class VhdlResolvedLogicWire
         if(model.GetProperty("schemaVersion").GetInt32()!=IrProfile.M31.Schema || model.GetProperty("profile").GetString()!=IrProfile.M31.Id || model.GetProperty("semantics").GetString()!=IrProfile.M31.Semantics || model.GetProperty("nativeRules").GetString()!=IrProfile.M31.NativeRules || model.GetProperty("contractHash").GetString()!=IrProfile.M31.ContractHash || model.GetProperty("frontendVersion").GetString()!="m31-frontend-v1") throw Error("NativeProfile","Exact M31 tuple required.",VhdlStatus.UnsupportedModel);
     }
     internal static VhdlDocument CreatePlan(JsonElement identity, JsonElement structure, int storageCount, int processCount, VhdlExportEnvelope envelope)
-        => Parse(CanonicalJson.Canonical(SealM31(Data(new {schema=envelope.PlanSchema,identity,structureHash=CanonicalJson.Hash(structure),structure,storageCount,processCount}),envelope)),envelope);
+        => ReadSealed(SealM31(Data(new {schema=envelope.PlanSchema,identity,structureHash=CanonicalJson.Hash(structure),structure,storageCount,processCount}),envelope),envelope);
     internal static VhdlDocument CreateMap(VerifiedVhdlModel input, IReadOnlyList<GeneratedVhdlFile> generatedFiles, object mappings, CancellationToken token)
     {
         token.ThrowIfCancellationRequested(); var envelope=input.ExportEnvelope ?? throw Error("ExportContext","Explicit admitted envelope required.",VhdlStatus.ForeignContext);
-        return Parse(CanonicalJson.Canonical(SealM31(Data(new { schema=envelope.MapSchema,identity=input.Identity,configuration=input.Configuration,
+        return ReadSealed(SealM31(Data(new { schema=envelope.MapSchema,identity=input.Identity,configuration=input.Configuration,
             nativeCanonicalIr=CanonicalIr.Serialize(input.Model,token),originAvailability="Available",sources=Sources(input.Model),files=generatedFiles.OrderBy(f=>f.Path,StringComparer.Ordinal).Select(f=>new{path=f.Path,sha256=f.Hash,byteLength=f.ByteLength}).ToArray(),
             instances=input.Model.Instances.OrderBy(i=>i.Instance,StringComparer.Ordinal).Select(i=>new {instanceId=i.Id,path=i.Instance,declaration=i.Key}),
-            mappings,clockDomains=ClockCatalog(input.Model),processDomains=ProcessDomains(input.Model),resolutionCatalog=ResolutionCatalog(input.Model),boundaries=BoundaryCatalog(input.Model) }),envelope)),envelope,token);
+            mappings,clockDomains=ClockCatalog(input.Model),processDomains=ProcessDomains(input.Model),resolutionCatalog=ResolutionCatalog(input.Model),boundaries=BoundaryCatalog(input.Model) }),envelope),envelope,token);
     }
     internal static VhdlDocument CreateManifest(VerifiedVhdlModel input, VhdlDocument request, VhdlDocument map, IReadOnlyList<GeneratedVhdlFile> generatedFiles)
     {
         var envelope=input.ExportEnvelope ?? throw Error("ExportContext","Explicit admitted envelope required.",VhdlStatus.ForeignContext);
         ValidateRequest(request,envelope);
         if(map.Schema!=envelope.MapSchema)throw Error("MapIdentity","Map differs from the admitted export envelope.",VhdlStatus.ForeignContext);
-        var files=generatedFiles.OrderBy(f=>f.Path,StringComparer.Ordinal).Select(f=>new{path=f.Path,sha256=f.Hash,byteLength=f.ByteLength}).ToArray(); var sources=Sources(input.Model);var reference=new {kind="map",id=map.Identity,sha256=map.Identity,byteLength=Encoding.UTF8.GetByteCount(map.Json)};
+        var files=generatedFiles.OrderBy(f=>f.Path,StringComparer.Ordinal).Select(f=>new{path=f.Path,sha256=f.Hash,byteLength=f.ByteLength}).ToArray(); var sources=Sources(input.Model);var reference=new {kind="map",id=map.Identity,sha256=map.Identity,byteLength=checked((int)CanonicalJson.CountCanonicalUtf8(map.Data))};
         var closure=Data(new {identity=input.Identity,sources,files,map=reference});
-        return Parse(CanonicalJson.Canonical(SealM31(Data(new {schema=envelope.ManifestSchema,identity=input.Identity,configuration=input.Configuration,
-            nativeCanonicalIr=CanonicalIr.Serialize(input.Model),originAvailability="Available",sources,files,map=reference,clockDomains=ClockCatalog(input.Model),processDomains=ProcessDomains(input.Model),resolutionCatalog=ResolutionCatalog(input.Model),boundaries=BoundaryCatalog(input.Model),artifactSetHash=CanonicalJson.Hash(closure)}),envelope)),envelope);
+        return ReadSealed(SealM31(Data(new {schema=envelope.ManifestSchema,identity=input.Identity,configuration=input.Configuration,
+            nativeCanonicalIr=CanonicalIr.Serialize(input.Model),originAvailability="Available",sources,files,map=reference,clockDomains=ClockCatalog(input.Model),processDomains=ProcessDomains(input.Model),resolutionCatalog=ResolutionCatalog(input.Model),boundaries=BoundaryCatalog(input.Model),artifactSetHash=CanonicalJson.Hash(closure)}),envelope),envelope);
     }
 }

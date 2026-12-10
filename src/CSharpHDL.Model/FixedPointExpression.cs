@@ -23,7 +23,8 @@ namespace CSharpHDL.Model
 
         public static bool IsOperation(IrOp operation) => operation == IrOp.FixedAdd || operation == IrOp.FixedSubtract ||
             operation == IrOp.FixedMultiply || operation == IrOp.FixedConvert;
-        public static bool IsWidth(int width) => width >= 2 && width <= 32;
+        public const int MaximumWidth = 512;
+        public static bool IsWidth(int width) => width >= 2 && width <= MaximumWidth;
         public static bool IsFraction(int fraction, int width) => fraction >= 0 && fraction < width;
 
         public bool IsValid(IrOp operation, IrType source, IrType result, IrType second)
@@ -43,12 +44,12 @@ namespace CSharpHDL.Model
 
         public int IntermediateWidth(IrOp operation, int sourceWidth)
         {
-            if (operation == IrOp.FixedMultiply) return 2 * sourceWidth;
-            if (operation == IrOp.FixedConvert) return sourceWidth + Math.Max(0, ResultFraction - SourceFraction) + 1;
-            return sourceWidth + 1;
+            if (operation == IrOp.FixedMultiply) return checked(2 * sourceWidth);
+            if (operation == IrOp.FixedConvert) return checked(sourceWidth + Math.Max(0, ResultFraction - SourceFraction) + 1);
+            return checked(sourceWidth + 1);
         }
 
         public int FractionShift(IrOp operation) =>
-            (operation == IrOp.FixedMultiply ? 2 * SourceFraction : SourceFraction) - ResultFraction;
+            checked((operation == IrOp.FixedMultiply ? 2 * SourceFraction : SourceFraction) - ResultFraction);
     }
 }

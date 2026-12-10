@@ -31,7 +31,7 @@ public sealed record ConverterResult(string Schema, string Profile, string Profi
 }
 
 /// <summary>Deterministic local AMS-0 samples with integer microvolt and exact femtosecond axes.</summary>
-public static class SampledConverters
+public static partial class SampledConverters
 {
     public const int MaximumRequestBytes = 131_072;
     public const int MaximumResultBytes = 8_388_608;
@@ -79,7 +79,7 @@ public static class SampledConverters
     }
 
     internal sealed record AdmittedRequest(string Model, string Source, bool Adc, ConverterAxis Input, ConverterAxis Output,
-        string? Seed, uint NoiseState, string RequestSha256, IReadOnlyList<int> Values);
+        string? Seed, uint NoiseState, string RequestSha256, IReadOnlyList<int> Values, int UnitFactor);
 
     private static AdmittedRequest AdmitParsed(JsonElement request, CancellationToken token)
     {
@@ -116,29 +116,27 @@ public static class SampledConverters
         foreach (var sample in originals.EnumerateArray())
         {
             token.ThrowIfCancellationRequested();
-            values[index] = ReadValue(sample.GetString()!, factor, input, index);
+            values[index] = ReadValue(sample.GetString()!, factor, input, (uint)index);
             index++;
         }
 
-        return new(model, source, adc, input, output, seed, state, CanonicalJson.Hash(request), Array.AsReadOnly(values));
+        return new(model, source, adc, input, output, seed, state, CanonicalJson.Hash(request), Array.AsReadOnly(values), factor);
     }
 
     internal static ConverterResult Evaluate(AdmittedRequest admitted, CancellationToken token)
     {
-        var (model, source, adc, input, output, seed, state, requestSha256, values) = admitted;
+        var (model, source, adc, input, output, seed, state, requestSha256, values, _) = admitted;
         var stream = JsonSerializer.SerializeToElement(new
         {
             schema = "chdl.ams.original-converter-stream.v1", source, quantity = input.Quantity, unit = input.Unit,
             epochFs = EpochFs, periodFs = PeriodFs, phaseFs = PhaseFs, values
         });
         string streamIdentity = CanonicalJson.Hash(stream);
-        UInt128 epoch = UInt128.Parse(EpochFs, CultureInfo.InvariantCulture);
-        UInt128 period = UInt128.Parse(PeriodFs, CultureInfo.InvariantCulture);
-        UInt128 phase = UInt128.Parse(PhaseFs, CultureInfo.InvariantCulture);
-        int latency = adc ? 1 : 2;
-        UInt128 latencyFs = period * (uint)latency;
-        var schedule = new ConverterSchedule(EpochFs, PeriodFs, PhaseFs, latency, Format(latencyFs), "sample", "settled",
-            "AbsentUntilFirstSettledObservation");
+        var schedule = Schedule(adc);
+        var epoch = UInt128.Parse(EpochFs, CultureInfo.InvariantCulture);
+        var period = UInt128.Parse(PeriodFs, CultureInfo.InvariantCulture);
+        var phase = UInt128.Parse(PhaseFs, CultureInfo.InvariantCulture);
+        var latencyFs = UInt128.Parse(schedule.LatencyFs, CultureInfo.InvariantCulture);
         var samples = new ConverterSample[values.Count];
         for (int index = 0; index < samples.Length; index++)
         {
@@ -146,41 +144,55 @@ public static class SampledConverters
             string identity = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
                 streamIdentity + "\n" + index.ToString(CultureInfo.InvariantCulture))));
             UInt128 at = epoch + phase + period * (uint)index;
-            int original = values[index];
-            if (adc)
-            {
-                int noise = 0;
-                string? noiseState = null;
-                if (seed is not null)
-                {
-                    state ^= state << 13;
-                    state ^= state >> 17;
-                    state ^= state << 5;
-                    noise = (int)(state % (2 * NoiseAmplitudeUv + 1)) - NoiseAmplitudeUv;
-                    noiseState = state.ToString(CultureInfo.InvariantCulture);
-                }
-                int effective = original + noise;
-                int limited = Math.Clamp(effective, 0, 1048575);
-                int code = limited / StepUv;
-                int reconstructed = code * StepUv;
-                samples[index] = new(index, identity, Format(at), Format(at + latencyFs), original, effective,
-                    limited, code, reconstructed, limited != effective, Convert.ToString(code, 2).PadLeft(8, '0'),
-                    code >= 128, noiseState, noise, limited - reconstructed);
-            }
-            else
-            {
-                int code = Math.Clamp(original, 0, 255);
-                int voltage = code * StepUv;
-                samples[index] = new(index, identity, Format(at), Format(at + latencyFs), original, code, code,
-                    voltage, voltage, original != code, null, null, null, null, null);
-            }
+            var point = EvaluateSample(adc, seed != null, ref state, values[index]);
+            samples[index] = new(index, identity, Format(at), Format(at + latencyFs), point.OriginalValue,
+                point.EffectiveValue, point.ClampedValue, point.Value, point.ReconstructedUv, point.Clipped, point.Bits,
+                point.Control, point.NoiseState, point.NoiseUv, point.QuantizationErrorUv);
         }
         token.ThrowIfCancellationRequested();
         return new(ResultSchema, ProfileId, ProfileSha256, model, source, adc ? "voltage" : "reconstructed",
             requestSha256, streamIdentity, seed, input, output, schedule, Array.AsReadOnly(samples));
     }
 
-    private static int ReadValue(string text, int factor, ConverterAxis axis, int index)
+    private static ConverterSchedule Schedule(bool adc)
+    {
+        int latency = adc ? 1 : 2;
+        UInt128 latencyFs = UInt128.Parse(PeriodFs, CultureInfo.InvariantCulture) * (uint)latency;
+        return new(EpochFs, PeriodFs, PhaseFs, latency, Format(latencyFs), "sample", "settled",
+            "AbsentUntilFirstSettledObservation");
+    }
+
+    private readonly record struct SampleNumbers(int OriginalValue, int EffectiveValue, int ClampedValue, int Value,
+        int ReconstructedUv, bool Clipped, string? Bits, bool? Control, string? NoiseState, int? NoiseUv, int? QuantizationErrorUv);
+
+    private static SampleNumbers EvaluateSample(bool adc, bool noiseEnabled, ref uint state, int original)
+    {
+        if (!adc)
+        {
+            int code = Math.Clamp(original, 0, 255);
+            int voltage = code * StepUv;
+            return new(original, code, code, voltage, voltage, original != code, null, null, null, null, null);
+        }
+
+        int noise = 0;
+        string? noiseState = null;
+        if (noiseEnabled)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            noise = (int)(state % (2 * NoiseAmplitudeUv + 1)) - NoiseAmplitudeUv;
+            noiseState = state.ToString(CultureInfo.InvariantCulture);
+        }
+        int effective = original + noise;
+        int limited = Math.Clamp(effective, 0, 1048575);
+        int adcCode = limited / StepUv;
+        int reconstructed = adcCode * StepUv;
+        return new(original, effective, limited, adcCode, reconstructed, limited != effective,
+            Convert.ToString(adcCode, 2).PadLeft(8, '0'), adcCode >= 128, noiseState, noise, limited - reconstructed);
+    }
+
+    private static int ReadValue(string text, int factor, ConverterAxis axis, ulong index)
     {
         string location = "/samples/" + index.ToString(CultureInfo.InvariantCulture);
         bool negative = text.StartsWith('-');

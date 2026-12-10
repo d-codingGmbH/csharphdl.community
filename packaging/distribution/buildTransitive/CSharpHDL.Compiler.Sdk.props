@@ -3,6 +3,7 @@
   <ItemGroup>
     <CompilerVisibleProperty Include="CSharpHdlProfile" />
     <CompilerVisibleProperty Include="CSharpHdlSourceRoot" />
+    <CompilerVisibleProperty Include="CSharpHdlCaptureProjectInputs" />
   </ItemGroup>
   <PropertyGroup>
     <WarningsAsErrors>$(WarningsAsErrors);CS8032;CS8784;CS8785;AD0001</WarningsAsErrors>

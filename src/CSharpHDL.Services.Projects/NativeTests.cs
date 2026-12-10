@@ -51,6 +51,8 @@ public sealed partial class ProjectCatalog
     }, Json);
     private void InitializeTests(NativeRunPlan plan, JsonElement oracle)
     {
+        var selectedTests = discovery.GetProperty("tests");
+        if (options.SdkProject && selectedTests.GetArrayLength() == 0) return;
         nativeContextIdentity = plan.ContextIdentity; nativeMapIdentity = plan.Map.Identity;
         actualRootClockId = plan.Model.ClockId ?? throw ServiceWire.Error("ClockMapping", "This native profile requires an admitted canonical root clock.");
         var model = plan.Model.Model; var map = plan.Map.Data.GetProperty("signals").EnumerateArray().ToArray();
@@ -64,7 +66,8 @@ public sealed partial class ProjectCatalog
             seeds.Add(cell.Id, ReadRuntimeValue(row.Value));
         }
         var rootInputs = model.Storage.Where(s => s.Instance == model.Root && s.Kind == IrStorageKind.Input).ToArray();
-        Need(rootInputs.Length == 10 && seeds.Count == rootInputs.Length && rootInputs.All(s => seeds.ContainsKey(s.Id)), "InputSelection", "The complete ten-input authored schedule is required.");
+        Need((options.SdkProject || rootInputs.Length == 10) && seeds.Count == rootInputs.Length && rootInputs.All(s => seeds.ContainsKey(s.Id)),
+            "InputSelection", "The authored schedule must seed all inputs of the selected root.");
         var events = new List<RuntimeInputEvent>();
         foreach (var row in oracle.GetProperty("inputSchedule").GetProperty("events").EnumerateArray())
             foreach (var assignment in row.GetProperty("assignments").EnumerateObject())
@@ -73,13 +76,15 @@ public sealed partial class ProjectCatalog
                 events.Add(new("m25-event-" + events.Count.ToString(CultureInfo.InvariantCulture), RuntimeTime.Parse(row.GetProperty("time").GetString()!), cell.Id, ReadRuntimeValue(assignment.Value)));
             }
         Need(events.Count is > 0 and <= 4096, "InputSelection", "A bounded complete authored event schedule is required.");
-        string[] captured = [Cell("top/Core/U", "Tx").Id, Cell("top/Witness", "Tx").Id, Cell("top/Witness", "b").Id,
-            Cell("top/Witness", "d").Id, Cell("top/Witness", "s").Id, Cell("top/Witness", "t").Id, Cell("top", "K").Id];
+        string[] captured = options.SdkProject
+            ? selectedTests.EnumerateArray().Select(t => t.GetProperty("signalId").GetString()!).Distinct(StringComparer.Ordinal).ToArray()
+            : [Cell("top/Core/U", "Tx").Id, Cell("top/Witness", "Tx").Id, Cell("top/Witness", "b").Id,
+                Cell("top/Witness", "d").Id, Cell("top/Witness", "s").Id, Cell("top/Witness", "t").Id, Cell("top", "K").Id];
         Array.Sort(captured, StringComparer.Ordinal);
         nativeRequest = NativeWire.RunRequest(nativeContextIdentity, events, seeds, captured);
         inputBindings = JsonSerializer.SerializeToElement(map.Where(s => seeds.ContainsKey(s.GetProperty("storageId").GetString()!)).Select(Binding).ToArray(), Json);
         captureSignals = JsonSerializer.SerializeToElement(map.Where(s => captured.Contains(s.GetProperty("storageId").GetString()!, StringComparer.Ordinal)).Select(Binding).ToArray(), Json);
-        foreach (var declared in discovery.GetProperty("tests").EnumerateArray())
+        foreach (var declared in selectedTests.EnumerateArray())
         {
             string id = declared.GetProperty("id").GetString()!;
             var authored = oracle.GetProperty("assertions").EnumerateArray().Single(a => a.GetProperty("id").GetString() == id);
@@ -88,7 +93,7 @@ public sealed partial class ProjectCatalog
             var signal = map.Single(s => s.GetProperty("storageId").GetString() == signalId);
             definitions.Add(id, new(id, declared.GetProperty("instanceId").GetString()!, declared.GetProperty("instancePath").GetString()!, signalId,
                 declared.GetProperty("time").GetString()!, declared.GetProperty("phase").GetString()!, ReadRuntimeValue(authored.GetProperty("expected")),
-                TraceSourceSpan.FromJson(declared.GetProperty("definitionSource")), TraceSourceSpan.FromJson(signal.GetProperty("source"))));
+                TraceSourceSpan.FromJson(declared.GetProperty("definitionSource")), TraceSourceSpan.FromJson(signal.GetProperty("source"), NativeLimits.MaximumSourceFileBytes)));
         }
     }
     private static bool Terminal(string state) => state is "Completed" or "Canceled" or "Errored" or "Stale" or "Released";
@@ -98,7 +103,7 @@ public sealed partial class ProjectCatalog
     {
         token.ThrowIfCancellationRequested(); var now = ReadState();
         Need(!now.Dirty && now.OwnerId == state.OwnerId && now.Generation == state.Generation, "StaleWorkspace", "Current workspace scope changed.", TraceOperationResult.Stale);
-        Need(ProjectFiles.Hash(oracleFile, 1048576) == oracleHash && ProjectFiles.Hash(freezeFile, 1048576) == freezeHash,
+        Need(CurrentDefinitions(),
             "StaleDefinition", "Authored definitions changed.", TraceOperationResult.Stale);
         currentProject.CheckPhysical(token);
     }
@@ -108,7 +113,9 @@ public sealed partial class ProjectCatalog
         if (operation == "r1.test.start")
         {
             Closed(parameters, "caseIds"); var ids = parameters.GetProperty("caseIds");
-            Need(ids.ValueKind == JsonValueKind.Array && ids.GetArrayLength() is >= 1 and <= 2 && ids.EnumerateArray().All(v => v.ValueKind == JsonValueKind.String), "CaseSelection", "Select one or two authored case IDs.");
+            Need(ids.ValueKind == JsonValueKind.Array && ids.GetArrayLength() >= 1 &&
+                ids.GetArrayLength() <= (options.SdkProject ? 64 : 2) && ids.EnumerateArray().All(v => v.ValueKind == JsonValueKind.String),
+                "CaseSelection", "Select a bounded set of authored case IDs.");
             string[] selected = ids.EnumerateArray().Select(v => v.GetString()!).Order(StringComparer.Ordinal).ToArray();
             Need(selected.Distinct(StringComparer.Ordinal).Count() == selected.Length && selected.All(definitions.ContainsKey), "CaseSelection", "Select distinct registered case IDs.");
             lock (jobsGate)
@@ -268,7 +275,8 @@ public sealed partial class ProjectCatalog
         foreach (var group in job.CaseIds.Select(id => definitions[id]).GroupBy(d => d.Time, StringComparer.Ordinal))
         {
             token.ThrowIfCancellationRequested();
-            var request = NativeWire.QueryRequest(nativeContextIdentity, native.Receipt!, group.Select(d => d.SignalId), RuntimeTime.Parse(group.Key), RuntimeTime.Parse(group.Key), 256, 131072);
+            var request = NativeWire.QueryRequest(nativeContextIdentity, native.Receipt!, group.Select(d => d.SignalId).Distinct(StringComparer.Ordinal),
+                RuntimeTime.Parse(group.Key), RuntimeTime.Parse(group.Key), 256, 131072);
             var query = runner.Execute(request.Json, token);
             Need(query.Primary.Data.GetProperty("operationResult").GetString() == "Succeeded" && query.BackendEvidence != null &&
                 query.BackendEvidence.Data.GetProperty("runEvidenceIdentity").GetString() == native.BackendEvidence!.Identity &&
@@ -293,6 +301,16 @@ public sealed partial class ProjectCatalog
             cases.Add(new { id, status = compared.Passed ? "Passed" : "Failed", instanceId = definition.InstanceId, instancePath = definition.InstancePath,
                 signalId = definition.SignalId, time = definition.Time, phase = definition.Phase, expected = Value(definition.Expected), actual = Value(actual), position,
                 definitionSource = definition.DefinitionSource, signalSource = definition.SignalSource, diagnostic });
+        }
+        if (options.SdkProject && options.Waveforms != null)
+        {
+            var recording = BuildNativeProjection(job, token);
+            lock (jobsGate) nativeProjections.Add(job.Id, recording);
+            return JsonSerializer.SerializeToElement(new { schema = "chdl.services.r1.test-result.v2", outcome = failed == 0 ? "Passed" : "AssertionFailed",
+                contextId = Context.ContextId, sourceGeneration = Context.Identity.SourceGeneration, requestIdentity = job.RequestIdentity,
+                nativeRequestIdentity = nativeRequest.Identity, oracleHash, backend = "interpreter", traceToken = Guid.NewGuid().ToString("N"),
+                mapIdentity = native.Map!.Identity, archiveIdentity = native.Archive.Identity, cases, captureSignals, inputBindings,
+                recording = new { recording.TraceHash, recording.IndexIdentity, recording.Samples, recording.From, recording.To, complete = true } }, Json);
         }
         var instanceBySignal = captureSignals.EnumerateArray().ToDictionary(s => s.GetProperty("storageId").GetString()!, s => s.GetProperty("instanceId").GetString()!, StringComparer.Ordinal);
         var observations = frames.Where(f => f.GetProperty("phase").GetString() is "PreCommit" or "Settled").SelectMany(frame => frame.GetProperty("samples").EnumerateArray().Select(sample => new

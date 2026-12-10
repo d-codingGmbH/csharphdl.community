@@ -12,9 +12,21 @@ namespace CSharpHDL.Model
     public enum MemoryCollisionPolicy { ReadFirst = 0, WriteFirst = 1, NoChange = 2 }
     public enum MemoryImagePolicy { ExplicitWords, ProfileDefaultX }
 
-    /// <summary>Immutable requests may only reduce the frozen M16 memory caps; verification admits them.</summary>
+    /// <summary>Immutable requests within the supported logical memory envelope.</summary>
     public sealed class MemoryLimits
     {
+        public const int MaximumWordWidth = 256;
+        public const int MaximumDepth = 65536;
+        public const int MaximumFifoDepth = 4096;
+        public const int MaximumWordSlots = 65536;
+        public const int MaximumImageWords = 65536;
+        public const long MaximumBits = 4L * 1024 * 1024;
+        public static MemoryLimits Expanded { get; } = new MemoryLimits(MaximumWordWidth, MaximumDepth, MaximumFifoDepth,
+            maxWordSlots: MaximumWordSlots, maxMemoryBits: MaximumBits, maxImageWords: MaximumImageWords, maxImageBits: MaximumBits);
+        public static MemoryLimits ExpandedForNativeComposition { get; } = new MemoryLimits(MaximumWordWidth, MaximumDepth, MaximumFifoDepth,
+            maxWordSlots: MaximumWordSlots, maxMemoryBits: MaximumBits, maxImageWords: MaximumImageWords, maxImageBits: MaximumBits,
+            maxCatalogItems: 1_000_000, maxProducerWork: 1_000_000, maxDecodedWork: 67_108_864, maxTextCharacters: 67_108_864);
+
         public MemoryLimits(int maxWordWidth = 32, int maxMemoryDepth = 1024, int maxFifoDepth = 64,
             int maxMemories = 16, int maxPorts = 32, int maxWordSlots = 16384, long maxMemoryBits = 262144,
             int maxImageWords = 16384, long maxImageBits = 262144, int maxCatalogItems = 100000,
@@ -30,6 +42,8 @@ namespace CSharpHDL.Model
         public long MaxMemoryBits { get; } public int MaxImageWords { get; } public long MaxImageBits { get; }
         public int MaxCatalogItems { get; } public int MaxProducerWork { get; }
         public long MaxDecodedWork { get; } public long MaxTextCharacters { get; }
+        public bool UsesExpandedGeometry => MaxWordWidth > 32 || MaxMemoryDepth > 1024 || MaxFifoDepth > 64 ||
+            MaxWordSlots > 16384 || MaxMemoryBits > 262144 || MaxImageWords > 16384 || MaxImageBits > 262144;
         internal void CountInto(MemoryCounter count)
         {
             count.Item();
@@ -91,8 +105,8 @@ namespace CSharpHDL.Model
         {
             MemoryId = memoryId; Policy = policy; OriginId = originId;
             var budget = new MemoryCounter(source, m17Limits, cancellationToken);
-            ImageWords = MemoryData.CopyText(imageWords, 1024, source, budget);
-            WordUseSources = MemoryData.CopySources(wordUseSources, 1024, source, budget);
+            ImageWords = MemoryData.CopyText(imageWords, MemoryLimits.MaximumImageWords, source, budget);
+            WordUseSources = MemoryData.CopySources(wordUseSources, MemoryLimits.MaximumImageWords, source, budget);
             ConstantBindingIds = MemoryData.CopyText(constantBindingIds, m17Limits == null ? 100000 : 1000000, source, budget);
         }
         public string MemoryId { get; } public MemoryImagePolicy Policy { get; } public string Encoding => ImageEncoding;

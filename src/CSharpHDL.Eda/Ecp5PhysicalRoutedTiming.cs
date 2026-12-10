@@ -9,9 +9,12 @@ namespace CSharpHDL.Eda;
 public static class Ecp5PhysicalRoutedTiming
 {
     public static EdaDocument Build(Ecp5TimingInput input, Ecp5TimingExpected expected)
+        => Build(input, expected, CancellationToken.None);
+
+    public static EdaDocument Build(Ecp5TimingInput input, Ecp5TimingExpected expected, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input); ArgumentNullException.ThrowIfNull(expected);
-        try { return new Builder(input, expected).Build(); }
+        try { return new Builder(input, expected, cancellationToken).Build(); }
         catch (Ecp5PhysicalTimingException) { throw; }
         catch (Ecp5TimingException e) { throw new Ecp5PhysicalTimingException(e.Code,e.Location,e.Message); }
         catch (Exception e) when (e is ProtocolContractException or JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException or ArgumentException)
@@ -19,9 +22,12 @@ public static class Ecp5PhysicalRoutedTiming
     }
 
     public static void ValidateForInputs(EdaDocument model, Ecp5TimingInput input, Ecp5TimingExpected independentlyRetained)
+        => ValidateForInputs(model, input, independentlyRetained, CancellationToken.None);
+
+    public static void ValidateForInputs(EdaDocument model, Ecp5TimingInput input, Ecp5TimingExpected independentlyRetained, CancellationToken cancellationToken)
     {
-        var parsed = Parse(model.Data.GetRawText());
-        if (parsed.Identity != Build(input, independentlyRetained).Identity)
+        var envelope = ForInput(input.Version);
+        if (model.Schema != envelope.Model || model.Identity != Build(input, independentlyRetained, cancellationToken).Identity)
             throw Error("StaleModel", "/recordIntegrity", "The complete deterministic model differs from independently retained inputs.");
     }
 
@@ -36,11 +42,13 @@ public static class Ecp5PhysicalRoutedTiming
 
     private sealed class Builder
     {
-        private readonly Ecp5TimingInput input;
+        private readonly Envelope envelope;
+        private readonly CancellationToken token;
         private readonly JsonElement context, native, db;
         private readonly Ecp5SdfNode sdf;
         private readonly List<Cell> cells = [];
         private readonly Dictionary<string, Cell> bySource = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Cell> byId = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Pin> pins = new(StringComparer.Ordinal);
         private readonly Dictionary<string, Pin> drivers = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> topNames = new(StringComparer.Ordinal);
@@ -56,21 +64,29 @@ public static class Ecp5PhysicalRoutedTiming
         private decimal period, setupU, holdU;
         private string rootName = "";
 
-        internal Builder(Ecp5TimingInput value, Ecp5TimingExpected expected)
+        internal Builder(Ecp5TimingInput value, Ecp5TimingExpected expected, CancellationToken cancellationToken)
         {
-            input = value;
-            if (value.Version != InputVersion) throw Error("InputVersion", "/version", "ECP5 full-reference routed input v2 required.");
-            context = ContextSnapshot(value.Context); contextHash = CanonicalJson.Hash(context);
+            token = cancellationToken;
+            token.ThrowIfCancellationRequested();
+            envelope = ForInput(value.Version);
+            context = ContextSnapshot(value.Context, envelope); contextHash = CanonicalJson.Hash(context);
             foreach (string hash in new[] { expected.ContextHash, expected.NetlistHash, expected.SdfHash, expected.DatabaseHash }) CheckHash(hash, "/expected");
-            foreach (string raw in new[] { value.NetlistJson, value.Sdf, value.CellDatabaseJson })
-                if (raw is null || raw.Length > MaxNativeBytes || Encoding.UTF8.GetByteCount(raw) > MaxNativeBytes) throw Error("NativeLimit", "/input", "Native byte limit exceeded.");
-            netHash = HashText(value.NetlistJson); sdfHash = HashText(value.Sdf); dbHash = HashText(value.CellDatabaseJson);
+            string HashNative(string raw, int limit, string location)
+            {
+                token.ThrowIfCancellationRequested();
+                if (raw is null || raw.Length > limit || Encoding.UTF8.GetByteCount(raw) > limit)
+                    throw Error("NativeLimit", location, "Native byte limit exceeded.");
+                return HashText(raw, token);
+            }
+            netHash = HashNative(value.NetlistJson, envelope.NativeBytes, "/input/netlist");
+            sdfHash = HashNative(value.Sdf, envelope.NativeBytes, "/input/sdf");
+            dbHash = HashNative(value.CellDatabaseJson, MaxNativeBytes, "/input/database");
             if (contextHash != expected.ContextHash || netHash != expected.NetlistHash || sdfHash != expected.SdfHash || dbHash != expected.DatabaseHash || value.Context.DatabaseHash != dbHash)
                 throw Error("StaleInput", "/expected", "Raw bytes/context differ from independently retained identities.");
             CheckContextShape(context.GetProperty("context"));
-            native = CanonicalJson.Parse(value.NetlistJson, MaxNativeBytes);
+            native = CanonicalJson.Parse(Encoding.UTF8.GetBytes(value.NetlistJson), envelope.NativeBytes, token);
             db = CanonicalJson.Parse(value.CellDatabaseJson, MaxNativeBytes);
-            sdf = Ecp5Sdf.Parse(value.Sdf);
+            sdf = Ecp5Sdf.Parse(value.Sdf, envelope.SdfTokens, token);
         }
 
         internal EdaDocument Build()
@@ -79,7 +95,7 @@ public static class Ecp5PhysicalRoutedTiming
             var files = Render();
             return Create(new
             {
-                schema = ModelVersion, profile = Profile, context, contextHash,
+                schema = envelope.Model, profile = envelope.Profile, context, contextHash,
                 inputHashes = new { netlist = netHash, sdf = sdfHash, database = dbHash }, files,
                 inventory = new
                 {
@@ -94,7 +110,7 @@ public static class Ecp5PhysicalRoutedTiming
                 bounds = bounds.Select(b => new { endpoint = b.Endpoint, setupSlackPs = Format(b.Setup), holdSlackPs = Format(b.Hold) }).ToArray(),
                 qualified = false, startAllowed = false, toolLaunches = 0,
                 unqualifiedReasons = new[] { "physical-clock-unverified", "characterization-unverified", "board-unverified", "physical-powerup-unverified" }
-            });
+            }, envelope, token);
         }
 
         private void ReadContext()
@@ -153,10 +169,11 @@ public static class Ecp5PhysicalRoutedTiming
         private void ReadCells()
         {
             var m = native.GetProperty("modules").GetProperty(Text(context.GetProperty("context"), "topModule"));
-            var list = m.GetProperty("cells").EnumerateObject().OrderBy(x => x.Name, StringComparer.Ordinal).ToArray();
-            if (list.Length is < 1 or > MaxCells) throw Error("NativeLimit", "/cells", "Cell limit exceeded.");
+            var list = m.GetProperty("cells").EnumerateObject().Take(envelope.Cells + 1).OrderBy(x => x.Name, StringComparer.Ordinal).ToArray();
+            if (list.Length < 1 || list.Length > envelope.Cells) throw Error("NativeLimit", "/cells", "Cell limit exceeded.");
             foreach (var entry in list)
             {
+                token.ThrowIfCancellationRequested();
                 if (entry.Name.Length is < 1 or > 256 || entry.Name.Contains('/')) throw Error("CellName", "/cells", "Unambiguous bounded flat cell name required.");
                 var v = entry.Value; string kind = Text(v, "type"); var p = v.GetProperty("parameters");
                 string mode = Mode(kind, p); string id = "c" + cells.Count;
@@ -173,9 +190,9 @@ public static class Ecp5PhysicalRoutedTiming
                     var pin = new Pin(id + "/" + name, id, name, direction, Bit(connection.Value[0]));
                     cp.Add(name, pin); pins.Add(pin.Id, pin);
                     if (direction == "output" && !drivers.TryAdd(pin.Bit, pin)) throw Error("NetDriver", "/cells", "Multiple net drivers.");
-                    if (pins.Count > MaxGraphItems) throw Error("NativeLimit", "/ports", "Pin limit exceeded.");
+                    if (pins.Count > envelope.GraphItems - top.Count) throw Error("NativeLimit", "/ports", "Pin limit exceeded.");
                 }
-                var cell = new Cell(id, entry.Name, kind, mode, p, cp); cells.Add(cell); bySource.Add(entry.Name, cell);
+                var cell = new Cell(id, entry.Name, kind, mode, p, cp); cells.Add(cell); bySource.Add(entry.Name, cell); byId.Add(id, cell);
                 if(kind=="TRELLIS_COMB")CheckCombConnectivity(cell);
                 if (kind == "TRELLIS_FF" && !new[] { "CLK", mode, "Q" }.All(cp.ContainsKey)) throw Error("CellMode", "/cells", "Register requires CLK, selected data pin and Q.");
                 if (kind == "DCCA" && !new[] { "CLKI", "CLKO" }.All(cp.ContainsKey)) throw Error("Clock", "/cells", "Clock buffer ports missing.");
@@ -259,7 +276,7 @@ public static class Ecp5PhysicalRoutedTiming
         private void Add(string from, string to, decimal min, decimal max, string origin)
         {
             if (!pins.ContainsKey(from) || !pins.ContainsKey(to) || min < 0 || max < min || !arcKeys.Add(from + "\0" + to)) throw Error("TimingArc", "/arcs", "Missing/duplicate/invalid arc endpoint.");
-            if (arcs.Count >= MaxGraphItems) throw Error("NativeLimit", "/arcs", "Arc budget exceeded.");
+            if (arcs.Count >= envelope.GraphItems) throw Error("NativeLimit", "/arcs", "Arc budget exceeded.");
             arcs.Add(new(from, to, min, max, origin));
         }
 
@@ -290,6 +307,7 @@ public static class Ecp5PhysicalRoutedTiming
             var seen = new HashSet<string>(StringComparer.Ordinal); bool topSeen = false;
             foreach (var sc in sdf.Items.Skip(1).Where(x => x.Tag == "CELL"))
             {
+                token.ThrowIfCancellationRequested();
                 sc.Only("CELLTYPE", "INSTANCE", "DELAY", "TIMINGCHECK"); var inst = sc.One("INSTANCE"); var type = sc.One("CELLTYPE"); type.Shape(2);
                 if (inst.Items.Count == 1)
                 {
@@ -297,6 +315,7 @@ public static class Ecp5PhysicalRoutedTiming
                     topSeen = true; if (sc.Items.Any(x => x.Tag == "TIMINGCHECK")) throw Error("SdfUnsupported", "/sdf", "Top checks unsupported.");
                     foreach (var route in Delays(sc))
                     {
+                        token.ThrowIfCancellationRequested();
                         route.Shape(5); if (route.Tag != "INTERCONNECT") throw Error("SdfUnsupported", "/sdf", "Only routed top INTERCONNECT accepted.");
                         string from = Resolve(route.Items[1].Word), to = Resolve(route.Items[2].Word);
                         if (pins[from].Direction != "output" || pins[to].Direction != "input" || pins[from].Bit != pins[to].Bit) throw Error("Route", "/sdf/INTERCONNECT", "Route does not match a native net and its directions.");
@@ -367,7 +386,7 @@ public static class Ecp5PhysicalRoutedTiming
                 if(!c.Pins.TryGetValue(pin,out var port))throw Error("ControlPin","/cells/"+c.Source,"Selected control has no native pin.");
                 int? constant=port.Bit=="b0"?0:port.Bit=="b1"?1:null;
                 if(!constant.HasValue&&drivers.TryGetValue(port.Bit,out var driver))
-                {var source=cells.SingleOrDefault(x=>x.Id==driver.CellId);if(source?.Kind is "GND" or "VCC")constant=source.Kind=="VCC"?1:0;}
+                {if(byId.TryGetValue(driver.CellId,out var source)&&source.Kind is ("GND" or "VCC"))constant=source.Kind=="VCC"?1:0;}
                 if(constant.HasValue){controls.Add(new(port.Id,role,"NotApplicable","Source-bound constant control="+constant.Value+"; no dynamic path is fabricated"));return;}
                 _=inverted;relevant.Add(pin,role);controls.Add(new(port.Id,role,"Constrained","Mode-selected dynamic synchronous root-clock control"));
             }
@@ -396,11 +415,12 @@ public static class Ecp5PhysicalRoutedTiming
         {
             foreach (var sink in pins.Values.Where(p => p.Direction == "input").OrderBy(x => x.Id, StringComparer.Ordinal))
             {
+                token.ThrowIfCancellationRequested();
                 if (!drivers.TryGetValue(sink.Bit, out var driver)) throw Error("NetDriver", "/nets", "Connected input has no concrete source.");
                 string key = driver.Id + "\0" + sink.Id;
                 if (driver.CellId == "" || sink.CellId == "")
                 {
-                    if (driver.CellId == sink.CellId || (driver.CellId != "" && cells.First(c => c.Id == driver.CellId).Kind != "TRELLIS_IO") || (sink.CellId != "" && cells.First(c => c.Id == sink.CellId).Kind != "TRELLIS_IO")) throw Error("IoBoundary", "/ports", "Top port must bind directly to one IO cell.");
+                    if (driver.CellId == sink.CellId || (driver.CellId != "" && byId[driver.CellId].Kind != "TRELLIS_IO") || (sink.CellId != "" && byId[sink.CellId].Kind != "TRELLIS_IO")) throw Error("IoBoundary", "/ports", "Top port must bind directly to one IO cell.");
                     Add(driver.Id, sink.Id, 0, 0, "logical-top-boundary");
                 }
                 else if (!arcKeys.Contains(key)) throw Error("MissingRoute", "/nets/" + sink.Id, "Every native driver-to-sink edge requires routed SDF evidence.");
@@ -414,7 +434,7 @@ public static class Ecp5PhysicalRoutedTiming
             var buffer = buffers[0]; string root = topNames[rootName];
             var rootIo = pins.Values.Where(p => p.CellId != "" && p.Name == "B" && p.Bit == pins[root].Bit).ToArray();
             if (rootIo.Length != 1) throw Error("Clock", "/ports", "Unique root IO required.");
-            var io = cells.Single(c => c.Id == rootIo[0].CellId);
+            var io = byId[rootIo[0].CellId];
             if (io.Kind != "TRELLIS_IO" || io.Mode != "INPUT" || buffer.Pins["CLKI"].Bit != io.Pins["O"].Bit || registers.Any(r => pins[r.Clock].Bit != buffer.Pins["CLKO"].Bit))
                 throw Error("Clock", "/nets", "Every positive-edge register must share the declared physical root topology.");
             var rootBits = new[] { pins[root].Bit, io.Pins["O"].Bit, buffer.Pins["CLKO"].Bit }.ToHashSet(StringComparer.Ordinal);
@@ -435,6 +455,7 @@ public static class Ecp5PhysicalRoutedTiming
             int visited = 0;
             while (queue.TryDequeue(out string? p))
             {
+                token.ThrowIfCancellationRequested();
                 visited++;
                 foreach (var a in outgoing[p])
                 {
@@ -450,6 +471,7 @@ public static class Ecp5PhysicalRoutedTiming
             if (visited != pins.Count) throw Error("TimingCycle", "/graph", "Combinational timing cycle.");
             foreach (var c in checks)
             {
+                token.ThrowIfCancellationRequested();
                 if (!arrival.TryGetValue(c.Signal, out var a)) throw Error("EndpointCoverage", "/graph/" + c.Signal, "No supported register/input launch reaches endpoint.");
                 bounds.Add(new(c.Signal, period - setupU - c.Setup - a.Max, a.Min - holdU - c.Hold));
                 endpoints.Add(new(c.Signal, c.Role, "Modeled", "register:" + c.Signal, null));
@@ -468,10 +490,13 @@ public static class Ecp5PhysicalRoutedTiming
 
         private object[] Render()
         {
-            // Rendering examines per-cell/per-pin arc sets. Bound that work as
-            // well as payload size, instead of admitting quadratic huge inputs.
-            if ((long)pins.Count * arcs.Count > 4_000_000 || (long)cells.Count * arcs.Count > 4_000_000)
+            if (!envelope.Large && ((long)pins.Count * arcs.Count > 4_000_000 || (long)cells.Count * arcs.Count > 4_000_000))
                 throw Error("GraphWorkLimit", "/graph", "Inspect/render work exceeds this passive profile's finite budget.");
+            var withinCell = arcs.Where(a => pins[a.From].CellId == pins[a.To].CellId).ToArray();
+            var arcsByOutput = withinCell.ToLookup(a => a.To, StringComparer.Ordinal);
+            var arcsByCell = withinCell.ToLookup(a => pins[a.From].CellId, StringComparer.Ordinal);
+            var checksByPin = checks.ToLookup(check => check.Signal, StringComparer.Ordinal);
+            var checksByCell = checks.ToLookup(check => pins[check.Signal].CellId, StringComparer.Ordinal);
             var v = new StringBuilder("// Passive timing abstraction, not a functional or physical FPGA model.\nmodule top(");
             v.AppendJoin(',', top.Select(t => topNames[Text(t.Context, "name")])); v.Append(");\n");
             foreach (var t in top) v.Append(t.Direction).Append(' ').Append(topNames[Text(t.Context, "name")]).Append(";\n");
@@ -487,6 +512,7 @@ public static class Ecp5PhysicalRoutedTiming
             }
             foreach (var c in cells)
             {
+                token.ThrowIfCancellationRequested();
                 v.Append("P_").Append(c.Id).Append(' ').Append(c.Id).Append('(');
                 v.AppendJoin(',', c.Pins.Values.Select(p => "." + p.Name + "(" + p.Bit + ")")); v.Append(");\n");
             }
@@ -494,6 +520,7 @@ public static class Ecp5PhysicalRoutedTiming
             var lib = new StringBuilder("/* Source-bound provisional abstraction; no named PVT corner or physical clock guarantee. */\nlibrary (chdl_ecp5_routed) { delay_model : table_lookup; time_unit : \"1ps\"; voltage_unit : \"1V\"; current_unit : \"1mA\"; pulling_resistance_unit : \"1kohm\"; capacitive_load_unit (1,pf);\n");
             foreach (var c in cells)
             {
+                token.ThrowIfCancellationRequested();
                 lib.Append("cell (P_").Append(c.Id).Append(") { area : 1;\n");
                 if(c.Kind=="TRELLIS_FF")
                 {
@@ -511,13 +538,13 @@ public static class Ecp5PhysicalRoutedTiming
                     {
                         string? function = c.Kind switch { "GND" => "0", "VCC" => "1", "DCCA" => "CLKI", "TRELLIS_IO" => c.Mode == "INPUT" ? "B" : "I", "TRELLIS_FF" => "IQ", "TRELLIS_COMB" when p.Name=="F"&&c.Mode=="LOGIC"&&Text(c.Parameters,"INITVAL").All(b=>b=='0')&&!c.Pins.Keys.Any(n=>n is "A" or "B" or "C" or "D") => "0", "TRELLIS_COMB" when p.Name=="F"&&c.Mode=="LOGIC"&&Text(c.Parameters,"INITVAL").All(b=>b=='1')&&!c.Pins.Keys.Any(n=>n is "A" or "B" or "C" or "D") => "1", _ => null };
                         if (function is not null) lib.Append("function : \"").Append(function).Append("\";\n");
-                        foreach (var a in arcs.Where(a => a.To == p.Id && pins[a.From].CellId == c.Id))
+                        foreach (var a in arcsByOutput[p.Id])
                         {
                             lib.Append("timing () { related_pin : \"").Append(pins[a.From].Name).Append("\"; timing_type : ").Append(c.Kind == "TRELLIS_FF" ? "rising_edge" : "combinational")
                                 .Append("; timing_sense : ").Append(c.Kind is "DCCA" or "TRELLIS_IO" ? "positive_unate" : "non_unate").Append("; cell_rise (scalar) { values (\"0\"); } cell_fall (scalar) { values (\"0\"); } rise_transition (scalar) { values (\"0\"); } fall_transition (scalar) { values (\"0\"); } }\n");
                         }
                     }
-                    foreach (var check in checks.Where(x => x.Signal == p.Id))
+                    foreach (var check in checksByPin[p.Id])
                     {
                         foreach (var t in new[] { ("setup_rising", check.Setup), ("hold_rising", check.Hold) })
                             lib.Append("timing () { related_pin : \"CLK\"; timing_type : ").Append(t.Item1).Append("; rise_constraint (scalar) { values (\"").Append(Format(t.Item2)).Append("\"); } fall_constraint (scalar) { values (\"").Append(Format(t.Item2)).Append("\"); } }\n");
@@ -525,6 +552,7 @@ public static class Ecp5PhysicalRoutedTiming
                     lib.Append("}\n");
                 }
                 lib.Append("}\n");
+                if (lib.Length > envelope.ModelBytes) throw Error("ModelLimit", "/files/mapped.lib", "Rendered timing library exceeds the model byte envelope.");
             }
             lib.Append("}\n");
             string Triple(decimal min, decimal max) => "(" + Format(min) + ":" + Format((min + max) / 2) + ":" + Format(max) + ")";
@@ -534,17 +562,18 @@ public static class Ecp5PhysicalRoutedTiming
             sd.Append(")))\n");
             foreach (var c in cells)
             {
+                token.ThrowIfCancellationRequested();
                 sd.Append("(CELL (CELLTYPE \"P_").Append(c.Id).Append("\") (INSTANCE ").Append(c.Id).Append(")\n");
-                var ca = arcs.Where(a => pins[a.From].CellId == c.Id && pins[a.To].CellId == c.Id).ToArray();
-                if (ca.Length > 0)
+                var ca = arcsByCell[c.Id];
+                if (ca.Any())
                 {
                     sd.Append("(DELAY (ABSOLUTE\n");
                     foreach (var a in ca)
                         sd.Append("(IOPATH ").Append(c.Kind == "TRELLIS_FF" ? "(posedge CLK)" : pins[a.From].Name).Append(' ').Append(pins[a.To].Name).Append(' ').Append(Triple(a.Min, a.Max)).Append(' ').Append(Triple(a.Min, a.Max)).Append(")\n");
                     sd.Append("))\n");
                 }
-                var cs = checks.Where(x => pins[x.Signal].CellId == c.Id).ToArray();
-                if (cs.Length > 0)
+                var cs = checksByCell[c.Id];
+                if (cs.Any())
                 {
                     sd.Append("(TIMINGCHECK\n");
                     foreach (var check in cs)
@@ -555,6 +584,7 @@ public static class Ecp5PhysicalRoutedTiming
                     sd.Append(")\n");
                 }
                 sd.Append(")\n");
+                if (sd.Length > envelope.ModelBytes) throw Error("ModelLimit", "/files/mapped.sdf", "Rendered SDF exceeds the model byte envelope.");
             }
             sd.Append(")\n");
             var sdc = new StringBuilder("# Conditional ideal common-root clock; physical characterization remains unqualified.\ncreate_clock -name root -period ");
@@ -568,7 +598,7 @@ public static class Ecp5PhysicalRoutedTiming
                         sdc.Append(t.Direction == "input" ? "set_input_delay" : "set_output_delay").Append(" -clock root -").Append(b.Item1).Append(' ').Append(Text(t.Context, b.Item2)).Append(" [get_ports ").Append(port).Append("]\n");
             }
             return new[] { ("mapped.v", v.ToString()), ("mapped.lib", lib.ToString()), ("mapped.sdf", sd.ToString()), ("mapped.sdc", sdc.ToString()) }
-                .Select(x => (object)new { name = x.Item1, content = x.Item2, sha256 = HashText(x.Item2), bytes = Encoding.UTF8.GetByteCount(x.Item2) }).ToArray();
+                .Select(x => (object)new { name = x.Item1, content = x.Item2, sha256 = HashText(x.Item2, token), bytes = Encoding.UTF8.GetByteCount(x.Item2) }).ToArray();
         }
     }
 }

@@ -12,10 +12,13 @@ public sealed class EdaContractException(string code, string message) : Exceptio
 /// <summary>Immutable content-bound data. Parsing grants no filesystem, tool or device authority.</summary>
 public sealed class EdaDocument
 {
-    internal EdaDocument(JsonElement data) { Data = data.Clone(); Identity = CanonicalJson.Hash(Data, "recordIntegrity"); }
+    internal EdaDocument(JsonElement data, CancellationToken cancellationToken = default)
+    { Data = data.Clone(); Identity = CanonicalJson.Hash(Data, "recordIntegrity", cancellationToken); }
     public JsonElement Data { get; }
     public string Identity { get; }
     public string Schema => Data.GetProperty("schema").GetString()!;
+    public void WriteTo(Stream destination, CancellationToken cancellationToken = default)
+        => CanonicalJson.WriteCanonicalUtf8(Data, destination, null, cancellationToken);
 }
 
 /// <summary>Separate EDA v1 wire family; accepted runner/trace/HDL protocols remain unchanged.</summary>

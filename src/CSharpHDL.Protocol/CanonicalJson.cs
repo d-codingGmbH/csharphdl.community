@@ -17,14 +17,20 @@ public static class CanonicalJson
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     public static JsonElement Parse(ReadOnlyMemory<byte> utf8, int maxBytes = 1_048_576)
+        => Parse(utf8, maxBytes, CancellationToken.None);
+
+    public static JsonElement Parse(ReadOnlyMemory<byte> utf8, int maxBytes, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (maxBytes < 1 || utf8.Length > maxBytes) throw Error("PayloadLimit", "JSON payload exceeds its explicit byte budget.");
         try
         {
             var reader = new Utf8JsonReader(utf8.Span, new JsonReaderOptions { MaxDepth = 32 });
             var objects = new Stack<HashSet<string>>();
+            int tokens = 0;
             while (reader.Read())
             {
+                if ((++tokens & 4095) == 0) cancellationToken.ThrowIfCancellationRequested();
                 if (reader.TokenType == JsonTokenType.StartObject) objects.Push(new(StringComparer.Ordinal));
                 else if (reader.TokenType == JsonTokenType.EndObject) objects.Pop();
                 else if (reader.TokenType == JsonTokenType.PropertyName)
@@ -41,6 +47,7 @@ public static class CanonicalJson
                 }
             }
             using var document = JsonDocument.Parse(utf8, new JsonDocumentOptions { MaxDepth = 32 });
+            cancellationToken.ThrowIfCancellationRequested();
             return document.RootElement.Clone();
         }
         catch (ProtocolContractException) { throw; }
@@ -64,21 +71,39 @@ public static class CanonicalJson
     }
 
     public static string Hash(JsonElement value, string? omitRootField = null)
+        => Hash(value, omitRootField, CancellationToken.None);
+
+    public static string Hash(JsonElement value, string? omitRootField, CancellationToken cancellationToken)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Span<byte> bytes = stackalloc byte[8192];
-        var output = new Utf8Sink(hash, null, bytes);
+        var output = new Utf8Sink(hash, null, bytes, cancellationToken);
         WriteCanonicalBytes(value, ref output, omitRootField); output.Flush();
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
     /// <summary>Write exact canonical ASCII/UTF8 bytes without flushing or closing the caller's stream.</summary>
     public static void WriteCanonicalUtf8(JsonElement value, Stream stream, string? omitRootField = null)
+        => WriteCanonicalUtf8(value, stream, omitRootField, CancellationToken.None);
+
+    public static void WriteCanonicalUtf8(JsonElement value, Stream stream, string? omitRootField, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(stream);
         Span<byte> bytes = stackalloc byte[8192];
-        var output = new Utf8Sink(null, stream, bytes);
+        var output = new Utf8Sink(null, stream, bytes, cancellationToken);
         WriteCanonicalBytes(value, ref output, omitRootField); output.Flush();
+    }
+
+    public static long CountCanonicalUtf8(JsonElement value)
+        => CountCanonicalUtf8(value, CancellationToken.None);
+
+    public static long CountCanonicalUtf8(JsonElement value, CancellationToken cancellationToken)
+    {
+        Span<byte> bytes = stackalloc byte[8192];
+        var output = new Utf8Sink(null, null, bytes, cancellationToken);
+        WriteCanonicalBytes(value, ref output, null);
+        output.Flush();
+        return output.BytesWritten;
     }
 
     // Canonical/Quote remain the independent compatibility oracle for both streaming destinations.
@@ -87,9 +112,11 @@ public static class CanonicalJson
         private readonly IncrementalHash? hash;
         private readonly Stream? stream;
         private readonly Span<byte> buffer;
+        private readonly CancellationToken cancellationToken;
         private int length;
-        internal Utf8Sink(IncrementalHash? hash, Stream? stream, Span<byte> buffer)
-        { this.hash = hash; this.stream = stream; this.buffer = buffer; length = 0; }
+        internal long BytesWritten { get; private set; }
+        internal Utf8Sink(IncrementalHash? hash, Stream? stream, Span<byte> buffer, CancellationToken cancellationToken)
+        { this.hash = hash; this.stream = stream; this.buffer = buffer; this.cancellationToken = cancellationToken; length = 0; }
         internal void Append(char ascii)
         {
             if (length == buffer.Length) Flush();
@@ -99,9 +126,11 @@ public static class CanonicalJson
         { foreach (char value in text) Append(value); }
         internal void Flush()
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (length == 0) return;
             if (hash is not null) hash.AppendData(buffer[..length]);
-            else stream!.Write(buffer[..length]);
+            else stream?.Write(buffer[..length]);
+            BytesWritten += length;
             length = 0;
         }
         internal void Quoted(string text)
@@ -175,9 +204,12 @@ public static class CanonicalJson
     }
 
     public static void VerifyIntegrity(JsonElement value)
+        => VerifyIntegrity(value, CancellationToken.None);
+
+    public static void VerifyIntegrity(JsonElement value, CancellationToken cancellationToken)
     {
         if (!value.TryGetProperty("recordIntegrity", out var integrity) || integrity.GetProperty("algorithm").GetString() != "sha256" ||
-            integrity.GetProperty("payloadHash").GetString() != Hash(value, "recordIntegrity"))
+            integrity.GetProperty("payloadHash").GetString() != Hash(value, "recordIntegrity", cancellationToken))
             throw Error("Integrity", "Record content identity does not match its complete payload.");
     }
 

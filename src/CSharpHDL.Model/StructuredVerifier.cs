@@ -75,7 +75,8 @@ namespace CSharpHDL.Model
                 if (metadata == null || metadata.Configuration == null || metadata.Configuration.Limits == null || metadata.Origins == null)
                 { Error("MissingMetadata", "M15 requires atomic type, aggregate, configuration and origin catalogs."); return findings; }
                 limits = metadata.Configuration.Limits;
-                if (!ValidLimits(limits, M17 || IrProfile.IsM30(model.Profile) || IrProfile.IsM31(model.Profile))) { Error("InvalidConfiguration", "Effective limits must be positive and may only reduce the frozen M15 caps."); return findings; }
+                bool resolved = IrProfile.IsM31(model.Profile);
+                if (!ValidLimits(limits, M17 || IrProfile.IsM30(model.Profile) || resolved, M17, resolved)) { Error("InvalidConfiguration", "Effective limits must be in the selected profile bounds."); return findings; }
                 decodedWork = metadata.WorkCount; work = M17 ? 0 : decodedWork;
                 if (!M17 && decodedWork > limits.MaxExpansionWork)
                 {
@@ -169,7 +170,10 @@ namespace CSharpHDL.Model
                 if ((metadata.Aggregates.Any(a => a.ArrayLength == 0) || evaluations.Values.Any(e => e.Count == 0)) && !model.Storage.Any(s => s.Kind == IrStorageKind.Output)) Error("InvalidAggregate", "Zero elaboration requires an otherwise observable driven parent.");
                 return findings;
             }
-            private static bool ValidLimits(StructuredLimits l, bool m17) => l.MaxWidth > 0 && l.MaxWidth <= 1048576 && l.MaxInstances > 0 && l.MaxInstances <= 256 && l.MaxHierarchyDepth > 0 && l.MaxHierarchyDepth <= 32 && l.MaxArrayLength >= 0 && l.MaxArrayLength <= 256 && l.MaxExpansionWork > 0 && l.MaxExpansionWork <= (m17 ? 1000000 : 100000) && l.MaxElements > 0 && l.MaxElements <= 100000 && l.MaxDepth > 0 && l.MaxDepth <= 128 && l.MaxCanonicalCharacters > 0 && l.MaxCanonicalCharacters <= (m17 ? 67108864 : 16777216) && l.MaxRuntimeWork > 0 && l.MaxRuntimeWork <= (m17 ? 1000000000 : 10000000) && l.MaxStoredBits > 0 && l.MaxStoredBits <= 4194304;
+            private static bool ValidLimits(StructuredLimits l, bool extended, bool nativeHierarchy, bool resolved)
+                => l.MaxWidth > 0 && l.MaxWidth <= 1048576 &&
+                    (nativeHierarchy ? l.HasM17HierarchyBounds :
+                    l.MaxInstances > 0 && l.MaxInstances <= 256 && l.MaxHierarchyDepth > 0 && l.MaxHierarchyDepth <= 32 && l.MaxArrayLength >= 0 && l.MaxArrayLength <= 256) && l.MaxExpansionWork > 0 && l.MaxExpansionWork <= (resolved ? 67108864 : extended ? 1000000 : 100000) && l.MaxElements > 0 && l.MaxElements <= 100000 && l.MaxDepth > 0 && l.MaxDepth <= 128 && l.MaxCanonicalCharacters > 0 && l.MaxCanonicalCharacters <= (extended ? 67108864 : 16777216) && l.MaxRuntimeWork > 0 && l.MaxRuntimeWork <= (extended ? 1000000000 : 10000000) && l.MaxStoredBits > 0 && l.MaxStoredBits <= 4194304;
             private void Type(StructuredTypeDefinition t)
             {
                 Check(); if (!Text(t.DeclarationKey) || t.Id != StructuredIdentity.Type(t.DeclarationKey, t.ClosedTypeArguments) || t.ClosedTypeArguments.Any(a => !Text(a))) Error("InvalidMetadataIdentity", "Type identity must bind its declaration and ordered closed arguments.", t.Id, t.Source);

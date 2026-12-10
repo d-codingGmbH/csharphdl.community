@@ -27,7 +27,7 @@ public sealed partial class ProjectCatalog
     private sealed class NativeProjection
     {
         internal required string Root, Store, Source, TraceHash, IndexIdentity, From, To;
-        internal required Dictionary<string, WavePosition> Positions;
+        internal required ulong Samples;
     }
     private sealed class WaveView
     {
@@ -68,12 +68,29 @@ public sealed partial class ProjectCatalog
             string[] selected = ordinals.EnumerateArray().Select(v => v.GetString()!).ToArray();
             Need(selected.Distinct(StringComparer.Ordinal).Count() == selected.Length, "PositionSelection", "Projection ordinals must be unique.");
             var projection = nativeProjections[view.JobId!];
-            Need(selected.All(o => CanonicalOrdinal(o) && projection.Positions.ContainsKey(o)), "PositionNotCaptured", "Projection ordinal is outside this exact owned recording.", TraceOperationResult.NotCaptured);
-            // This finite native profile fits one4096-row block. One ReadOrdinal verifies that
-            // complete block and its publication commitment before joining immutable native addresses.
-            _ = view.Index.ReadOrdinal(selected[0], cancellation); CheckWave(view, cancellation);
+            Need(selected.All(o => CanonicalOrdinal(o) && ulong.Parse(o, CultureInfo.InvariantCulture) < projection.Samples),
+                "PositionNotCaptured", "Projection ordinal is outside this exact owned recording.", TraceOperationResult.NotCaptured);
+            var archive = jobs[view.JobId!].Native!.Archive!.Data;
+            int signals = archive.GetProperty("signalIds").GetArrayLength();
+            var frames = archive.GetProperty("frames");
+            var confirmed = view.Index.ReadOrdinals(selected, cancellation);
+            var positions = selected.Select((address, i) =>
+            {
+                ulong ordinal = ulong.Parse(address, CultureInfo.InvariantCulture);
+                var frame = frames[checked((int)(ordinal / (ulong)signals))];
+                var sample = frame.GetProperty("samples")[(int)(ordinal % (ulong)signals)];
+                var row = confirmed[i].Sample; string signalId = sample.GetProperty("storageId").GetString()!;
+                Need(row.GetProperty("signalId").GetString() == signalId && row.GetProperty("time").GetString() == frame.GetProperty("time").GetString() &&
+                    row.GetProperty("phase").GetString() == frame.GetProperty("phase").GetString() && row.GetProperty("delta").GetInt32() == frame.GetProperty("delta").GetInt32() &&
+                    row.GetProperty("value").GetProperty("bits").GetString() == sample.GetProperty("value").GetProperty("bits").GetString(),
+                    "ProjectionIntegrity", "An indexed observation differs from its owned native sample.", TraceOperationResult.IntegrityMismatch);
+                return new WavePosition(address, new(frame.GetProperty("frameOrdinal").GetInt32(), sample.GetProperty("sampleOrdinal").GetInt32(), frame.GetProperty("time").GetString()!,
+                    frame.GetProperty("delta").GetInt32(), frame.GetProperty("phase").GetString()!, frame.GetProperty("isComplete").GetBoolean()),
+                    row.GetProperty("instanceId").GetString()!, signalId, actualRootClockId);
+            }).ToArray();
+            CheckWave(view, cancellation);
             return new { viewId = id, resourceId = view.Context.Identity.ResourceId, contextId = view.Context.ContextId,
-                positions = selected.Select(o => projection.Positions[o]).ToArray() };
+                positions };
         }
     }
     private static bool CanonicalOrdinal(string text) => text.Length is > 0 and <= 20 && text.All(char.IsAsciiDigit) &&
@@ -259,9 +276,9 @@ public sealed partial class ProjectCatalog
             string domain = "r1-root-domain/" + actualRootClockId, clock = "r1-root-clock/" + actualRootClockId;
             var paths = instances.Select(i => i.GetProperty("source").GetProperty("path").GetString()!).Concat(signals.Select(s => s.GetProperty("source").GetProperty("path").GetString()!)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             var signalById = signals.ToDictionary(s => s.GetProperty("storageId").GetString()!, StringComparer.Ordinal);
-            var positions = new Dictionary<string, WavePosition>(StringComparer.Ordinal); ulong count = 0;
+            ulong count = 0;
             foreach (var frame in archive.GetProperty("frames").EnumerateArray()) count += (ulong)frame.GetProperty("samples").GetArrayLength();
-            Need(count is > 0 and <= 4096, "ProjectionLimit", "This finite native projection must fit one4096-row block.", TraceOperationResult.ResourceLimit);
+            Need(count > 0 && (options.SdkProject || count <= 4096), "ProjectionLimit", "The captured data must fit the selected projection profile.", TraceOperationResult.ResourceLimit);
             object Type(JsonElement type)
             {
                 var layout = type.GetProperty("type"); string valueDomain = layout.GetProperty("domain").GetString()!;
@@ -284,7 +301,8 @@ public sealed partial class ProjectCatalog
             string headerJson = CanonicalJson.Canonical(header); Need(ProjectFiles.Utf8.GetByteCount(headerJson) + 1 <= 16384, "HeaderLimit", "Native captured metadata exceeds the unchanged16KiB header limit.", TraceOperationResult.ResourceLimit);
             using (var output = new FileStream(source, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                void Write(object row) { cancellation.ThrowIfCancellationRequested(); byte[] bytes = ProjectFiles.Utf8.GetBytes(CanonicalJson.Canonical(JsonSerializer.SerializeToElement(row, Json)) + "\n"); output.Write(bytes); Need(output.Length <= 2097152, "ProjectionLimit", "Native projection exceeds2MiB.", TraceOperationResult.ResourceLimit); }
+                int maximum = options.SdkProject ? 14680064 : 2097152;
+                void Write(object row) { cancellation.ThrowIfCancellationRequested(); byte[] bytes = ProjectFiles.Utf8.GetBytes(CanonicalJson.Canonical(JsonSerializer.SerializeToElement(row, Json)) + "\n"); output.Write(bytes); Need(output.Length <= maximum, "ProjectionLimit", "The native projection exceeds the selected file envelope.", TraceOperationResult.ResourceLimit); }
                 output.Write(ProjectFiles.Utf8.GetBytes(headerJson + "\n")); ulong ordinal = 0;
                 foreach (var frame in archive.GetProperty("frames").EnumerateArray()) foreach (var sample in frame.GetProperty("samples").EnumerateArray())
                 {
@@ -292,15 +310,13 @@ public sealed partial class ProjectCatalog
                     Write(new { ordinal = address, time = frame.GetProperty("time").GetString(), clockDomainId = domain, clockId = clock, delta = frame.GetProperty("delta").GetInt32(), phase = frame.GetProperty("phase").GetString(),
                         instanceId = signal.GetProperty("instanceId").GetString(), signalId = id, typeId = signal.GetProperty("typeId").GetString(), width = value.GetProperty("width").GetInt32(),
                         signed = value.GetProperty("signed").GetBoolean(), valueDomain = value.GetProperty("domain").GetString(), bits = value.GetProperty("bits").GetString() });
-                    positions.Add(address, new(address, new(frame.GetProperty("frameOrdinal").GetInt32(), sample.GetProperty("sampleOrdinal").GetInt32(), frame.GetProperty("time").GetString()!,
-                        frame.GetProperty("delta").GetInt32(), frame.GetProperty("phase").GetString()!, frame.GetProperty("isComplete").GetBoolean()), signal.GetProperty("instanceId").GetString()!, id, actualRootClockId));
                 }
                 output.Flush(true);
             }
-            string hash = ProjectFiles.Hash(source, 2097152);
+            string hash = ProjectFiles.Hash(source, options.SdkProject ? 14680064 : 2097152);
             using var index = ServiceTraceIndex.Build(IndexOptions(store, source, hash, "r1-projection/" + job.Id, Context.Identity.SourceGeneration), cancellation);
             var capture = archive.GetProperty("capture");
-            return new() { Root = root, Store = store, Source = source, TraceHash = hash, IndexIdentity = index.IndexIdentity, Positions = positions,
+            return new() { Root = root, Store = store, Source = source, TraceHash = hash, IndexIdentity = index.IndexIdentity, Samples = count,
                 From = capture.GetProperty("nativeFromTime").GetString()!, To = capture.GetProperty("nativeToTime").GetString()! };
         }
         catch { Directory.Delete(root, true); throw; }
