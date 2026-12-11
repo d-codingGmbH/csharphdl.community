@@ -7,7 +7,7 @@ namespace CSharpHDL.Verilog.Physical;
 internal sealed class PhysicalVerilogEmitter
 {
     internal sealed record Output(string Text,Dictionary<string,string> StorageIdentifiers,List<PhysicalVerilogRegion> Regions);
-    private sealed record Value(string Name,IrType Type);
+    private sealed record Value(string Name,IrType Type,bool ReadsLocal=false);
     private sealed class State
     {
         internal Dictionary<string,Value> Locals=new(StringComparer.Ordinal);
@@ -15,28 +15,40 @@ internal sealed class PhysicalVerilogEmitter
         internal State Copy()=>new(){Locals=new(Locals,StringComparer.Ordinal),Proposals=new(Proposals,StringComparer.Ordinal)};
     }
     private readonly HardwareModel model;
-    private readonly IReadOnlyList<IrElement> elements;
+    private readonly string profileId;
+    private readonly PhysicalVerilogProfile.Limits limits;
     private readonly CancellationToken token;
     private readonly Dictionary<string,string> rawHashes;
     private readonly Dictionary<string,IrExpression> expressions;
     private readonly Dictionary<string,IrStorage> storage;
+    private readonly Dictionary<string,IrLocal> locals;
+    private readonly Dictionary<string,Value> sharedExpressions=new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> names=new(StringComparer.Ordinal);
     private readonly Dictionary<string,(Value Value,IrProcess Owner)> registerProposals=new(StringComparer.Ordinal);
     private readonly StringBuilder text=new();
     private readonly List<PhysicalVerilogRegion> regions=[];
     private readonly HashSet<string> identifiers=new(StringComparer.Ordinal);
     private int bytes,line=1,work;
-    internal PhysicalVerilogEmitter(HardwareModel model,IReadOnlyList<IrElement> elements,IEnumerable<PhysicalVerilogSourceIdentity> sources,CancellationToken token)
-    {this.model=model;this.elements=elements;this.token=token;rawHashes=sources.ToDictionary(s=>s.Path,s=>s.RawSha256,StringComparer.Ordinal);expressions=model.Expressions.ToDictionary(e=>e.Id,StringComparer.Ordinal);storage=model.Storage.ToDictionary(s=>s.Id,StringComparer.Ordinal);}
+    internal PhysicalVerilogEmitter(HardwareModel model,IEnumerable<PhysicalVerilogSourceIdentity> sources,string profileId,
+        PhysicalVerilogProfile.Limits limits,CancellationToken token)
+    {
+        this.model=model;this.profileId=profileId;this.limits=limits;this.token=token;
+        rawHashes=sources.ToDictionary(s=>s.Path,s=>s.RawSha256,StringComparer.Ordinal);
+        expressions=model.Expressions.ToDictionary(e=>e.Id,StringComparer.Ordinal);
+        storage=model.Storage.ToDictionary(s=>s.Id,StringComparer.Ordinal);
+        locals=model.Processes.SelectMany(p=>p.Locals).ToDictionary(l=>l.Id,StringComparer.Ordinal);
+    }
     private void Charge(IrElement at)
-    {token.ThrowIfCancellationRequested();if(++work>2000000)throw new PhysicalExportException("EmissionWorkLimit","Physical lowering exceeds its finite work budget.",at,"ResourceLimit");}
+    {token.ThrowIfCancellationRequested();if(++work>limits.EmissionWork)throw new PhysicalExportException("EmissionWorkLimit","Physical lowering exceeds its finite work budget.",at,"ResourceLimit");}
     private void Append(string data,IrElement at,string kind,IrProcess? process=null,string? identifier=null)
     {
         Charge(at);int size=Encoding.UTF8.GetByteCount(data);
-        if(size>PhysicalVerilogProfile.MaxVerilogBytes-bytes)throw new PhysicalExportException("VerilogByteLimit","Complete RTL exceeds 8 MiB; no partial output is returned.",at,"ResourceLimit");
+        if(size>limits.VerilogBytes-bytes)throw new PhysicalExportException("VerilogByteLimit",
+            FormattableString.Invariant($"Complete RTL exceeds {limits.VerilogBytes/(1024*1024)} MiB. No partial output is returned."),at,"ResourceLimit");
         int start=line;line+=data.Count(c=>c=='\n');text.Append(data);bytes+=size;
-        string final=data.TrimEnd('\n').Split('\n')[^1];
-        regions.Add(new(model.Id,at.Id,at.Instance,process?.Id,kind,at.Source,rawHashes[at.Source.Path],identifier,start,1,line-1,Encoding.UTF8.GetByteCount(final)+1));
+        var final=data.AsSpan().TrimEnd('\n');
+        regions.Add(new(model.Id,at.Id,at.Instance,process?.Id,kind,at.Source,rawHashes[at.Source.Path],identifier,start,1,line-1,
+            Encoding.UTF8.GetByteCount(final[(final.LastIndexOf('\n')+1)..])+1));
     }
     private static string N(int number)=>number.ToString(CultureInfo.InvariantCulture);
     private static string Type(IrType type)=>(type.Signed?"signed ":"")+"["+N(type.Width-1)+":0] ";
@@ -57,7 +69,7 @@ internal sealed class PhysicalVerilogEmitter
         var ports=model.Storage.Where(s=>s.Kind is IrStorageKind.Input or IrStorageKind.Output).OrderBy(s=>s.Kind).ThenBy(s=>s.Key,StringComparer.Ordinal).ToArray();
         foreach(var s in model.Storage.OrderBy(s=>s.Id,StringComparer.Ordinal))
         {string name=s.Kind is IrStorageKind.Input or IrStorageKind.Output?PortName(s):"s_"+s.Id;Unique(name,s);names.Add(s.Id,name);}
-        Append("`timescale 1ps/1ps\n`default_nettype none\n// "+PhysicalVerilogProfile.Id+"; binary physical scope; mapping/power-up/timing qualification remains separate.\n",root,"Profile");
+        Append("`timescale 1ps/1ps\n`default_nettype none\n// "+profileId+"; binary physical scope; mapping/power-up/timing qualification remains separate.\n",root,"Profile");
         Append("module "+PhysicalVerilogProfile.TopModuleName+" ("+string.Join(", ",ports.Select(s=>names[s.Id]))+");\n",root,"Module");
         foreach(var s in ports)Append((s.Kind==IrStorageKind.Input?"input wire ":"output wire ")+Type(s.Type)+names[s.Id]+";\n",s,"Port",identifier:names[s.Id]);
         foreach(var s in model.Storage.Where(s=>s.Kind is IrStorageKind.Signal or IrStorageKind.Register).OrderBy(s=>s.Id,StringComparer.Ordinal))
@@ -86,11 +98,11 @@ internal sealed class PhysicalVerilogEmitter
         Append("end\nendmodule\n`default_nettype wire\n",root,"ModuleEnd");
         return new(text.ToString(),names,regions);
     }
-    private Value Wire(string seed,IrType type,string rhs,IrElement at,string kind,IrProcess process)
+    private Value Wire(string seed,IrType type,string rhs,IrElement at,string kind,IrProcess process,bool readsLocal=false)
     {
-        string identifier="t_"+IrIdentity.Hash(PhysicalVerilogProfile.Id+"\n"+seed);Unique(identifier,at);
+        string identifier="t_"+IrIdentity.Hash(profileId+"\n"+seed);Unique(identifier,at);
         Append("wire "+Type(type)+identifier+";\nassign "+identifier+" = "+rhs+";\n",at,kind,process,identifier);
-        return new(identifier,type);
+        return new(identifier,type,readsLocal);
     }
     private Value Expression(IrProcess process,string rootId,State state,string scope)
     {
@@ -98,7 +110,7 @@ internal sealed class PhysicalVerilogEmitter
         Value Visit(string id,int depth)
         {
             var e=expressions[id];Charge(e);if(depth>PhysicalVerilogProfile.MaxDepth)throw new PhysicalExportException("ExpressionDepth","Physical expression depth exceeds 128.",e,"ResourceLimit");
-            if(cache.TryGetValue(id,out var known))return known;
+            if(cache.TryGetValue(id,out var known)||sharedExpressions.TryGetValue(id,out known))return known;
             var a=e.Arguments.Select(arg=>Visit(arg,depth+1)).ToArray();
             string rhs=e.Op switch
             {
@@ -122,7 +134,13 @@ internal sealed class PhysicalVerilogEmitter
                 IrOp.AsSigned or IrOp.AsUnsigned=>a[0].Name,
                 _=>throw new PhysicalExportException("UnsupportedPhysicalExpression","This operation is not supported in the binary physical profile.",e)
             };
-            var result=Wire(scope+"\n"+e.Id,e.Type,rhs,e,"TypedBinaryExpression",process);cache.Add(id,result);return result;
+            // Locals can change between ordered statements and branch visits.
+            // Old-Q, primary reads and pure expressions have one stable wire.
+            bool readsLocal=e.Op==IrOp.Local||a.Any(arg=>arg.ReadsLocal);
+            bool share=limits.ShareExpressions&&!readsLocal;
+            var result=Wire(share?e.Id:scope+"\n"+e.Id,e.Type,rhs,e,"TypedBinaryExpression",process,readsLocal);
+            (share?sharedExpressions:cache).Add(id,result);
+            return result;
         }
         return Visit(rootId,0);
     }
@@ -134,7 +152,7 @@ internal sealed class PhysicalVerilogEmitter
             Value value=Expression(process,statement.Value,state,statement.Id);
             if(statement.Kind==IrStatementKind.AssignLocal)
             {
-                var local=process.Locals.Single(l=>l.Id==statement.Target);
+                var local=locals[statement.Target!];
                 Value assigned=Wire(statement.Id+"\nlocal\n"+local.Id,local.Type,value.Name,statement,"OrderedLocalAssignment",process);
                 state.Locals[local.Id]=assigned;
                 // Declaration provenance is separate from the assigning statement.
@@ -143,7 +161,12 @@ internal sealed class PhysicalVerilogEmitter
             else if(statement.Kind is IrStatementKind.Next or IrStatementKind.Drive)
             {
                 state.Proposals[statement.Target!]=value;
-                var last=regions[^1];regions.Add(last with{ElementId=statement.Id,Source=statement.Source,RawSourceHash=rawHashes[statement.Source.Path],Kind="OrderedProposal"});
+                if(limits.ShareExpressions)
+                    Append("// proposal "+statement.Id+" "+value.Name+"\n",statement,"OrderedProposal",process,value.Name);
+                else
+                {
+                    var last=regions[^1];regions.Add(last with{ElementId=statement.Id,Source=statement.Source,RawSourceHash=rawHashes[statement.Source.Path],Kind="OrderedProposal"});
+                }
             }
             else
             {

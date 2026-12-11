@@ -7,7 +7,7 @@ using CSharpHDL.Runtime;
 namespace CSharpHDL.Verification;
 
 /// <summary>Finite sampled verification of the selected current-source W8/D2 FIFO. No formal proof claim.</summary>
-public static class FifoVerification
+public static partial class FifoVerification
 {
     public const string ProfileId = "m22-fifo-w8-d2-v1";
     public const int MaximumOffers = 512;
@@ -17,14 +17,19 @@ public static class FifoVerification
     public static IReadOnlyList<uint> OrderedSeeds => Array.AsReadOnly(FifoContract.Seeds);
 
     public static FifoVerificationBinding Bind(LoadedModel model)
+        => Bind(model, new FifoVerificationGeometry(8, 2));
+
+    public static FifoVerificationBinding Bind(LoadedModel model, FifoVerificationGeometry geometry)
     {
-        ArgumentNullException.ThrowIfNull(model); var m = model.Model; var memory = m.MemoryMetadata;
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(geometry);
+        var m = model.Model; var memory = m.MemoryMetadata;
         FifoContract.Require(model.SourceMode == RuntimeSourceMode.CurrentCatalogVerified && IrProfile.IsM16(m.Profile) && memory is not null &&
             m.Metadata is not null && memory.Memories.Count == 1 && memory.FifoContracts.Count == 1 && memory.ReadPorts.Count == 1 && memory.WritePorts.Count == 1, "Binding", "Current verified M16 source with exactly one FIFO/RAM is required.");
         var fifo = memory!.FifoContracts[0]; var ram = memory.Memories[0]; string child = m.Root + "/F";
-        FifoContract.Require(fifo.Instance == child && fifo.MemoryId == ram.Id && fifo.Capacity == 2 && fifo.LatencyCycles == 1 && fifo.InitiationInterval == 1 &&
-            fifo.DomainGuard == MemoryFifoContract.BinaryPriorityGuard && ram.Instance == child && ram.Kind == MemoryKind.Ram && ram.Depth == 2,
-            "Binding", "The selected FIFO geometry/latency/guard differs from W8/D2.");
+        FifoContract.Require(fifo.Instance == child && fifo.MemoryId == ram.Id && fifo.Capacity == geometry.Depth && fifo.LatencyCycles == 1 && fifo.InitiationInterval == 1 &&
+            fifo.DomainGuard == MemoryFifoContract.BinaryPriorityGuard && ram.Instance == child && ram.Kind == MemoryKind.Ram && ram.Depth == geometry.Depth,
+            "Binding", "The actual FIFO depth, latency and guard must match the selected geometry.");
         IrStorage Cell(string instance, string key)
         { var rows = m.Storage.Where(s => s.Instance == instance && s.Key.EndsWith("." + key, StringComparison.Ordinal)).ToArray(); FifoContract.Require(rows.Length == 1, "Binding", "Unique actual FIFO role required: " + key); return rows[0]; }
         var names = new Dictionary<string, string> { ["clock"]="Clock",["reset"]="Reset",["flush"]="Flush",["abort"]="Abort",["inputValid"]="InValid",["inputData"]="InData",["outputReady"]="OutReady",["inputReady"]="InReady",["outputValid"]="OutValid",["outputData"]="OutData" };
@@ -34,7 +39,7 @@ public static class FifoVerification
         foreach (var p in roles)
         {
             bool input = p.Key is "clock" or "reset" or "flush" or "abort" or "inputValid" or "inputData" or "outputReady";
-            var type = p.Key == "count" ? new IrType(2) : p.Key is "inputData" or "outputData" ? new IrType(8) : IrType.Logic;
+            var type = p.Key == "count" ? new IrType(geometry.CountBits) : p.Key is "inputData" or "outputData" ? new IrType(geometry.Width) : IrType.Logic;
             FifoContract.Require(p.Value.Type.Equals(type) && p.Value.Kind == (p.Key == "count" ? IrStorageKind.Register : input ? IrStorageKind.Input : IrStorageKind.Output) && p.Value.Source is not null &&
                 m.Sources.Any(s => s.Path == p.Value.Source.Path && s.Hash == p.Value.Source.Hash), "Binding", "Actual role type/kind/current source differs: " + p.Key);
         }
@@ -57,7 +62,7 @@ public static class FifoVerification
         var streams = m.Metadata!.Configuration.Streams; var incoming = streams.Single(s => s.Id == fifo.InputStreamId); var outgoing = streams.Single(s => s.Id == fifo.OutputStreamId);
         var read = memory.ReadPorts.Single(p => p.Id == ram.ReadPortId); var write = memory.WritePorts.Single(p => p.Id == ram.WritePortId);
         var word = m.Metadata.Types.Single(t => t.Id == ram.WordTypeId).Type;
-        FifoContract.Require(word.Equals(new IrType(8)) && incoming.Direction == StructuredStreamDirection.Sink && outgoing.Direction == StructuredStreamDirection.Source &&
+        FifoContract.Require(word.Equals(new IrType(geometry.Width)) && incoming.Direction == StructuredStreamDirection.Sink && outgoing.Direction == StructuredStreamDirection.Source &&
             incoming.InstanceId == fifo.InstanceId && outgoing.InstanceId == fifo.InstanceId && Same(incoming.ClockId,"clock") && Same(outgoing.ClockId,"clock") &&
             Same(incoming.ResetId,"reset") && Same(outgoing.ResetId,"reset") && Same(write.DataId,"inputData") && Same(fifo.ResetId,"reset") && Same(fifo.FlushId,"flush") && Same(fifo.AbortId,"abort") &&
             SameData(incoming,"inputData") && Same(incoming.ValidId,"inputValid") && Same(incoming.ReadyId,"inputReady") &&
@@ -67,7 +72,7 @@ public static class FifoVerification
             "Binding", "Actual memory/stream metadata and canonical forwarded aliases differ.");
         // Baseline contract anchors identify the claim; current IR spans identify
         // this model. New admitted source bytes are allowed for real fault checks.
-        return new(model, roles);
+        return new(model, roles, geometry);
     }
 
     public static FifoVerificationStimulus Prepare(IEnumerable<FifoVerificationOffer> offers, IEnumerable<uint>? orderedSeeds = null, bool coverageEligible = true)
@@ -120,6 +125,7 @@ public static class FifoVerification
     public static FifoVerificationResult Run(FifoVerificationBinding binding, FifoVerificationStimulus stimulus, KernelExecutionSelection? selection = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(binding); ArgumentNullException.ThrowIfNull(stimulus); selection ??= new();
+        FifoContract.Require(binding.Geometry.Width == 8 && binding.Geometry.Depth == 2, "Binding", "The archived sampled stimulus requires W8/D2. Select the streaming verifier for other geometries.");
         string run = Guid.NewGuid().ToString("N"); var contextData = new { BindingIdentity=binding.Identity, binding.SourceIdentity, binding.Model.ModelId, binding.Model.ContentHash, binding.Model.SourceMode, binding.CheckIdentity, FifoContract.DenominatorIdentity,
             selection.ProfileId, selection.Backend, bound=stimulus.Offers.Count, stimulus.OrderedSeeds, stimulus.CoverageEligible, runtimeImplementation=typeof(RuntimeSession).Assembly.ManifestModule.ModuleVersionId,
             kernelImplementation=typeof(ManagedKernelCompiler).Assembly.ManifestModule.ModuleVersionId, mode="sampled-rising-pre-post-v1", abstraction="binary-inputs-four-state-observations" };

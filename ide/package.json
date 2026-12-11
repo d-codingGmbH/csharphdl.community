@@ -2,7 +2,7 @@
   "name": "csharphdl",
   "displayName": "C# HDL",
   "publisher": "d-coding",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "engines": {
     "vscode": "^1.147.0"

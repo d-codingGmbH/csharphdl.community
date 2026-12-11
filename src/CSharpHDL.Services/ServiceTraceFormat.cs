@@ -18,20 +18,24 @@ public readonly record struct ServiceTraceRow(ulong Ordinal, UInt128 Time, int D
 /// <summary>Validated declaration data; it does not attest native execution or source ownership.</summary>
 public sealed class ServiceTraceHeader
 {
-    internal ServiceTraceHeader(JsonElement data, ulong count, ServiceTraceSignal[] signals)
+    internal ServiceTraceHeader(JsonElement data, ulong count, ServiceTraceSignal[] signals, bool wide)
     {
-        Data = data; SampleCount = count; Signals = Array.AsReadOnly(signals);
+        Data = data; SampleCount = count; Signals = Array.AsReadOnly(signals); IsWide = wide;
         SignalIndices = new ReadOnlyDictionary<string, int>(signals.Select((s, i) => (s.SignalId, i))
             .ToDictionary(p => p.SignalId, p => p.i, StringComparer.Ordinal));
-        Encodings = signals.Select(s => new ServiceTraceEncoding(s)).ToArray();
+        Encodings = wide ? [] : signals.Select(s => new ServiceTraceEncoding(s)).ToArray();
+        Types = data.GetProperty("types").EnumerateArray().ToDictionary(t => t.GetProperty("id").GetString()!, StringComparer.Ordinal);
     }
     public JsonElement Data { get; }
     public string TraceId => Data.GetProperty("traceId").GetString()!;
     public string TracerId => TraceId;
+    public bool IsWide { get; }
+    internal bool IsMultiRoot => IsWide && Data.GetProperty("schema").GetString() == ServiceTraceFormat.MultiRootCatalogSchema;
     public ulong SampleCount { get; }
     public IReadOnlyList<ServiceTraceSignal> Signals { get; }
     public IReadOnlyDictionary<string, int> SignalIndices { get; }
     internal ServiceTraceEncoding[] Encodings { get; }
+    internal IReadOnlyDictionary<string, JsonElement> Types { get; }
 }
 
 internal sealed class ServiceTraceEncoding(ServiceTraceSignal signal)
@@ -45,7 +49,7 @@ internal sealed class ServiceTraceEncoding(ServiceTraceSignal signal)
 }
 
 /// <summary>Finite streaming recording format; no JsonDocument/schema work occurs per sample.</summary>
-public static class ServiceTraceFormat
+public static partial class ServiceTraceFormat
 {
     public const string Schema = "chdl.services.trace.ndjson.v1";
     private static readonly byte[][] PhaseBytes = ServiceWire.Phases.Select(Encoding.UTF8.GetBytes).ToArray();
@@ -82,14 +86,21 @@ public static class ServiceTraceFormat
         return span;
     }
 
-    public static ServiceTraceHeader ParseHeader(ReadOnlySpan<byte> utf8)
+    public static ServiceTraceHeader ParseHeader(ReadOnlySpan<byte> utf8) => ParseDeclaration(utf8, false);
+
+    public static ServiceTraceHeader ParseCatalog(ReadOnlySpan<byte> utf8) => ParseDeclaration(utf8, true);
+
+    private static ServiceTraceHeader ParseDeclaration(ReadOnlySpan<byte> utf8, bool wide)
     {
         try
         {
-            var value = CanonicalJson.Parse(utf8.ToArray(), 16384);
+            var value = CanonicalJson.Parse(utf8.ToArray(), wide ? MaxCatalogBytes : 16384);
             Closed(value, "schema", "traceId", "synthetic", "timeUnit", "sampleCount", "sourceWitnessOnly", "sources",
                 "clockDomains", "clocks", "instances", "types", "signals");
-            if (Text(value, "schema") != Schema) throw new ServiceContractException("UnsupportedVersion", "Exact recording schema required.", TraceOperationResult.Unsupported);
+            string schema = Text(value, "schema");
+            if (wide ? schema is not (CatalogSchema or MultiRootCatalogSchema) : schema != Schema)
+                throw new ServiceContractException("UnsupportedVersion", "Exact recording schema required.", TraceOperationResult.Unsupported);
+            bool multiRoot = schema == MultiRootCatalogSchema;
             _ = Id(value, "traceId");
             bool synthetic = value.GetProperty("synthetic").GetBoolean();
             Need(Text(value, "timeUnit") == "fs" && value.GetProperty("sourceWitnessOnly").GetBoolean(), "Exact fs source-witness recording required.");
@@ -122,6 +133,7 @@ public static class ServiceTraceFormat
                 Need(clock.GetProperty("synthetic").GetBoolean() == synthetic && domains.Contains(domain) &&
                     clocks.TryAdd(Id(clock, "clockId"), domain), "Clock must bind a unique declared domain.");
             }
+            if (multiRoot) Need(!synthetic && clocks.Count > 1, "A multi-root recording requires actual independent root clocks.");
             var instances = new Dictionary<string, (string Path, string Domain, string Clock)>(StringComparer.Ordinal);
             var paths = new HashSet<string>(StringComparer.Ordinal);
             foreach (var instance in Array(value, "instances"))
@@ -142,7 +154,9 @@ public static class ServiceTraceFormat
                 string domain = Text(type, "valueDomain");
                 Need(kind switch { "Bits" or "Enum" => domain == "Bits4", "Logic" => domain == "Logic4", "Predicate" => domain == "Predicate", _ => false },
                     "Nominal type kind and value domain disagree.");
-                _ = new TraceValue(width, signed, domain, new string('0', Math.Clamp(width, 0, 4096)));
+                if (wide) Need(width is >= 1 and <= MaxWidth && (domain == "Bits4" || width == 1 && !signed) &&
+                    (kind != "Enum" || width <= 4096), "Invalid wide recording type layout.");
+                else _ = new TraceValue(width, signed, domain, new string('0', Math.Clamp(width, 0, 4096)));
                 if (kind == "Enum")
                 {
                     var names = new HashSet<string>(StringComparer.Ordinal); var encodings = new HashSet<string>(StringComparer.Ordinal);
@@ -156,19 +170,24 @@ public static class ServiceTraceFormat
                 Need(types.TryAdd(Id(type, "id"), (width, signed, domain)), "Duplicate nominal type identity.");
             }
             var signals = new List<ServiceTraceSignal>(); var signalIds = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var signal in Array(value, "signals"))
+            foreach (var signal in Array(value, "signals", wide ? MaxSignals : 256))
             {
-                Closed(signal, "signalId", "instanceId", "instancePath", "canonicalCellId", "typeId", "width", "signed", "valueDomain", "source");
+                if (multiRoot)
+                    Closed(signal, "signalId", "instanceId", "instancePath", "canonicalCellId", "typeId", "width", "signed", "valueDomain", "source", "clockDomainId", "clockId");
+                else Closed(signal, "signalId", "instanceId", "instancePath", "canonicalCellId", "typeId", "width", "signed", "valueDomain", "source");
                 string id = Id(signal, "signalId"), instanceId = Id(signal, "instanceId"), typeId = Id(signal, "typeId");
                 Need(signalIds.Add(id) && instances.ContainsKey(instanceId) && types.ContainsKey(typeId), "Signal must bind a unique ID, concrete instance and nominal type.");
                 var instance = instances[instanceId]; var type = types[typeId];
                 Need(Text(signal, "instancePath") == instance.Path && signal.GetProperty("width").GetInt32() == type.Width &&
                     signal.GetProperty("signed").GetBoolean() == type.Signed && Text(signal, "valueDomain") == type.Domain,
                     "Signal layout or instance declaration differs from its referenced metadata.");
+                string domain = multiRoot ? Id(signal, "clockDomainId") : instance.Domain;
+                string clock = multiRoot ? Id(signal, "clockId") : instance.Clock;
+                Need(clocks.TryGetValue(clock, out var boundDomain) && boundDomain == domain, "Signal must bind an exact recorded clock root.");
                 signals.Add(new(id, instanceId, instance.Path, Id(signal, "canonicalCellId"), typeId, type.Width, type.Signed,
-                    type.Domain, Source(signal.GetProperty("source"), sources), instance.Domain, instance.Clock));
+                    type.Domain, Source(signal.GetProperty("source"), sources), domain, clock));
             }
-            return new ServiceTraceHeader(value, count, signals.ToArray());
+            return new ServiceTraceHeader(value, count, signals.ToArray(), wide);
         }
         catch (ServiceContractException) { throw; }
         catch (ProtocolContractException error) { throw new ServiceContractException(error.Code, error.Message, error.Code == "PayloadLimit" ? TraceOperationResult.ResourceLimit : TraceOperationResult.InvalidRequest); }
@@ -220,6 +239,7 @@ public static class ServiceTraceFormat
     }
     public static ServiceTraceRow ParseRow(ReadOnlySpan<byte> utf8, ServiceTraceHeader header)
     {
+        if (header.IsWide) return ParseFrame(utf8, header);
         if (utf8.Length > 4096) throw new ServiceContractException("PayloadLimit", "Recording row exceeds 4096 bytes.", TraceOperationResult.ResourceLimit);
         try
         {

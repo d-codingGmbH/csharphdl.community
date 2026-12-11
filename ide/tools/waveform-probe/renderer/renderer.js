@@ -100,10 +100,11 @@
   function mountService(root, options) {
     need(root && root.ownerDocument, 'MissingView', 'A real document root is required.');
     const doc=root.ownerDocument, win=doc.defaultView, abort=new win.AbortController(), view=options.view, header=view.header;
+    const wide=header.schema==='chdl.services.trace.catalog.v2';
     const signalMap=new Map(header.signals.map(s=>[s.signalId,s])), instanceMap=new Map(header.instances.map(i=>[i.instanceId,i]));
     const ROW=32, RULER=28;
     let disposed=false, stale=false, epoch=0, revision=0, page=null, records=[], positions=new Map(), cursors={A:null,B:null};
-    let activeCursor='B', radix='binary', enumEnabled=true, from=options.from, to=options.to, phase=null;
+    let activeCursor='B', radix='binary', enumEnabled=true, from=options.from, to=options.to, phase=null, bitSlice=null;
     let signalIds=options.signalIds||header.signals.slice(0,32).map(s=>s.signalId), scope={from,to}, finding=null, lastAction=Promise.resolve();
     let searchText='', collapsed=new Set(), pending=0, queries=0, paintMilliseconds=0, queryMilliseconds=0, navigation=null;
     let sourceStatus=view.kind==='native'?'Unverified':'Historical', selectedSignalId=signalIds[0], theme='dark', resizeFrame=0, observer;
@@ -120,7 +121,7 @@
     }
     function button(text,fn) { const n=el('button',text);n.type='button';listen(n,'click',()=>perform(fn));return n; }
     function field(label) { const box=el('label',label), input=el('input');input.type='text';box.append(input);return {box,input}; }
-    function signalLabel(s) { const witness=header.sources.find(v=>v.path===s.source.path&&v.hash===s.source.hash);return witness?.text.slice(s.source.start,s.source.start+s.source.length)||s.signalId.split('/').at(-1); }
+    function signalLabel(s) { const witness=header.sources.find(v=>v.path===s.source.path&&v.hash===s.source.hash);return s.label||witness?.text.slice(s.source.start,s.source.start+s.source.length)||s.signalId.split('/').at(-1); }
     function signalPath(s) { return (instanceMap.get(s.instanceId)?.path||s.instanceId)+' / '+signalLabel(s); }
     function icon(node,name,label) {
       const paths={left:'M10 3 5 8l5 5M5 8h9',right:'m6 3 5 5-5 5M2 8h9',zoomIn:'M10.5 10.5 14 14M6.5 3.5v6M3.5 6.5h6',zoomOut:'M10.5 10.5 14 14M3.5 6.5h6',fit:'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4',close:'m4 4 8 8M12 4l-8 8',next:'m5 3 5 5-5 5M13 3v10',options:'M2 4h12M2 8h12M2 12h12M5 2v4M11 6v4M6 10v4',inspect:'M2 2h12v12H2zM9 2v12',source:'M9 2H3v12h10V8M8 8l6-6M10 2h4v4'};
@@ -130,7 +131,7 @@
     }
     const heading=el('header',undefined,'wave-heading'),title=el('h1','Waveform');
     const provenance=el('span',view.kind==='native'?'Capture':'Archive','identity');
-    provenance.title=view.kind==='native'?'Completed simulation capture · test '+view.provenance.testOutcome:'Saved synthetic recording. Navigation to current source is unavailable.';
+    provenance.title=view.kind==='native'?'Completed simulation capture · test '+view.provenance.testOutcome:wide?'Saved recording with source hashes':'Saved recording. Navigation to current source is unavailable.';
     heading.append(title,provenance);
     const status=el('p','Loading waveform…','wave-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const bar=el('div',undefined,'toolbar wave-controls');bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Waveform actions');
@@ -177,6 +178,11 @@
     const searchForm=el('form',undefined,'window-form'),timeField=field('Event time · fs'),deltaField=field('Delta'),phaseSelect=el('select');phaseSelect.setAttribute('aria-label','Event phase');
     for(const name of ['', 'Before','Stimulus','IntakeSettle','PreCommit','Evaluate','Commit','Propagate','Settled','StartupSettled']){const n=el('option',name||'Any phase');n.value=name;phaseSelect.append(n);}
     const searchButton=el('button','Find event');searchButton.type='submit';searchForm.append(timeField.box,deltaField.box,phaseSelect,searchButton);
+    const sliceForm=el('form',undefined,'window-form'),sliceStart=field('Low bit'),sliceCount=field('Bit count');
+    const applySlice=el('button','Apply slice');applySlice.type='submit';
+    sliceStart.input.value='0';sliceCount.input.value='16';sliceStart.input.inputMode=sliceCount.input.inputMode='numeric';
+    sliceStart.input.maxLength=5;sliceCount.input.maxLength=3;
+    sliceForm.append(sliceStart.box,sliceCount.box,applySlice);
     const assertionBar=el('div',undefined,'toolbar'),expectationButtons=new Map();
     for(const assertion of options.assertions||[]){
       const n=button('Expectation · '+assertion.instancePath,()=>{
@@ -186,7 +192,9 @@
     }
     const scopeText=el('p',undefined,'mono'),rawDetails=el('pre',undefined,'mono');
     const eventSection=section('Captured events',choice,searchForm,scopeText);
-    inspectorBody.append(selection,navigationStatus,exactCursors,section('Exact time range',form),signalSet,eventSection,assertionBar,section('Raw event',rawDetails));
+    inspectorBody.append(selection,navigationStatus,exactCursors,section('Exact time range',form),signalSet);
+    if(wide)inspectorBody.append(section('Bit slice',sliceForm));
+    inspectorBody.append(eventSection,assertionBar,section('Raw event',rawDetails));
     details.append(summary,inspectorBody);
     const optionsMenu=el('details',undefined,'wave-options'),optionsSummary=icon(el('summary'),'options','Display options');optionsSummary.setAttribute('aria-label','Display options');
     const optionsBody=el('div',undefined,'wave-options-body');optionsBody.append(enumLabel,el('span','Signal groups','wave-options-label'),groupBar);optionsMenu.append(optionsSummary,optionsBody);
@@ -204,8 +212,9 @@
     }
     function display(record) {
       if(!record)return 'NotCaptured';const value=record.sample.value,bits=value.bits;let text=bits;
-      if(radix==='decimal') { if(/^[01]+$/.test(bits)){let n=BigInt('0b'+bits);if(value.signed&&bits[0]==='1')n-=1n<<BigInt(value.width);text=n.toString();}else text='Not numeric ('+bits+')'; }
+      if(radix==='decimal') { if(/^[01]+$/.test(bits)){let n=BigInt('0b'+bits);if(value.signed&&bits[0]==='1'&&bits.length===value.width)n-=1n<<BigInt(value.width);text=n.toString();}else text='Not numeric ('+bits+')'; }
       if(radix==='hex') { const chunks=[];for(let i=bits.length;i>0;i-=4){const part=bits.slice(Math.max(0,i-4),i);chunks.unshift(/^[01]+$/.test(part)?parseInt(part,2).toString(16).toUpperCase():/^X+$/.test(part)?'X':/^Z+$/.test(part)?'Z':'['+part+']');}text='0x'+chunks.join(''); }
+      if(bits.length!==value.width)text='['+(value.bitOffset+bits.length-1)+':'+value.bitOffset+'] '+text;
       return (enumEnabled&&record.enumLabel?record.enumLabel+' · ':'')+text;
     }
     function state() { const a=cursors.A,b=cursors.B;return {
@@ -275,8 +284,9 @@
       if(focused)signalButtons.get(focused)?.focus({preventScroll:true});
       selectionTitle.textContent=signalMap.has(selectedSignalId)?signalPath(signalMap.get(selectedSignalId)):'No selected signal';
       const selected=signalMap.get(selectedSignalId);selectionValue.textContent=selected?selected.width+' '+(selected.signed?'signed':'unsigned')+' '+selected.valueDomain+' · '+display(current)+(current?' · raw '+current.sample.value.bits:''):'';
-      sourceButton.disabled=sourceQuick.disabled=stale||pending>0||view.kind!=='native'||!current;sourceButton.title=sourceQuick.title=view.kind==='recording'?'Historical recording cannot authorize current source':!current?'No captured event for this signal':'Verify and open the exact current source occurrence';
-      navigationStatus.textContent=(sourceStatus==='Historical'?'Saved recording · current-source navigation unavailable':'Source: '+sourceStatus)+(navigation?' · '+navigation.instancePath+' · native frame '+navigation.nativePosition.frameOrdinal+' / sample '+navigation.nativePosition.sampleOrdinal+' · '+navigation.origin+' · '+navigation.source.path+' '+navigation.actualStart+':'+navigation.actualLength:'');
+      sourceButton.disabled=sourceQuick.disabled=stale||pending>0||(view.kind!=='native'&&!wide)||!current;
+      sourceButton.title=sourceQuick.title=wide?'Open the matching recorded source':view.kind==='recording'?'Historical recording cannot authorize current source':!current?'No captured event for this signal':'Verify and open the exact current source occurrence';
+      navigationStatus.textContent=(sourceStatus==='Historical'?(wide?'Saved recording':'Saved recording · current-source navigation unavailable'):'Source: '+sourceStatus)+(navigation?' · '+navigation.instancePath+(navigation.nativePosition?' · native frame '+navigation.nativePosition.frameOrdinal+' / sample '+navigation.nativePosition.sampleOrdinal:'')+' · '+navigation.origin+' · '+navigation.source.path+' '+navigation.actualStart+':'+navigation.actualLength:'');
       choice.replaceChildren(...records.filter(r=>r.role==='InWindow').map(r=>{const n=el('option',coordinate(r)+' · '+display(r));n.value=r.sample.ordinal;n.selected=cursors[activeCursor]?.sample.ordinal===r.sample.ordinal;return n;}));
       loss.hidden=!(page?.hasMore||page&&!page.selectionComplete);loss.textContent=page?.hasMore?'More events · hatched areas are not constant values':'Incomplete capture · missing data is not a constant value';
       scopeText.textContent='Search scope '+scope.from+'…'+scope.to+' fs. One bounded page per query; carry-in values are distinct from in-window events.';
@@ -286,14 +296,17 @@
     async function load(change={},newScope=true) {
       need(!disposed&&!stale,'ClosedView','The view is closed or stale.');need(loadTickets.size<8,'PendingLimit','At most eight window requests may be pending.');
       const next={from:change.from??from,to:change.to??to,signalIds:change.signalIds??signalIds,phase:Object.hasOwn(change,'phase')?change.phase:phase,cursor:change.cursor??null};
+      const slice=Object.hasOwn(change,'slice')?change.slice:(next.signalIds.length===1&&next.signalIds[0]===signalIds[0]?bitSlice:null);
       const a=P.time(next.from),b=P.time(next.to);need(a<=b&&a>=P.time(view.coverage.from)&&b<=P.time(view.coverage.to),'NotCaptured','Window is outside captured coverage.');
       need(next.signalIds.length>=1&&next.signalIds.length<=32&&new Set(next.signalIds).size===next.signalIds.length&&next.signalIds.every(id=>signalMap.has(id)),'SignalLimit','Select 1…32 distinct captured signals.');
       const ticket=++epoch,began=performance.now();loadTickets.add(ticket);pending=1;finding=null;render();let result;
-      try { result=await options.request('window',{...next,limit:96,carryIn:true}); }
+      try { result=await options.request('window',{...next,...slice,limit:96,carryIn:true}); }
       catch(error) { if(disposed||stale||ticket!==epoch)return false;throw error; }
       finally { loadTickets.delete(ticket);pending=loadTickets.has(epoch)?1:0; }
       if(disposed||stale||ticket!==epoch)return false;queries++;queryMilliseconds=Math.ceil((performance.now()-began)*1000)/1000;
       page=result.window;records=copy(page.records);positions=new Map((result.positions||[]).map(p=>[p.ordinal,p]));
+      if(JSON.stringify(slice)!==JSON.stringify(bitSlice))cursors={A:null,B:null};
+      bitSlice=slice;
       from=next.from;to=next.to;signalIds=[...next.signalIds];phase=next.phase;if(newScope)scope={from,to};
       if(!signalIds.includes(selectedSignalId))selectedSignalId=signalIds[0];
       for(const name of ['A','B'])if(!cursors[name]&&records.length)cursors[name]=exactRecord(records.find(r=>r.role==='InWindow')||records[0]);
@@ -319,8 +332,15 @@
       catch(error) { if(disposed||stale||ticket!==epoch)return false;navigation=null;sourceStatus=error.navigation?.sourceStatus||(error.outcome==='Stale'?'Stale':'Unavailable');throw error; }
     }
     function requestSource(id) { const record=atCursor(id);need(record,'NotCaptured','No captured source occurrence at this selection.');return navigate('source',record,null); }
+    function applyBits() {
+      const offset=sliceStart.input.value,count=sliceCount.input.value;
+      need(wide&&/^\d{1,5}$/.test(offset)&&/^\d{1,3}$/.test(count)&&Number(count)>0&&Number(count)<=256&&
+        Number(offset)+Number(count)<=signalMap.get(selectedSignalId).width,'SliceRange','Enter a range of up to 256 bits within the selected signal.');
+      return load({signalIds:[selectedSignalId],slice:{bitOffset:Number(offset),bitCount:Number(count)},cursor:null});
+    }
     function setTheme(value) { need(!disposed,'ClosedView','The view is closed.');need(['dark','light','high-contrast','high-contrast-light'].includes(value),'InvalidTheme','Choose a supported host theme.');theme=value;root.dataset.theme=value;render(); }
     listen(form,'submit',event=>{event.preventDefault();perform(()=>load({from:startField.input.value,to:endField.input.value,signalIds:[...signalSelect.selectedOptions].map(n=>n.value),phase:null,cursor:null}));});
+    if(wide)listen(sliceForm,'submit',event=>{event.preventDefault();perform(applyBits);});
     listen(searchForm,'submit',event=>{event.preventDefault();perform(search);});listen(choice,'change',()=>perform(()=>select(choice.value)));
     listen(cursorSelect,'change',()=>perform(()=>{activeCursor=cursorSelect.value;render();}));listen(radixSelect,'change',()=>perform(()=>{radix=radixSelect.value;render();}));listen(enumCheck,'change',()=>perform(()=>{enumEnabled=enumCheck.checked;render();}));
     listen(signalField.input,'input',()=>perform(()=>{searchText=signalField.input.value.toLowerCase().slice(0,128);render();}));listen(signalSelect,'change',()=>perform(()=>load({signalIds:[...signalSelect.selectedOptions].map(n=>n.value),cursor:null})));
@@ -350,6 +370,7 @@
       need(!disposed,'ClosedView','The view is closed.');const dispatch=(node,type)=>node.dispatchEvent(new win.Event(type,{bubbles:true,cancelable:true}));
       switch(action.kind) {
         case'window':startField.input.value=action.from;endField.input.value=action.to;if(action.signalIds)for(const n of signalSelect.options)n.selected=action.signalIds.includes(n.value);dispatch(form,'submit');break;
+        case'slice':need(wide,'SliceRange','Select a wide recording.');sliceStart.input.value=String(action.offset);sliceCount.input.value=String(action.count);dispatch(sliceForm,'submit');break;
         case'select':if(action.cursor){cursorSelect.value=action.cursor;dispatch(cursorSelect,'change');}need([...choice.options].some(n=>n.value===action.ordinal),'NotCaptured','Select an event in the current exact chooser.');choice.value=action.ordinal;dispatch(choice,'change');break;
         case'activeCursor':need(['A','B'].includes(action.cursor),'InvalidCursor','Select A or B.');cursorSelect.value=action.cursor;dispatch(cursorSelect,'change');break;
         case'radix':need(['binary','hex','decimal'].includes(action.radix),'Radix','Unsupported radix.');radixSelect.value=action.radix;dispatch(radixSelect,'change');break;

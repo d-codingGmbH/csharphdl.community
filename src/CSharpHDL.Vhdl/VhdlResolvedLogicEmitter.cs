@@ -50,6 +50,36 @@ internal static partial class VhdlResolvedLogicBackend
         {this.input=input;this.request=request;this.token=token;budget=new(input,token);root=input.Model.Instances.Single(i=>i.Instance==input.Model.Root);graph=input.Model.Expressions.ToDictionary(e=>e.Id,StringComparer.Ordinal);boundaries=input.Model.ResolutionMetadata!.Boundaries.ToDictionary(b=>b.ExpressionId,StringComparer.Ordinal);}
         private string Name(string id)=>input.Plan.Storage[id].ValueName;
         private string Canonical(string id)=>input.Plan.Storage[id].CanonicalId;
+
+        private static string Resolve(IrType type, IReadOnlyList<string> values)
+        {
+            if (type.Domain == IrDomain.Binary2) return values.Single();
+            var packed = values.Select(value => Pack(type, value));
+            if (values.Count > ResolvedLogicModelMetadata.ReferenceSlotsPerNet)
+                return Unpack(type, "m31_resolve_many(m31_slots'(" +
+                    string.Join(", ", packed.Select((value, index) => index + " => " + value)) + "))");
+            string unused = "std_ulogic_vector'(\"" + new string('Z', type.Width) + "\")";
+            var arguments = packed.Concat(Enumerable.Repeat(unused, ResolvedLogicModelMetadata.ReferenceSlotsPerNet))
+                .Take(ResolvedLogicModelMetadata.ReferenceSlotsPerNet);
+            return Unpack(type, "m31_resolve(" + string.Join(", ", arguments) + ", " + values.Count + ")");
+        }
+
+        private const string LargeResolver = """
+type m31_slots is array (natural range <>) of std_ulogic_vector;
+function m31_resolve_many(values: m31_slots) return std_ulogic_vector is
+  variable result: std_ulogic_vector(values(values'left)'range);
+  variable contributions: std_ulogic_vector(values'range);
+begin
+  for bit_index in result'range loop
+    for slot in values'range loop
+      contributions(slot) := values(slot)(bit_index);
+    end loop;
+    result(bit_index) := resolved(contributions);
+  end loop;
+  return result;
+end function;
+""" + "\n";
+
         private void Add(string value,IrElement? at=null,string key="Generated")
         {
             budget.Check(at??root,value.Length+1L);int size=Encoding.UTF8.GetByteCount(value);
@@ -61,7 +91,10 @@ internal static partial class VhdlResolvedLogicBackend
         {string id="g_"+IrIdentity.Hash(at.Id+"\n"+category);guards.TryAdd(id,(at,category,rawType));return id;}
         private sealed class ProcessText
         {
-            internal readonly StringBuilder Body=new();internal readonly Dictionary<string,string> Declarations=new(StringComparer.Ordinal);internal readonly HashSet<string> Flags=new(StringComparer.Ordinal);
+            internal readonly StringBuilder Body=new();
+            internal readonly StringBuilder Procedures=new();
+            internal readonly Dictionary<string,string> Declarations=new(StringComparer.Ordinal);
+            internal readonly HashSet<string> Flags=new(StringComparer.Ordinal);
             internal void Declare(string name,string type)=>Declarations.TryAdd(name,"variable "+name+": "+type+";\n");
             internal void Emit(string text)=>Body.Append(text).Append('\n');
         }
@@ -131,7 +164,26 @@ internal static partial class VhdlResolvedLogicBackend
         {
             string reset=string.Concat(text.Flags.Order(StringComparer.Ordinal).Select(g=>"f_"+g+" := false;\nrf_"+g+" := (others=>'X');\n"));
             string publish=string.Concat(text.Flags.Order(StringComparer.Ordinal).Select(g=>g+" <= f_"+g+";\nr_"+g+" <= rf_"+g+";\n"));
-            return label+": process("+sensitivity+")\n"+string.Concat(text.Declarations.OrderBy(p=>p.Key,StringComparer.Ordinal).Select(p=>p.Value))+"begin\n"+prefix+reset+text.Body+publish+suffix+"end process;\n";
+            return label+": process("+sensitivity+")\n"+string.Concat(text.Declarations.OrderBy(p=>p.Key,StringComparer.Ordinal).Select(p=>p.Value))+text.Procedures+"begin\n"+prefix+reset+text.Body+publish+suffix+"end process;\n";
+        }
+        private void CombinationalBody(ProcessText text, IrProcess process)
+        {
+            if (!input.Model.ResolutionMetadata!.Large)
+            {
+                Body(text, process, process.Body, false);
+                return;
+            }
+            // These are sequential calls over the same process-local snapshot.
+            // Keeping each owner in its own procedure avoids one giant generated function.
+            int start = text.Body.Length;
+            Body(text, process, process.Body, false);
+            string name = "m31_owner_" + process.Id;
+            text.Procedures.Append("procedure ").Append(name).Append(" is\nbegin\n");
+            if (text.Body.Length == start) text.Procedures.Append("null;\n");
+            else text.Procedures.Append(text.Body, start, text.Body.Length - start);
+            text.Procedures.Append("end procedure;\n");
+            text.Body.Length = start;
+            text.Emit(name + ";");
         }
         private string Combinational()
         {
@@ -141,16 +193,15 @@ internal static partial class VhdlResolvedLogicBackend
             var owned=input.Plan.Storage.Values.Where(s=>!s.IsAlias&&s.Owner==VhdlCellOwner.Combinational).ToArray();
             foreach(var s in owned){text.Emit("d_"+s.CanonicalId+" := "+s.ValueName+";");text.Emit("w_"+s.CanonicalId+" := false;");}
             var driverOwners=input.Model.ResolutionMetadata!.Drivers.Select(d=>d.OwnerProcessId).ToHashSet(StringComparer.Ordinal);
-            foreach(var p in processes.Where(p=>driverOwners.Contains(p.Id)))Body(text,p,p.Body,false);
+            foreach(var p in processes.Where(p=>driverOwners.Contains(p.Id)))CombinationalBody(text,p);
             foreach(var s in owned.Where(s=>driverOwners.Contains(s.OwnerId!)))text.Emit("b_"+s.CanonicalId+" := d_"+s.CanonicalId+";");
             foreach(var n in input.Model.ResolutionMetadata.Nets)
             {
                 var type=input.Plan.Storage[n.StorageId].Original.Type;
-                string[] args=n.DriverIds.Select(id=>Pack(type,"d_"+id)).Concat(Enumerable.Repeat("std_ulogic_vector'(\""+new string('Z',type.Width)+"\")",4)).Take(4).ToArray();
-                string resolved=type.Domain==IrDomain.Binary2?"d_"+n.DriverIds.Single():Unpack(type,"m31_resolve("+string.Join(", ",args)+", "+n.DriverIds.Count+")");
+                string resolved=Resolve(type,n.DriverIds.Select(id=>"d_"+id).ToArray());
                 text.Emit("b_"+n.StorageId+" := "+resolved+";");
             }
-            foreach(var p in processes.Where(p=>!driverOwners.Contains(p.Id)))Body(text,p,p.Body,false);
+            foreach(var p in processes.Where(p=>!driverOwners.Contains(p.Id)))CombinationalBody(text,p);
             foreach(var s in owned)
             {
                 string g=Guard(s.Original,"MissingDrive",s.Original.Type),f="f_"+g;text.Flags.Add(g);text.Declare(f,"boolean");text.Declare("rf_"+g,"std_ulogic_vector("+(s.Original.Type.Width-1)+" downto 0)");text.Emit(f+" := not w_"+s.CanonicalId+";");text.Emit("rf_"+g+" := "+Pack(s.Original.Type,"d_"+s.CanonicalId)+";");
@@ -177,12 +228,14 @@ internal static partial class VhdlResolvedLogicBackend
             foreach(var s in input.Plan.Storage.Values.Where(s=>s.Port!=VhdlPortDirection.Internal).OrderBy(s=>s.Original.Id,StringComparer.Ordinal))
                 Add(s.Name+": "+(s.Port==VhdlPortDirection.Input?"in ":"out ")+TypeText(s.Original.Type)+" := "+Literal(s.Original.Type,Initial(s.Original))+";\n",s.Original,"PortDeclaration");
             Add(VhdlLayout.ObservationPort+": out std_ulogic_vector("+(observeWidth-1)+" downto 0)\n);\nend entity;\n"+context+"architecture rtl of "+input.Plan.EntityName+" is\n");
+            if (input.Model.ResolutionMetadata!.Nets.Any(n => n.DriverIds.Count > ResolvedLogicModelMetadata.ReferenceSlotsPerNet))
+                Add(LargeResolver);
+            var resolutionNets = input.Model.ResolutionMetadata.Nets.ToDictionary(n => n.StorageId, StringComparer.Ordinal);
             foreach(var s in input.Plan.Storage.Values.Where(s=>!s.IsAlias&&s.Port!=VhdlPortDirection.Input).OrderBy(s=>s.Original.Id,StringComparer.Ordinal))
             {
                 bool net=s.Original.Kind==IrStorageKind.Resolved;string initial=Initial(s.Original);
-                if(net){var n=input.Model.ResolutionMetadata!.Nets.Single(n=>n.StorageId==s.Original.Id);var values=n.DriverIds.Select(id=>input.Plan.Storage[id].Original.Initial!).ToArray();
-                    string[] args=values.Select(v=>Pack(s.Original.Type,Literal(s.Original.Type,v))).Concat(Enumerable.Repeat("std_ulogic_vector'(\""+new string('Z',s.Original.Type.Width)+"\")",4)).Take(4).ToArray();
-                    initial=n.DriverIds.Count==1&&s.Original.Type.Domain==IrDomain.Binary2?Literal(s.Original.Type,values[0]):Unpack(s.Original.Type,"m31_resolve("+string.Join(", ",args)+", "+n.DriverIds.Count+")");
+                if(net){var n=resolutionNets[s.Original.Id];
+                    initial=Resolve(s.Original.Type,n.DriverIds.Select(id=>Literal(s.Original.Type,input.Plan.Storage[id].Original.Initial!)).ToArray());
                 }else initial=Literal(s.Original.Type,initial);
                 Add("signal "+s.ValueName+": "+TypeText(s.Original.Type,net)+" := "+initial+";\n",s.Original,net?"ResolvedInitialFromFixedSlots":"ValueDeclaration");
             }
@@ -211,7 +264,21 @@ internal static partial class VhdlResolvedLogicBackend
             foreach(var d in input.Model.ClockMetadata?.Domains??Array.Empty<MultiClockDomain>())foreach(string id in new[]{d.ClockId,d.ResetRequestId})Add("assert m31_known("+Name(id)+") report \"CHDL_M31_REFUSAL|InvalidBinaryCarrier|"+id+"|\" & to_string(m31_pack("+Name(id)+")) severity failure;\n",input.Plan.Storage[id].Original,"KnownClockResetGuard");
             foreach(var pair in guards.OrderBy(g=>g.Value.Code=="UnrepresentableSymbol"?0:g.Value.Code=="UnknownMuxControl"?1:2).ThenBy(g=>g.Key,StringComparer.Ordinal))Add("assert not "+pair.Key+" report \"CHDL_M31_REFUSAL|"+pair.Value.Code+"|"+pair.Value.At.Id+"|\" & to_string(r_"+pair.Key+") severity failure;\n",pair.Value.At,"SourceBoundPostponedGuard");
             foreach(var s in input.Plan.Storage.Values.Where(s=>!s.IsAlias&&s.Original.Kind!=IrStorageKind.Input).OrderBy(s=>s.Original.Id,StringComparer.Ordinal))StorageGuard(s);
-            Add("end process;\n"+VhdlLayout.ObservationPort+" <= "+string.Join(" & ",input.Plan.Storage.Values.OrderBy(s=>s.Original.Id,StringComparer.Ordinal).Select(s=>Pack(s.Original.Type,s.ValueName)))+";\nend architecture;\n");
+            Add("end process;\n");
+            var observed = input.Plan.Storage.Values.OrderBy(s => s.Original.Id, StringComparer.Ordinal);
+            if (input.Model.ResolutionMetadata.Large)
+            {
+                int remaining = observeWidth;
+                foreach (var storage in observed)
+                {
+                    int high = remaining - 1;
+                    remaining -= storage.Original.Type.Width;
+                    Add(VhdlLayout.ObservationPort + "(" + high + " downto " + remaining + ") <= " +
+                        Pack(storage.Original.Type, storage.ValueName) + ";\n");
+                }
+            }
+            else Add(VhdlLayout.ObservationPort+" <= "+string.Join(" & ",observed.Select(s=>Pack(s.Original.Type,s.ValueName)))+";\n");
+            Add("end architecture;\n");
             byte[] data=Encoding.UTF8.GetBytes(output.ToString());
             var file=input.ExportEnvelope!.Large ? GeneratedVhdlFile.ForLargeComposition(input.Plan.File,data) : new GeneratedVhdlFile(input.Plan.File,data);var files=new[]{VhdlHelpers.File,VhdlStructuredHelpers.File,VhdlResolvedLogicHelpers.File,file}.OrderBy(f=>f.Path,StringComparer.Ordinal).ToArray();
             if(files.Sum(f=>(long)f.ByteLength)>input.ExportEnvelope.GeneratedBytes)throw Fail("GeneratedBytes","Complete generated helpers and root exceed the selected byte budget.",root,VhdlStatus.ResourceLimit);

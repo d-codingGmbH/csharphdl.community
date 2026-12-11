@@ -156,13 +156,19 @@ namespace CSharpHDL.Model
     }
     public sealed class StructuredConstructEvaluation : StructuredRecord
     {
+        public const int MaximumCompactIterations = 16777216;
+        public const string CompactContextBranch = "Compact";
         public StructuredConstructEvaluation(string constructId, int? start = null, int? count = null, int? step = null, int? end = null,
             bool? condition = null, string selectedBranch = null, IEnumerable<int> indices = null, IEnumerable<string> bindingIds = null)
-        { ConstructId = constructId; Start = start; Count = count; Step = step; End = end; Condition = condition; SelectedBranch = selectedBranch; Indices = StructuredData.Copy(indices); BindingIds = StructuredData.Copy(bindingIds); }
+            : this(constructId, start, count, step, end, condition, selectedBranch, indices, bindingIds, false) { }
+        public StructuredConstructEvaluation(string constructId, int? start, int? count, int? step, int? end,
+            bool? condition, string selectedBranch, IEnumerable<int> indices, IEnumerable<string> bindingIds, bool compact)
+        { ConstructId = constructId; Start = start; Count = count; Step = step; End = end; Condition = condition; SelectedBranch = selectedBranch; Indices = StructuredData.Copy(indices); BindingIds = StructuredData.Copy(bindingIds); Compact = compact; }
+        public bool Compact { get; }
         public string ConstructId { get; } public int? Start { get; } public int? Count { get; } public int? Step { get; } public int? End { get; } public bool? Condition { get; } public string SelectedBranch { get; }
         public string Direction => !Step.HasValue ? "None" : Step.Value > 0 ? "Ascending" : "Descending";
         public IReadOnlyList<int> Indices { get; } public IReadOnlyList<string> BindingIds { get; }
-        internal override void CountInto(StructuredCounter c) { c.Item(); c.Text(ConstructId, Start.HasValue ? Start.Value.ToString(CultureInfo.InvariantCulture) : null, Count.HasValue ? Count.Value.ToString(CultureInfo.InvariantCulture) : null, Step.HasValue ? Step.Value.ToString(CultureInfo.InvariantCulture) : null, End.HasValue ? End.Value.ToString(CultureInfo.InvariantCulture) : null, Condition.HasValue ? (Condition.Value ? "true" : "false") : null, SelectedBranch, Direction); c.Indices(Indices); c.Strings(BindingIds); }
+        internal override void CountInto(StructuredCounter c) { c.Item(); c.Text(ConstructId, Start.HasValue ? Start.Value.ToString(CultureInfo.InvariantCulture) : null, Count.HasValue ? Count.Value.ToString(CultureInfo.InvariantCulture) : null, Step.HasValue ? Step.Value.ToString(CultureInfo.InvariantCulture) : null, End.HasValue ? End.Value.ToString(CultureInfo.InvariantCulture) : null, Condition.HasValue ? (Condition.Value ? "true" : "false") : null, SelectedBranch, Direction); if (Compact) c.Text(CompactContextBranch); c.Indices(Indices); c.Strings(BindingIds); }
     }
     public sealed class StructuredOriginContext : StructuredRecord
     {

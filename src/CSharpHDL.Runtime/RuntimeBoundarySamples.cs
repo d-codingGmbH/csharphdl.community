@@ -68,8 +68,7 @@ public sealed class RuntimeBoundarySample
         EvaluationObservationOrdinal = stamp.ObservationOrdinal;
         EvaluationRole = processKind == IrProcessKind.Clocked ? "Clocked"
             : model.BoundaryDriverOwners.Contains(ProcessId) ? "Driver" : "Sink";
-        Result = result; ResolutionContext = context.Nets;
-        StoredBits = result.StoredBits + context.StoredBits + 192; Records = 1 + result.Losses.Count + context.Records;
+        Result = result; Context = context; SharesContext = model.Identity.HasLargeResolution;
     }
     public string BoundaryId { get; }
     public string Name { get; }
@@ -87,9 +86,29 @@ public sealed class RuntimeBoundarySample
     public string EvaluationState => Result.IsSuccess ? "LastCommittedEvaluation" : "RejectedAttempt_NotCommitted";
     public ResolvedLogicConversionResult Result { get; }
     public string ResolutionContextScope => "FullResolvedCatalogSnapshot_NotDependencyClaim";
-    public IReadOnlyList<RuntimeBoundaryNetSample> ResolutionContext { get; }
-    internal long StoredBits { get; }
-    internal int Records { get; }
+    public IReadOnlyList<RuntimeBoundaryNetSample> ResolutionContext => Context.Nets;
+    internal RuntimeBoundaryContext Context { get; }
+    internal bool SharesContext { get; }
+    internal long ReceiptBits => Result.StoredBits + 192;
+    internal int ReceiptRecords => 1 + Result.Losses.Count;
+    internal long StoredBits => ReceiptBits + Context.StoredBits;
+    internal int Records => ReceiptRecords + Context.Records;
+    internal static (long Bits, long Records) Measure(IEnumerable<RuntimeBoundarySample> samples)
+    {
+        HashSet<RuntimeBoundaryContext>? contexts = null;
+        long bits = 0, records = 0;
+        foreach (var sample in samples)
+        {
+            bits += sample.ReceiptBits;
+            records += sample.ReceiptRecords;
+            if (!sample.SharesContext || (contexts ??= []).Add(sample.Context))
+            {
+                bits += sample.Context.StoredBits;
+                records += sample.Context.Records;
+            }
+        }
+        return (bits, records);
+    }
     internal long DiagnosticTextCharacters => Name.Length + Result.RawBits.Length + (Result.Value?.Bits.Length ?? 0) + (Result.Failure?.Message.Length ?? 0) + Result.Losses.Count * 2L;
 }
 

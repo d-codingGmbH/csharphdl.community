@@ -64,7 +64,7 @@ public sealed partial class VhdlEmitter : IVhdlEmitter
     public VhdlEmission EmitM17(VerifiedVhdlModel model, VhdlDocument request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(request);
-        if (request.Schema != "chdl.vhdl.request.v4" || request.Data.GetProperty("operation").GetString() != "export" || !IrProfile.IsM17(model.Model.Profile))
+        if (!VhdlNativeWire.IsRequest(request.Schema) || request.Data.GetProperty("operation").GetString() != "export" || !IrProfile.IsM17(model.Model.Profile))
             throw new VhdlContractException("ExportRequest", "Explicit admitted M17 VHDL export required.");
         if (CanonicalJson.Canonical(VhdlNativeWire.Identity(request.Data)) != CanonicalJson.Canonical(model.Identity))
             throw new VhdlContractException("ForeignContext", "M17 request differs from its admitted native/options context.", VhdlStatus.ForeignContext);
@@ -153,6 +153,7 @@ public sealed partial class VhdlEmitter : IVhdlEmitter
     {
         private readonly bool extended = m15 || m16 || m17 || m30;
         private readonly bool memoryMode = m16 || m17;
+        private readonly bool large = request.Schema == VhdlNativeWire.LargeRequestSchema;
         private readonly Stopwatch timer = Stopwatch.StartNew();
         private readonly StringBuilder output = new();
         private readonly List<Row> rows = [];
@@ -175,7 +176,7 @@ public sealed partial class VhdlEmitter : IVhdlEmitter
             work += amount;
         }
         private void Add(IrElement e, string key, string file, int start, int end, int column, IrSource? source = null)
-        { Check(); if (e is IrInstance) return; if (rows.Count >= (m17 ? 65536 : 8192)) throw Error("MapEntries", "Complete source-map association cap exceeded."); rows.Add(new(e, key, file, start, end, column, source ?? e.Source)); }
+        { Check(); if (e is IrInstance) return; if (rows.Count >= (large ? VhdlNativeWire.LargeMapEntries : m17 ? 65536 : 8192)) throw Error("MapEntries", "Complete source-map association cap exceeded."); rows.Add(new(e, key, file, start, end, column, source ?? e.Source)); }
         private void Append(string value, IrElement? e = null, string? key = null)
         {
             int size = Encoding.UTF8.GetByteCount(value); Check(size + 1L);
@@ -306,7 +307,9 @@ public sealed partial class VhdlEmitter : IVhdlEmitter
             int tapStart = line; Append(tap);
             foreach (var s in storage) Add(s.Original, s.Name, input.Plan.File, tapStart, line - 1, Encoding.UTF8.GetByteCount(tap.TrimEnd('\n')) + VhdlLayout.ObservationPort.Length + 5);
             Append("end architecture rtl;\n");
-            var rootFile = m17 ? GeneratedVhdlFile.ForM17(input.Plan.File, Encoding.UTF8.GetBytes(output.ToString())) : new GeneratedVhdlFile(input.Plan.File, Encoding.UTF8.GetBytes(output.ToString()));
+            var rootFile = large ? GeneratedVhdlFile.ForLargeM17(input.Plan.File, output, bytes - VhdlHelpers.File.ByteLength - VhdlStructuredHelpers.File.ByteLength, token)
+                : m17 ? GeneratedVhdlFile.ForM17(input.Plan.File, Encoding.UTF8.GetBytes(output.ToString()))
+                : new GeneratedVhdlFile(input.Plan.File, Encoding.UTF8.GetBytes(output.ToString()));
             var files = (extended ? new[] { VhdlHelpers.File, VhdlStructuredHelpers.File, rootFile } : new[] { VhdlHelpers.File, rootFile }).OrderBy(f => f.Path, StringComparer.Ordinal).ToArray();
             foreach (var expression in (extended ? Enumerable.Empty<IrExpression>() : input.Model.Expressions.OrderBy(e => e.Id, StringComparer.Ordinal)))
             {
@@ -322,21 +325,23 @@ public sealed partial class VhdlEmitter : IVhdlEmitter
             object Span(IrSource s) => new { path = s.Path, hash = s.Hash, sourceUtf16Length = sourceByPath[s.Path].Utf16Length, start = s.Start, length = s.Length };
             object? Type(IrElement e) { IrType? type = e switch { IrStorage s => s.Type, IrExpression x => x.Type, IrLocal l => l.Type, _ => memoryMode ? VhdlMemory.PhysicalType(input.Model, e) : null }; return type is null ? null : new { width = type.Width, signed = type.Signed, domain = type.Domain.ToString() }; }
             var fileData = files.Select(f => new { path = f.Path, sha256 = f.Hash, byteLength = f.ByteLength }).ToArray();
-            var starts = files.ToDictionary(f => f.Path, f => { var data = f.GetBytes(); var offsets = new List<int> { 0 }; for (int i = 0; i < data.Length; i++) if (data[i] == (byte)'\n') offsets.Add(i + 1); return offsets.ToArray(); }, StringComparer.Ordinal);
+            var starts = files.ToDictionary(f => f.Path, f => { var data = f.Content; var offsets = new List<int> { 0 }; for (int i = 0; i < data.Length; i++) if (data[i] == (byte)'\n') offsets.Add(i + 1); return offsets.ToArray(); }, StringComparer.Ordinal);
             var byPath = files.ToDictionary(f => f.Path, StringComparer.Ordinal);
+            var instancesByPath = input.Model.Instances.ToDictionary(i => i.Instance, StringComparer.Ordinal);
             var mappings = rows.DistinctBy(r => (r.Element.Id, r.File, r.Start, r.End, r.Column)).OrderBy(r => r.File, StringComparer.Ordinal).ThenBy(r => r.Start).ThenBy(r => r.Element.Id, StringComparer.Ordinal).ThenBy(r => r.End).ThenBy(r => r.Column).Select(r => new
             {
-                elementId = r.Element.Id, instanceId = input.Model.Instances.Single(i => i.Instance == r.Element.Instance).Id, kind = VhdlNativeRegisters.Kind(r.Element), key = r.Key, type = Type(r.Element), canonicalCellId = r.Element is IrStorage s ? input.Plan.Storage[s.Id].CanonicalId : null, source = Span(r.Source),
+                elementId = r.Element.Id, instanceId = instancesByPath[r.Element.Instance].Id, kind = VhdlNativeRegisters.Kind(r.Element), key = r.Key, type = Type(r.Element), canonicalCellId = r.Element is IrStorage s ? input.Plan.Storage[s.Id].CanonicalId : null, source = Span(r.Source),
                 generated = new { file = r.File, hash = byPath[r.File].Hash, fileByteLength = byPath[r.File].ByteLength, startByte = starts[r.File][r.Start - 1], lengthBytes = checked(starts[r.File][r.End - 1] + r.Column - 1 - starts[r.File][r.Start - 1]), line = r.Start, column = 1 }
             }).ToArray();
             var sources = input.Model.Sources.OrderBy(s => s.Path, StringComparer.Ordinal).Select(s => new { path = s.Path, hash = s.Hash, utf16Length = s.Utf16Length }).ToArray();
             var mapData = new { schema = specialized ? VhdlWire.SpecializedSchema("map", fixedPoint) : "chdl.vhdl.map.v1", identity = input.Identity, sources, files = fileData, instances = input.Model.Instances.OrderBy(i => i.Instance, StringComparer.Ordinal).Select(i => new { instanceId = i.Id, path = i.Instance, declaration = i.Key, source = Span(i.Source) }), mappings };
             var map = m30 ? VhdlClockedWire.CreateMap(input, files, mappings, token) : m17 ? VhdlNativeWire.CreateMap(input, files, mappings, token) : m16 ? VhdlMemoryWire.CreateMap(input, files, mappings, token) : extended ? VhdlStructuredWire.CreateMap(input, files, mappings, token) : specialized ? VhdlWire.CreateSpecialized(mapData, seal: true, fixedPoint, token) : VhdlWire.Create(mapData);
-            if (Encoding.UTF8.GetByteCount(map.Json) > Limit("maxMapBytes")) throw Error("MapBytes", "Complete source-map bytes exceed the selected cap.");
-            object reference = new { kind = "map", id = map.Identity, sha256 = map.Identity, byteLength = Encoding.UTF8.GetByteCount(map.Json) };
+            long mapBytes = CanonicalJson.CountCanonicalUtf8(map.Data, token);
+            if (mapBytes > Limit("maxMapBytes")) throw Error("MapBytes", "Complete source-map bytes exceed the selected cap.");
+            object reference = new { kind = "map", id = map.Identity, sha256 = map.Identity, byteLength = mapBytes };
             var closure = CanonicalJson.Parse(JsonSerializer.Serialize(new { identity = input.Identity, sources, files = fileData, map = reference }));
             var manifestData = new { schema = specialized ? VhdlWire.SpecializedSchema("manifest", fixedPoint) : "chdl.vhdl.manifest.v1", identity = input.Identity, configuration = input.Configuration, parameters = request.Data.GetProperty("parameters"), sources, files = fileData, map = reference, artifactSetHash = CanonicalJson.Hash(closure) };
-            var manifest = m30 ? VhdlClockedWire.CreateManifest(input, request, map, files) : m17 ? VhdlNativeWire.CreateManifest(input, request, map, files) : m16 ? VhdlMemoryWire.CreateManifest(input, request, map, files) : extended ? VhdlStructuredWire.CreateManifest(input, request, map, files) : specialized ? VhdlWire.CreateSpecialized(manifestData, seal: true, fixedPoint, token) : VhdlWire.Create(manifestData);
+            var manifest = m30 ? VhdlClockedWire.CreateManifest(input, request, map, files) : m17 ? VhdlNativeWire.CreateManifest(input, request, map, files, token) : m16 ? VhdlMemoryWire.CreateManifest(input, request, map, files) : extended ? VhdlStructuredWire.CreateManifest(input, request, map, files) : specialized ? VhdlWire.CreateSpecialized(manifestData, seal: true, fixedPoint, token) : VhdlWire.Create(manifestData);
             if (Encoding.UTF8.GetByteCount(manifest.Json) > Limit("maxManifestBytes")) throw Error("ManifestBytes", "Complete manifest exceeds its selected cap.");
             Check(); var emission = new VhdlEmission(files, map, manifest); _ = VhdlLayout.Inspect(emission); return emission;
         }

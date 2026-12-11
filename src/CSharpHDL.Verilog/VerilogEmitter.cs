@@ -69,7 +69,7 @@ public sealed class VerilogEmitter : IVerilogEmitter
     public VerilogEmission EmitM17(VerifiedVerilogModel model,VerilogDocument request,CancellationToken cancellationToken=default)
     {
         ArgumentNullException.ThrowIfNull(model);ArgumentNullException.ThrowIfNull(request);
-        if(request.Schema!="chdl.verilog.request.v4"||request.Data.GetProperty("operation").GetString()!="export"||!IrProfile.IsM17(model.Model.Profile))
+        if(!VerilogNativeWire.IsRequest(request.Schema)||request.Data.GetProperty("operation").GetString()!="export"||!IrProfile.IsM17(model.Model.Profile))
             throw new VerilogContractException("ExportRequest","An explicitly admitted M17 v4 export is required.");
         if(CanonicalJson.Canonical(VerilogNativeWire.Identity(request.Data))!=CanonicalJson.Canonical(model.Identity))
             throw new VerilogContractException("ForeignContext","M17 export request differs from its admitted native/configuration context.",VerilogStatus.ForeignContext);
@@ -180,7 +180,7 @@ public sealed class VerilogEmitter : IVerilogEmitter
             if(at is not null&&at is not IrInstance)Add(at,symbol??input.Plan.Symbols[at.Id],start,line-1,Encoding.UTF8.GetByteCount(text.TrimEnd('\n').Split('\n')[^1])+1);
         }
         private void Add(IrElement at,string key,int start,int end,int column,IrSource? source=null)
-        {Check();if(rows.Count >= (envelope?.Large == true ? envelope.Elements : m17 ? 65536 : 8192)) throw Error("MapEntries", "Complete generated/original association count exceeds its finite cap.");rows.Add((at,key,start,end,column,source??at.Source));}
+        {Check();if(rows.Count >= (request.Schema == VerilogNativeWire.LargeRequestSchema ? VerilogNativeWire.LargeMapEntries : envelope?.Large == true ? envelope.Elements : m17 ? 65536 : 8192)) throw Error("MapEntries", "Complete generated/original association count exceeds its finite cap.");rows.Add((at,key,start,end,column,source??at.Source));}
         private void Inventory()
         {
             foreach(var e in input.Model.Instances.Cast<IrElement>().Concat(input.Model.Storage).Concat(input.Model.Expressions).Concat(input.Model.Processes).Concat(input.Model.Connections))elements.Add(e.Id,e);
@@ -266,13 +266,21 @@ public sealed class VerilogEmitter : IVerilogEmitter
                 Append(VerilogResolvedLogicGuards.Code(cell.Original,cell.CanonicalName,1,"M30UnknownClockReset",input.Plan.Symbols[id]),cell.Original,cell.CanonicalName);
             }
             Append("endmodule\n");Check();
-            var file=envelope?.Large == true ? GeneratedVerilogFile.ForLargeComposition(input.Plan.File, Encoding.UTF8.GetBytes(output.ToString())) : m17?GeneratedVerilogFile.ForM17(input.Plan.File,Encoding.UTF8.GetBytes(output.ToString())):new GeneratedVerilogFile(input.Plan.File,Encoding.UTF8.GetBytes(output.ToString()));byte[] data=file.GetBytes();var starts=new List<int>{0};for(int i=0;i<data.Length;i++)if(data[i]==(byte)'\n')starts.Add(i+1);
+            var file = request.Schema == VerilogNativeWire.LargeRequestSchema
+                ? GeneratedVerilogFile.ForLargeM17(input.Plan.File, output, bytes, token)
+                : envelope?.Large == true ? GeneratedVerilogFile.ForLargeComposition(input.Plan.File, Encoding.UTF8.GetBytes(output.ToString()))
+                : m17 ? GeneratedVerilogFile.ForM17(input.Plan.File, Encoding.UTF8.GetBytes(output.ToString()))
+                : new GeneratedVerilogFile(input.Plan.File, Encoding.UTF8.GetBytes(output.ToString()));
+            var data = file.Content;
+            var starts = new List<int> { 0 };
+            for (int i = 0; i < data.Length; i++) if (data[i] == (byte)'\n') starts.Add(i + 1);
             object Span(IrSource s)=>new{path=s.Path,hash=s.Hash,sourceUtf16Length=sources[s.Path].Utf16Length,start=s.Start,length=s.Length};
             object? Type(IrElement e){IrType? t=e switch{IrStorage s=>s.Type,IrExpression x=>x.Type,IrLocal l=>l.Type,_=>m16?VerilogMemory.PhysicalType(input.Model,e):null};return t is null?null:new{width=t.Width,signed=t.Signed,domain=t.Domain.ToString()};}
             var sourceData=input.Model.Sources.OrderBy(s=>s.Path,StringComparer.Ordinal).Select(s=>new{path=s.Path,hash=s.Hash,utf16Length=s.Utf16Length}).ToArray();var files=new[]{new{path=file.Path,sha256=file.Hash,byteLength=file.ByteLength}};
+            var instancesByPath = input.Model.Instances.ToDictionary(i => i.Instance, StringComparer.Ordinal);
             var mappings=rows.DistinctBy(r=>(r.Element.Id,r.Start,r.End,r.Column)).OrderBy(r=>r.Start).ThenBy(r=>r.Element.Id,StringComparer.Ordinal).ThenBy(r=>r.End).ThenBy(r=>r.Column).Select(r=>new
             {
-                elementId=r.Element.Id,instanceId=input.Model.Instances.Single(i=>i.Instance==r.Element.Instance).Id,kind=VerilogNativeRegisters.Kind(r.Element),key=r.Key,type=Type(r.Element),
+                elementId=r.Element.Id,instanceId=instancesByPath[r.Element.Instance].Id,kind=VerilogNativeRegisters.Kind(r.Element),key=r.Key,type=Type(r.Element),
                 canonicalCellId=r.Element is IrStorage storage?input.Plan.Storage[storage.Id].CanonicalId:null,source=Span(r.Source),
                 generated=new{file=file.Path,hash=file.Hash,fileByteLength=file.ByteLength,startByte=starts[r.Start-1],lengthBytes=checked(starts[r.End-1]+r.Column-1-starts[r.Start-1]),line=r.Start,column=1}
             }).ToArray();
@@ -283,7 +291,7 @@ public sealed class VerilogEmitter : IVerilogEmitter
             object reference=new{kind="map",id=map.Identity,sha256=map.Identity,byteLength=mapBytes};
             var closure=CanonicalJson.Parse(JsonSerializer.Serialize(new{identity=input.Identity,sources=sourceData,files,map=reference}));
             var manifestData = new{schema=specialized ? VerilogWire.SpecializedSchema("manifest", fixedPoint) : "chdl.verilog.manifest.v1",identity=input.Identity,configuration=input.Configuration,parameters=request.Data.GetProperty("parameters"),sources=sourceData,files,map=reference,artifactSetHash=CanonicalJson.Hash(closure)};
-            var manifest=m31?VerilogResolvedLogicWire.CreateManifest(input,request,map,file):m30?VerilogClockedWire.CreateManifest(input,request,map,file):m17?VerilogNativeWire.CreateManifest(input,request,map,file):m16?VerilogMemoryWire.CreateManifest(input,request,map,file):m15?VerilogStructuredWire.CreateManifest(input,request,map,file):specialized ? VerilogWire.CreateSpecialized(manifestData, seal: true, fixedPoint, token) : VerilogWire.Create(manifestData);
+            var manifest=m31?VerilogResolvedLogicWire.CreateManifest(input,request,map,file):m30?VerilogClockedWire.CreateManifest(input,request,map,file):m17?VerilogNativeWire.CreateManifest(input,request,map,file,token):m16?VerilogMemoryWire.CreateManifest(input,request,map,file):m15?VerilogStructuredWire.CreateManifest(input,request,map,file):specialized ? VerilogWire.CreateSpecialized(manifestData, seal: true, fixedPoint, token) : VerilogWire.Create(manifestData);
             if(CanonicalJson.CountCanonicalUtf8(manifest.Data)>Limit("maxManifestBytes"))throw Error("ManifestBytes","Complete semantic manifest exceeds the selected byte budget.");Check();return new([file],map,manifest);
         }
     }

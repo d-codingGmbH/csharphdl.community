@@ -126,6 +126,7 @@ namespace CSharpHDL.Compiler
     }
     internal sealed partial class BodyBinding
     {
+        private const int MaximumExpandedIterations = 100000;
         private readonly Dictionary<string, IrLocal> expandedLocals = new Dictionary<string, IrLocal>(StringComparer.Ordinal);
         private readonly Dictionary<string, StructuredLocalGroup> localGroups = new Dictionary<string, StructuredLocalGroup>(StringComparer.Ordinal);
         private readonly Dictionary<string, StructuredConstruct> loopDefinitions = new Dictionary<string, StructuredConstruct>(StringComparer.Ordinal);
@@ -194,7 +195,7 @@ namespace CSharpHDL.Compiler
                 call.TargetMethod.Name == "Next" ? IrStatementKind.Next : IrStatementKind.Drive,
                 value.Leaves.Single(l => l.Path == leaf.MemberPath).Value, target.Leaves.Single(l => l.MemberPath == leaf.MemberPath).Storage.Id)).ToArray();
         }
-        private StructuredLoopPlan LoopPlan(IForLoopOperation loop)
+        private StructuredLoopPlan LoopPlan(IForLoopOperation loop, int maximumIterations = MaximumExpandedIterations)
         {
             var before = loop.Before.Length == 1 ? loop.Before[0] as IVariableDeclarationGroupOperation : null;
             var declaration = before != null && before.Declarations.Length == 1 && before.Declarations[0].Declarators.Length == 1 ? before.Declarations[0].Declarators[0] : null;
@@ -221,11 +222,11 @@ namespace CSharpHDL.Compiler
             { Error("InvalidLoopBounds", "Loop bounds/positive step must be compiler-bound Int32 constants independent of every loop index.", loop, "M15-LOOP"); return null; }
             long distance = ascending ? (long)end.Value - start.Value : (long)start.Value - end.Value;
             long count = distance <= 0 ? 0 : (distance + step.Value - 1) / step.Value;
-            if (count > 100000) { Error("ResourceLimit", "Static loop iteration count exceeds the finite expansion budget.", loop, "M15-LOOP"); return null; }
             int signedStep = ascending ? step.Value : -step.Value;
             long final = (long)start.Value + count * signedStep;
             if (count > 0 && (final < int.MinValue || final > int.MaxValue))
             { Error("InvalidLoopBounds", "The checked loop index/update sequence overflows Int32.", loop, "M15-LOOP"); return null; }
+            if (count > maximumIterations) { Error("ResourceLimit", "Static loop iteration count exceeds the selected finite budget.", loop, "M15-LOOP"); return null; }
             var key = process.Key + "/loop/" + values.SourceRole(loop.Syntax) + "/" + index.Name; var source = values.Source(loop.Syntax);
             var dependencies = values.ConstantReferences(initializer).Concat(values.ConstantReferences(condition.RightOperand)).Concat(values.ConstantReferences(update.Value)).Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToArray();
             return new StructuredLoopPlan { Loop = loop, Index = index, Start = start.Value, End = end.Value, Step = signedStep, Count = (int)count, Key = key,
@@ -235,7 +236,7 @@ namespace CSharpHDL.Compiler
         {
             var plan = LoopPlan(loop); if (plan == null) return false;
             long work = multiplier * plan.Count;
-            if (work > 100000) { Error("ResourceLimit", "Nested static-loop product exceeds the finite expansion budget.", loop, "M15-LOOP"); return false; }
+            if (work > MaximumExpandedIterations) { Error("ResourceLimit", "Nested static-loop product exceeds the finite expansion budget.", loop, "M15-LOOP"); return false; }
             options.ProductionBudget.Reserve(plan.Source, (int)work);
             if (!loopDefinitions.ContainsKey(plan.Id))
             {
@@ -403,6 +404,7 @@ namespace CSharpHDL.Compiler
         { if (value is sbyte || value is byte || value is short || value is ushort || value is int || value is uint || value is long || value is ulong) return BigInteger.Parse(Convert.ToString(value, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture); return null; }
         private IReadOnlyList<IrStatement> ExpandLoop(IForLoopOperation loop, string role, int depth)
         {
+            if (options.IsM17 && values.LoopContexts.Count == 0 && TryCompactLoop(loop, role, out var compact)) return compact;
             if (!ValidateLoop(loop, 1, new HashSet<ILocalSymbol>(values.IndexValues.Keys, SymbolEqualityComparer.Default))) return Array.Empty<IrStatement>();
             var plan = LoopPlan(loop); if (plan == null) return Array.Empty<IrStatement>(); var result = new List<IrStatement>();
             for (int ordinal = 0; ordinal < plan.Count; ordinal++)

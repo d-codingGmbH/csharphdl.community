@@ -32,4 +32,30 @@ public static class VhdlWorkflow
         catch(VhdlContractException e)when(e.Status==VhdlStatus.Canceled&&!cancellationToken.IsCancellationRequested){return VhdlLocalApplication.Failure(exportRequest,VhdlStatus.TimedOut,"WorkflowDeadline","The complete explicit workflow exceeded its selected deadline.").Data;}
         catch(OperationCanceledException){return VhdlLocalApplication.Failure(exportRequest,cancellationToken.IsCancellationRequested?VhdlStatus.Canceled:VhdlStatus.TimedOut,"WorkflowStopped","The explicit workflow was canceled or exceeded its deadline.").Data;}
     }
+    /// <summary>Execute an explicit authored plan and publish complete bounded comparison evidence.</summary>
+    public static JsonElement RunAuthored(string modelName,JsonElement plan,string evidenceDirectory,
+        VhdlSourceFactory sources,VhdlArtifactStore store,VhdlToolOptions tools,
+        JsonElement? limits=null,CancellationToken cancellationToken=default)
+    {
+        var request=sources.CreateRequest(modelName,selectedLimits:limits);
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(request.Data.GetProperty("configuration").GetProperty("limits").GetProperty("maxOperationMilliseconds").GetInt32());
+        var token=deadline.Token;
+        try
+        {
+            var original=new VhdlNativeRunner(sources).RunAuthored(modelName,plan,limits,token);
+            var owned=store.Export(original.ExportRequest,token);
+            var compare=VhdlComparer.CreateRequest(original,owned.Receipt.Identity);
+            var result=new VhdlComparer(store,sources,tools).CompareToEvidence(compare,original,evidenceDirectory,token);
+            if(deadline.IsCancellationRequested&&!cancellationToken.IsCancellationRequested&&result.GetProperty("status").GetString()=="Canceled")
+                return VhdlLocalApplication.Failure(compare,VhdlStatus.TimedOut,"WorkflowDeadline","The complete authored workflow exceeded its deadline.").Data;
+            return result;
+        }
+        catch(OperationCanceledException)
+        {
+            return VhdlLocalApplication.Failure(request,cancellationToken.IsCancellationRequested?VhdlStatus.Canceled:VhdlStatus.TimedOut,
+                "WorkflowStopped","The authored workflow stopped before completion.").Data;
+        }
+    }
+
 }

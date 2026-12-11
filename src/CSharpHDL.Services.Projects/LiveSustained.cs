@@ -11,13 +11,18 @@ namespace CSharpHDL.Services.Projects;
 public sealed partial class ProjectCatalog
 {
     private const int LivePageSize=32, LiveHistoryPageSize=16, LiveSliceObservations=8192, LiveSliceMilliseconds=250;
-    private const int LiveScheduleBytes=536_870_912, LiveScheduleLineBytes=16_384, LiveMaximumSelectionBits=4096;
+    private const int LiveScheduleBytes=536_870_912, LiveScheduleLineBytes=262_144;
+    private const int LiveCaptureBits=131_072, LiveReplyBits=8192, LivePreviewBits=4096, LivePreviewSignalBits=128;
+    private sealed record LiveBitSlice(int BitOffset,int Width)
+    {
+        internal string Read(RuntimeValue value) => value.Bits.Substring(value.Type.Width-BitOffset-Width,Width);
+    }
     private sealed record SustainedRegistration(string SchedulePath,string ScheduleSha256,long Bytes,DateTime Modified,
         Dictionary<string,RuntimeBinding> Inputs,string[] HistoryIds,int RecordCapacity);
     private SustainedRegistration? sustainedLive;
     private Dictionary<string,LiveSignal>? liveCatalog;
 
-    private void InitializeSustainedLive(NativeRunPlan plan,LiveOptions selected)
+    private void InitializeSustainedLive(ProjectPlan plan,LiveOptions selected)
     {
         Need(options.SdkProject && selected.ProfilePath==null && selected.Build==null && selected.TimeOffset=="0",
             "LiveConfiguration","Sustained registration requires the admitted SDK project and its own schedule.");
@@ -29,9 +34,9 @@ public sealed partial class ProjectCatalog
         Need(LiveText(registration,"schema")=="chdl.services.live-registration.v2","LiveProfile","Select the sustained live registration schema.");
         actualRootClockId=plan.Model.ClockId ?? throw ServiceWire.Error("LiveClock","The admitted project requires a canonical root clock.",TraceOperationResult.Unavailable);
         nativeContextIdentity=plan.ContextIdentity;
-        nativeMapIdentity=plan.Map.Identity;
+        nativeMapIdentity=plan.MapIdentity;
         liveModel=plan.Model;
-        var all=plan.Map.Data.GetProperty("signals").EnumerateArray().Where(row=>liveModel.Bindings.ContainsKey(row.GetProperty("storageId").GetString()!))
+        var all=plan.Map.GetProperty("signals").EnumerateArray().Where(row=>liveModel.Bindings.ContainsKey(row.GetProperty("storageId").GetString()!))
             .Select(row=>new LiveSignal(row.GetProperty("instancePath").GetString()+"."+row.GetProperty("key").GetString()!.Split('.')[^1],row.Clone()))
             .OrderBy(item=>item.Label,StringComparer.Ordinal).ToArray();
         liveCatalog=all.ToDictionary(item=>item.Map.GetProperty("storageId").GetString()!,StringComparer.Ordinal);
@@ -57,11 +62,10 @@ public sealed partial class ProjectCatalog
             }).ToArray();
         Need(history.Length is >=1 and <=64 && history.Distinct(StringComparer.Ordinal).Count()==history.Length &&
             history.Contains(liveClockStorage),"LiveSignals","Capture up to 64 distinct channels including the root clock.");
-        CheckLiveBits(history);
+        int width=CheckLiveBits(history,LiveCaptureBits);
         int requested=LiveInt(registration,"historyRecords",64,8192);
-        // Share the record allowance with the payload budget so wide channels cannot inflate the store.
-        int width=history.Sum(id=>liveModel.Bindings[id].Storage.Type.Width);
-        int capacity=Math.Min(requested,2_097_152/width);
+        // Keep the existing narrow capacity and at least 64 complete samples for a wide capture.
+        int capacity=Math.Min(requested,Math.Max(2_097_152/width,64));
         string schedule=ProjectFiles.WorkspacePath(options.WorkspaceRoot,LiveText(registration,"schedulePath"));
         string hash=LiveText(registration,"scheduleSha256");
         var file=new FileInfo(schedule);
@@ -79,7 +83,8 @@ public sealed partial class ProjectCatalog
             runtimeAssemblyHash=liveRuntimeHash,oracleHash=liveOracleHash,scheduleSha256=hash,historyRecords=capacity,
             limits=new { requestBytes=65536,replyBytes=262144,signals=LivePageSize,signalCount=all.Length,
                 historyPageRecords=LiveHistoryPageSize,passiveSignals=all.Length,continueObservations=LiveSliceObservations,
-                continueMilliseconds=LiveSliceMilliseconds,leaseMilliseconds=30000 }
+                continueMilliseconds=LiveSliceMilliseconds,leaseMilliseconds=30000,captureBits=LiveCaptureBits,
+                replyBits=LiveReplyBits,previewBits=LivePreviewBits,previewSignalBits=LivePreviewSignalBits }
         },Json);
         liveContextId=CanonicalJson.Hash(liveContext);
     }
@@ -107,10 +112,57 @@ public sealed partial class ProjectCatalog
     }
     private static string Ordinal(ulong value)=>value.ToString(CultureInfo.InvariantCulture);
 
-    private void CheckLiveBits(IEnumerable<string> selected)
+    private int LiveWidth(string id) => liveModel!.Bindings[id].Storage.Type.Width;
+
+    private int CheckLiveBits(IEnumerable<string> selected,int maximum,IReadOnlyDictionary<string,LiveBitSlice>? slices=null)
     {
-        long bits=selected.Sum(id=>(long)liveModel!.Bindings[id].Storage.Type.Width);
-        Need(bits<=LiveMaximumSelectionBits,"LiveSignalBits","The selected scalar payload exceeds its bit allowance.",TraceOperationResult.ResourceLimit);
+        long bits=selected.Sum(id=>(long)(slices?.GetValueOrDefault(id)?.Width??LiveWidth(id)));
+        Need(bits<=maximum,"LiveSignalBits","The selected scalar payload exceeds its bit allowance.",TraceOperationResult.ResourceLimit);
+        return (int)bits;
+    }
+
+    private static LiveBitSlice ReadLiveSlice(JsonElement row,int signalWidth)
+    {
+        int offset=LiveInt(row,"bitOffset",0,signalWidth-1);
+        int width=LiveInt(row,"width",1,Math.Min(signalWidth-offset,LiveReplyBits));
+        return new(offset,width);
+    }
+
+    private Dictionary<string,LiveBitSlice>? ReadLiveSlices(JsonElement parameters,string[] selected)
+    {
+        if (sustainedLive is null) return null;
+        var slices=new Dictionary<string,LiveBitSlice>(StringComparer.Ordinal);
+        if (parameters.TryGetProperty("slices",out var rows))
+        {
+            Need(rows.ValueKind==JsonValueKind.Array && rows.GetArrayLength() is >=1 &&
+                rows.GetArrayLength()<=selected.Length,"LiveSlices","Supply at most one slice for each selected signal.");
+            foreach (var row in rows.EnumerateArray())
+            {
+                Closed(row,"signalId","bitOffset","width");
+                string id=LiveText(row,"signalId");
+                Need(selected.Contains(id,StringComparer.Ordinal) && slices.TryAdd(id,ReadLiveSlice(row,LiveWidth(id))),
+                    "LiveSlices","Each slice must address a distinct selected signal.");
+            }
+        }
+        CheckLiveBits(selected,LiveReplyBits,slices);
+        return slices;
+    }
+
+    private Dictionary<string,LiveBitSlice>? DefaultLiveSlices()
+    {
+        if (sustainedLive is null) return null;
+        var ids=liveSignals.Select(signal=>signal.Map.GetProperty("storageId").GetString()!).ToArray();
+        return ids.Sum(LiveWidth)<=LivePreviewBits ? null : ids.Where(id=>LiveWidth(id)>LivePreviewSignalBits)
+            .ToDictionary(id=>id,_=>new LiveBitSlice(0,LivePreviewSignalBits),StringComparer.Ordinal);
+    }
+
+    private static object LiveValue(RuntimeValue value,LiveBitSlice? slice) => slice is null ? Value(value) :
+        new { fullWidth=value.Type.Width,slice.BitOffset,slice.Width,signed=value.Type.Signed,
+            domain=value.Type.Domain.ToString(),bits=slice.Read(value) };
+
+    private void ClosedLiveProjection(JsonElement parameters,params string[] fields)
+    {
+        Closed(parameters,sustainedLive is not null && parameters.TryGetProperty("slices",out _) ? [..fields,"slices"] : fields);
     }
 
     private void CheckSustainedSchedule(SustainedRegistration registration)
@@ -190,21 +242,13 @@ public sealed partial class ProjectCatalog
 
     private sealed class LiveHistory(int capacity)
     {
-        private readonly RuntimeObservation?[] records=new RuntimeObservation[capacity];
-        internal ulong Count {get;private set;}
-        internal ulong First=>Count>(ulong)records.Length?Count-(ulong)records.Length:0;
-        internal RuntimeObservation Entry(ulong ordinal)=>records[(int)(ordinal%(ulong)records.Length)]!;
-        internal void Commit(IEnumerable<RuntimeObservation> episode)
-        {
-            foreach(var point in episode)
-            {
-                if (!point.IsComplete) throw new InvalidOperationException("The native episode did not commit this observation.");
-                records[(int)(Count%(ulong)records.Length)]=point;
-                Count++;
-            }
-        }
+        private readonly RuntimeIndexedHistory history = new(capacity);
+        internal ulong Count => history.Count;
+        internal ulong First => history.First;
+        internal RuntimeObservation Entry(ulong ordinal) => history.Entry(ordinal);
+        internal void Commit(IReadOnlyList<RuntimeObservation> episode) => history.Commit(episode);
         internal object Coverage(int pending)=>new { schema="chdl.services.live-coverage.v2",committed=Ordinal(Count),
-            firstRetained=Ordinal(First),evicted=Ordinal(First),retained=(int)(Count-First),pending,capacity=records.Length };
+            firstRetained=Ordinal(First),evicted=Ordinal(First),retained=(int)(Count-First),pending,capacity=history.Capacity };
     }
 
     private bool PrepareLiveEvent(LiveOwned current,CancellationToken token) =>
@@ -247,11 +291,12 @@ public sealed partial class ProjectCatalog
 
     private object LiveHistoryPage(LiveOwned owned,JsonElement parameters,CancellationToken token)
     {
-        Closed(parameters,"sessionId","expectedVersion","fromOrdinal","take","signalIds");
+        ClosedLiveProjection(parameters,"sessionId","expectedVersion","fromOrdinal","take","signalIds");
         var history=owned.History!;
         ulong from=LiveOrdinal(parameters,"fromOrdinal");
         int take=LiveInt(parameters,"take",1,LiveHistoryPageSize);
         string[] selected=ReadLiveSignalIds(parameters);
+        var slices=ReadLiveSlices(parameters,selected);
         var captured=sustainedLive!.HistoryIds;
         string[] omitted=selected.Where(id=>!captured.Contains(id,StringComparer.Ordinal)).ToArray();
         var rows=new List<object>();
@@ -261,7 +306,7 @@ public sealed partial class ProjectCatalog
             token.ThrowIfCancellationRequested();
             var point=history.Entry(next);
             var samples=point.Samples.Where(sample=>selected.Contains(sample.Storage.Id,StringComparer.Ordinal))
-                .Select(sample=>new { signalId=sample.Storage.Id,value=Value(sample.Value) }).ToArray();
+                .Select(sample=>new { signalId=sample.Storage.Id,value=LiveValue(sample.Value,slices?.GetValueOrDefault(sample.Storage.Id)) }).ToArray();
             rows.Add(new { ordinal=Ordinal(next),time=point.Time.ToString(),phase=point.Phase.ToString(),
                 absoluteDelta=point.Delta,observationComplete=true,signals=samples });
         }
@@ -280,7 +325,6 @@ public sealed partial class ProjectCatalog
         Need(selected.Distinct(StringComparer.Ordinal).Count()==selected.Length &&
             selected.All(id=>liveCatalog?.ContainsKey(id)??liveSignals.Any(row=>row.Map.GetProperty("storageId").GetString()==id)),
             "UnknownLiveSignal","Signal is not registered in the current live model.");
-        if (sustainedLive is not null) CheckLiveBits(selected);
         return selected;
     }
 

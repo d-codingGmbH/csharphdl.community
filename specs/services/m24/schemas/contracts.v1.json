@@ -234,6 +234,16 @@
             },
             "carryIn": {
               "type": "boolean"
+            },
+            "bitOffset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16383
+            },
+            "bitCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
             }
           },
           "required": [
@@ -273,54 +283,104 @@
           "additionalProperties": false
         },
         "trace.exchange": {
-          "type": "object",
-          "properties": {
-            "direction": {
-              "enum": [
-                "native-window-to-vcd",
-                "vcd-to-imported-recording",
-                "native-window-to-fst-via-vcd",
-                "fst-to-imported-recording-via-vcd"
-              ]
-            },
-            "from": {
-              "$ref": "#/$defs/decimal"
-            },
-            "to": {
-              "$ref": "#/$defs/decimal"
-            },
-            "signalIds": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/id"
-              },
-              "minItems": 1,
-              "maxItems": 32,
-              "uniqueItems": true
-            },
-            "originTime": {
-              "oneOf": [
-                {
-                  "type": "null"
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "direction": {
+                  "enum": [
+                    "native-window-to-vcd",
+                    "vcd-to-imported-recording",
+                    "native-window-to-fst-via-vcd",
+                    "fst-to-imported-recording-via-vcd",
+                    "fst-file-to-imported-recording"
+                  ]
                 },
-                {
+                "from": {
                   "$ref": "#/$defs/decimal"
+                },
+                "to": {
+                  "$ref": "#/$defs/decimal"
+                },
+                "signalIds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "minItems": 1,
+                  "maxItems": 32,
+                  "uniqueItems": true
+                },
+                "originTime": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/decimal"
+                    }
+                  ]
+                },
+                "acknowledgeLoss": {
+                  "type": "boolean"
                 }
-              ]
+              },
+              "required": [
+                "direction",
+                "from",
+                "to",
+                "signalIds",
+                "originTime",
+                "acknowledgeLoss"
+              ],
+              "additionalProperties": false
             },
-            "acknowledgeLoss": {
-              "type": "boolean"
+            {
+              "type": "object",
+              "properties": {
+                "direction": {
+                  "const": "native-window-to-fst-file"
+                },
+                "from": {
+                  "$ref": "#/$defs/decimal"
+                },
+                "to": {
+                  "$ref": "#/$defs/decimal"
+                },
+                "signalIds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "uniqueItems": true
+                },
+                "originTime": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/decimal"
+                    }
+                  ]
+                },
+                "acknowledgeLoss": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "direction",
+                "from",
+                "to",
+                "signalIds",
+                "originTime",
+                "acknowledgeLoss"
+              ],
+              "additionalProperties": false
             }
-          },
-          "required": [
-            "direction",
-            "from",
-            "to",
-            "signalIds",
-            "originTime",
-            "acknowledgeLoss"
-          ],
-          "additionalProperties": false
+          ]
         },
         "debug.open": {
           "type": "object",
@@ -388,6 +448,16 @@
               "minItems": 1,
               "maxItems": 32,
               "uniqueItems": true
+            },
+            "bitOffset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16383
+            },
+            "bitCount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 256
             }
           },
           "required": [

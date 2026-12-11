@@ -74,11 +74,18 @@ internal sealed class RecordedAdapter(ServiceTraceIndex index, ServiceRecordedDe
         return reply.GetProperty("data").Clone();
     }
     private void Active() => Need(session != null, "ClosedDebugSession", "Launch a recorded session before this operation.", TraceOperationResult.NotFound);
-    private JsonElement Inspect(bool all)
+    private IEnumerable<string> FrameSignals()
     {
         Active(); string instance = Text(position, "instanceId"), domain = Text(position, "clockDomainId"), clock = Text(position, "clockId");
-        var ids = all ? index.Header.Signals.Where(s => s.InstanceId == instance && s.ClockDomainId == domain && s.ClockId == clock).Select(s => s.SignalId).ToArray()
-            : new[] { Text(position, "signalId") };
+        return index.Header.Signals.Where(s => s.InstanceId == instance && s.ClockDomainId == domain && s.ClockId == clock).Select(s => s.SignalId);
+    }
+    private JsonElement Inspect()
+    {
+        Active();
+        return Inspect([Text(position, "signalId")]);
+    }
+    private JsonElement Inspect(string[] ids)
+    {
         var data = Call("debug.inspect", new { sessionId = session, signalIds = ids }); position = data.GetProperty("position").Clone(); return data;
     }
     private void Renew(JsonElement data)
@@ -119,7 +126,9 @@ internal sealed class RecordedAdapter(ServiceTraceIndex index, ServiceRecordedDe
             initialized = true;
             return new { supportsConfigurationDoneRequest = true, supportsTerminateRequest = true, supportsCancelRequest = false,
                 supportsStepBack = false, supportsEvaluateForHovers = false, chdl = new { extensionVersion = extensions ? (int?)1 : null,
-                    extensions = extensions ? new[] { "chdl/recordedSelect", "chdl/traceWindow", "chdl/source" } : [],
+                    extensions = !extensions ? [] : index.Header.IsWide
+                        ? new[] { "chdl/recordedSelect", "chdl/recordedInspect", "chdl/traceWindow", "chdl/source" }
+                        : new[] { "chdl/recordedSelect", "chdl/traceWindow", "chdl/source" },
                     indexContextId = index.Context.ContextId, debugContextId = debug.Context.ContextId,
                     indexContext = CanonicalJson.Parse(ServiceWire.ContextJson(index.Context)), debugContext = CanonicalJson.Parse(ServiceWire.ContextJson(debug.Context)),
                     recorded = true, executionOccurred = false, underlyingOutcome = "NotEvaluated" } };
@@ -133,6 +142,12 @@ internal sealed class RecordedAdapter(ServiceTraceIndex index, ServiceRecordedDe
                 Active(); Closed(args, ["ordinal", "instanceId", "clockDomainId", "clockId"]);
                 var data = Call("debug.select", new { sessionId = session, ordinal = Text(args, "ordinal"), instanceId = Text(args, "instanceId"), clockDomainId = Text(args, "clockDomainId"), clockId = Text(args, "clockId") });
                 Renew(data); return data;
+            }
+            if (command == "chdl/recordedInspect" && index.Header.IsWide)
+            {
+                Active(); Closed(args, ["signalId", "bitOffset", "bitCount"]);
+                return Call("debug.inspect", new { sessionId = session, signalIds = new[] { Text(args, "signalId") },
+                    bitOffset = Integer(args, "bitOffset"), bitCount = Integer(args, "bitCount") });
             }
             Need(command is "chdl/traceWindow" or "chdl/source", "Unsupported", "Unknown recorded extension.", TraceOperationResult.Unsupported);
             var request = ServiceWire.ParseRequest(args.GetRawText());
@@ -151,27 +166,44 @@ internal sealed class RecordedAdapter(ServiceTraceIndex index, ServiceRecordedDe
                 var opened = Call("debug.open", new { ordinal = Text(args, "ordinal"), instanceId = Text(args, "instanceId"), clockDomainId = Text(args, "clockDomainId"), clockId = Text(args, "clockId") });
                 Renew(opened); return opened;
             case "configurationDone":
-                Closed(args, []); _ = Inspect(false); configured = true;
+                Closed(args, []); _ = Inspect(); configured = true;
                 return new { recorded = true, executionOccurred = false };
             case "threads":
-                Closed(args, []); _ = Inspect(false);
+                Closed(args, []); _ = Inspect();
                 return new { threads = new[] { new { id = 1, name = "Retained recording" } } };
             case "stackTrace":
                 Closed(args, ["threadId"], "startFrame", "levels", "format"); Need(Integer(args, "threadId") == 1, "UnknownThread", "Unknown recorded thread.");
                 if (args.TryGetProperty("startFrame", out var start)) Need(start.GetInt32() == 0, "FrameLimit", "Only the selected recorded frame exists.");
                 if (args.TryGetProperty("levels", out var levels)) Need(levels.GetInt32() >= 0, "FrameLimit", "Nonnegative frame limit required.");
-                _ = Inspect(false); var span = position.GetProperty("source"); string path = Text(span, "path");
+                _ = Inspect(); var span = position.GetProperty("source"); string path = Text(span, "path");
                 string sourceText = Text(sources.Single(s => Text(s, "path") == path), "text");
                 var first = Coordinates(sourceText, span.GetProperty("start").GetInt32());
                 var end = Coordinates(sourceText, checked(span.GetProperty("start").GetInt32() + span.GetProperty("length").GetInt32()));
                 return new { stackFrames = new[] { new { id = generation, name = Text(position, "instanceId") + " @ " + Text(position, "phase"),
                     source = SourceDescriptor(path), line = first.Line, column = first.Column, endLine = end.Line, endColumn = end.Column, chdlSample = position } }, totalFrames = 1 };
             case "scopes":
-                Closed(args, ["frameId"]); Active(); Need(Integer(args, "frameId") == generation, "StaleFrame", "Frame handle belongs to another recorded selection.", TraceOperationResult.Stale); _ = Inspect(false);
+                Closed(args, ["frameId"]); Active(); Need(Integer(args, "frameId") == generation, "StaleFrame", "Frame handle belongs to another recorded selection.", TraceOperationResult.Stale); _ = Inspect();
+                if (index.Header.IsWide)
+                    return new { scopes = new[] { new { name = "Recorded values", variablesReference = 1000000 + generation, namedVariables = FrameSignals().Count(), expensive = false } } };
                 return new { scopes = new[] { new { name = "Recorded values", variablesReference = 1000000 + generation, expensive = false } } };
             case "variables":
-                Closed(args, ["variablesReference"]); Active(); Need(Integer(args, "variablesReference") == 1000000 + generation, "StaleVariables", "Variable handle belongs to another recorded selection.", TraceOperationResult.Stale);
-                var inspected = Inspect(true);
+                Closed(args, ["variablesReference"], index.Header.IsWide ? ["start", "count", "filter"] : []);
+                Active(); Need(Integer(args, "variablesReference") == 1000000 + generation, "StaleVariables", "Variable handle belongs to another recorded selection.", TraceOperationResult.Stale);
+                IEnumerable<string> ids = FrameSignals();
+                if (index.Header.IsWide)
+                {
+                    int offset = args.TryGetProperty("start", out _) ? Integer(args, "start") : 0;
+                    int count = args.TryGetProperty("count", out _) ? Integer(args, "count") : 0;
+                    Need(offset >= 0 && count >= 0, "VariableRange", "Variable paging requires nonnegative positions and counts.");
+                    string? filter = args.TryGetProperty("filter", out _) ? Text(args, "filter") : null;
+                    Need(filter is null or "indexed" or "named", "VariableFilter", "Unknown variable filter.");
+                    int limit = index.Context.Limits.MaxSignals;
+                    ids = filter == "indexed" ? [] : ids.Skip(offset).Take(count == 0 ? limit : Math.Min(count, limit));
+                }
+                var selected = ids.ToArray();
+                if (selected.Length == 0)
+                    return new { variables = Array.Empty<object>(), missingSignalIds = Array.Empty<string>(), recorded = true, executionOccurred = false };
+                var inspected = Inspect(selected);
                 return new { variables = inspected.GetProperty("values").EnumerateArray().Select(record =>
                 {
                     var sample = record.GetProperty("sample"); var value = sample.GetProperty("value"); string bits = Text(value, "bits");
@@ -180,7 +212,7 @@ internal sealed class RecordedAdapter(ServiceTraceIndex index, ServiceRecordedDe
                         chdlSample = sample, canonicalCellId = Text(record, "canonicalCellId"), enumLabel = label };
                 }).ToArray(), missingSignalIds = inspected.GetProperty("missingSignalIds"), recorded = true, executionOccurred = false };
             case "source":
-                Closed(args, ["sourceReference"], "source"); _ = Inspect(false); int reference = Integer(args, "sourceReference");
+                Closed(args, ["sourceReference"], "source"); _ = Inspect(); int reference = Integer(args, "sourceReference");
                 Need(reference > 0 && reference <= sources.Length, "UnknownSourceReference", "Source reference is not a retained witness.");
                 return new { content = Text(sources[reference - 1], "text"), mimeType = "text/x-csharp", chdl = new { hash = Text(sources[reference - 1], "hash"), sourceMode = "historical" } };
             case "disconnect": case "terminate":

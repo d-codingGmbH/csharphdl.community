@@ -48,9 +48,16 @@ public static partial class NativeWire
             foreach (var value in values) data.Add(value.Key, value.Value);
             return data;
         }
+        object Image(MemoryImage image) => image.Pages.Count != 0
+            ? Row(image, image.OriginId, ("memoryId", image.MemoryId), ("policy", image.Policy.ToString()), ("encoding", image.Encoding),
+                ("pages", image.Pages.Select(page => { work.Add(1); return new { text = page.Text, source = SourceJson(page.Source, files) }; }).ToArray()))
+            : Row(image, image.OriginId, ("memoryId", image.MemoryId), ("policy", image.Policy.ToString()), ("encoding", image.Encoding),
+                ("imageWords", image.ImageWords),
+                ("wordUseSources", image.WordUseSources.Select(s => { work.Add(1); return SourceJson(s, files); }).ToArray()),
+                ("constantBindingIds", image.ConstantBindingIds));
         return new
         {
-            version = MemoryModelMetadata.MemoriesVersion,
+            version = l.UsesLargeNativeAggregate ? MemoryModelMetadata.LargeMemoriesVersion : MemoryModelMetadata.MemoriesVersion,
             limits = new { maxWordWidth = l.MaxWordWidth, maxMemoryDepth = l.MaxMemoryDepth, maxFifoDepth = l.MaxFifoDepth,
                 maxMemories = l.MaxMemories, maxPorts = l.MaxPorts, maxWordSlots = l.MaxWordSlots, maxMemoryBits = l.MaxMemoryBits,
                 maxImageWords = l.MaxImageWords, maxImageBits = l.MaxImageBits, maxCatalogItems = l.MaxCatalogItems,
@@ -67,10 +74,7 @@ public static partial class NativeWire
             writePorts = memory.WritePorts.OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => Row(p, p.OriginId,
                 ("memoryId", p.MemoryId), ("clockId", p.ClockId), ("resetId", p.ResetId), ("enableId", p.EnableId),
                 ("addressId", p.AddressId), ("dataId", p.DataId))).ToArray(),
-            images = memory.Images.OrderBy(i => i.Id, StringComparer.Ordinal).Select(i => Row(i, i.OriginId,
-                ("memoryId", i.MemoryId), ("policy", i.Policy.ToString()), ("encoding", i.Encoding), ("imageWords", i.ImageWords),
-                ("wordUseSources", i.WordUseSources.Select(s => { work.Add(1); return SourceJson(s, files); }).ToArray()),
-                ("constantBindingIds", i.ConstantBindingIds))).ToArray()
+            images = memory.Images.OrderBy(i => i.Id, StringComparer.Ordinal).Select(Image).ToArray()
         };
     }
 

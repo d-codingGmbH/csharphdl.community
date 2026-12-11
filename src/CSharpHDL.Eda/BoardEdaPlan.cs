@@ -16,16 +16,20 @@ public sealed class BoardEdaPlan
     public const string BoardProfileHash = "4de328c5271e85e4c93141093007c1ae0a2d19f1dcc878c487ae0e3d0b335b6a";
     public const string FullTimingProfileHash = "6cbf3b2a55b65166602186a09ac632a9b49e3ab1c28ff64757e143ac6e46ffbc";
     public const string PaddingProfileHash = "2bc265fc70259cb512e44180846aba83bc26a6eeaab131497889fbcdceaeea7a";
+    public const int DefaultRouteProcessMilliseconds = 180_000;
+    public const int MinimumRouteProcessMilliseconds = 100;
     private readonly Func<CancellationToken,BoardEdaInput> refresh;
     private readonly IReadOnlyDictionary<string,ReadOnlyMemory<byte>> files;
     private int attempted;
     private BoardEdaPlan(BoardEdaInput input, Func<CancellationToken,BoardEdaInput> refresh,
-        BoardEdaFunctionalPrerequisite functional, Dictionary<string,ReadOnlyMemory<byte>> files, string identity, VerifiedVerilogModel verified)
-    { Input=input;this.refresh=refresh;Functional=functional;this.files=new ReadOnlyDictionary<string,ReadOnlyMemory<byte>>(files);Identity=identity;Verified=verified; }
+        BoardEdaFunctionalPrerequisite functional, Dictionary<string,ReadOnlyMemory<byte>> files, string identity, VerifiedVerilogModel verified,
+        int routeProcessMilliseconds)
+    { Input=input;this.refresh=refresh;Functional=functional;this.files=new ReadOnlyDictionary<string,ReadOnlyMemory<byte>>(files);Identity=identity;Verified=verified;RouteProcessMilliseconds=routeProcessMilliseconds; }
     internal BoardEdaInput Input { get; }
     internal VerifiedVerilogModel Verified { get; }
     internal BoardEdaFunctionalPrerequisite Functional { get; }
     public string Identity { get; }
+    public int RouteProcessMilliseconds { get; }
     public string InputIdentity => BoardEdaInputBinding.Identity(Input);
     public string SourceProducerFingerprint => Input.SourceProducerFingerprint;
     public IReadOnlyDictionary<string,ReadOnlyMemory<byte>> Files => new ReadOnlyDictionary<string,ReadOnlyMemory<byte>>(
@@ -34,8 +38,13 @@ public sealed class BoardEdaPlan
     internal void ConsumeAttempt() { Require(Interlocked.CompareExchange(ref attempted,1,0)==0,"R1AttemptConsumed"); }
     public static BoardEdaPlan Prepare(BoardEdaInput input, Func<CancellationToken,BoardEdaInput> refresh,
         BoardEdaFunctionalPrerequisite functional, CancellationToken cancellationToken=default)
+        => Prepare(input, refresh, functional, DefaultRouteProcessMilliseconds, cancellationToken);
+
+    public static BoardEdaPlan Prepare(BoardEdaInput input, Func<CancellationToken,BoardEdaInput> refresh,
+        BoardEdaFunctionalPrerequisite functional, int routeProcessMilliseconds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);ArgumentNullException.ThrowIfNull(refresh);ArgumentNullException.ThrowIfNull(functional);
+        Require(routeProcessMilliseconds is >= MinimumRouteProcessMilliseconds and <= DefaultRouteProcessMilliseconds,"R1RouteProcessBudget");
         cancellationToken.ThrowIfCancellationRequested(); Validate(input,cancellationToken);
         Require(functional.Owned(BoardEdaInputBinding.Identity(input),cancellationToken),"R1FunctionalOwnership");
         var fresh=refresh(cancellationToken);Validate(fresh,cancellationToken);
@@ -52,12 +61,14 @@ public sealed class BoardEdaPlan
             Buffers=new ReadOnlyDictionary<string,string>(input.Buffers.ToDictionary(p=>p.Key,p=>p.Value,StringComparer.Ordinal)),Files=new ReadOnlyDictionary<string,ReadOnlyMemory<byte>>(files)};
         string identity=BoardEdaData.Identity(new{schema="chdl.r1.eda.plan.v1",family=Family,input=CompleteIdentity(immutable),
             functional=functional.Identity,boardProfile=BoardProfileHash,paddingPolicy=PaddingProfileHash,timingPolicy=FullTimingProfileHash,seed=1,candidates=1,attempts=1});
+        if(routeProcessMilliseconds!=DefaultRouteProcessMilliseconds)
+            identity=BoardEdaData.Identity(new{schema="chdl.r1.eda.route-budget.v1",originalPlan=identity,routeProcessMilliseconds});
         var request=VerilogNativeWire.Request(immutable.CurrentModel);
         var verified=new VerilogAdmission().AdmitM17(immutable.CurrentModel,immutable.CurrentSources,request,cancellationToken);
         var regenerated=new VerilogEmitter().EmitM17(verified,request,cancellationToken);
         Require(regenerated.Map.Identity==immutable.ExpandedExport.Map.Identity&&regenerated.Manifest.Identity==immutable.ExpandedExport.Manifest.Identity&&regenerated.Files.Select(f=>f.Hash).SequenceEqual(immutable.ExpandedExport.Files.Select(f=>f.Hash)),"R1RegeneratedExport");
         ValidatePhysicalFiles(immutable,verified);
-        return new(immutable,refresh,functional,files,identity,verified);
+        return new(immutable,refresh,functional,files,identity,verified,routeProcessMilliseconds);
     }
     internal void Revalidate(CancellationToken token)
     {

@@ -237,8 +237,9 @@ namespace CSharpHDL.Model
                 }
                 if (IrProfile.IsM17(p) && model.RegisterMetadata != null)
                     foreach (var bank in model.RegisterMetadata.Banks) Clock(bank.ClockId, bank);
-                bool twoRoots = asyncReset || IrProfile.IsM30(p) || IrProfile.IsM31(p);
-                if (clocks.Count > (twoRoots ? 2 : 1)) Error("UnsupportedClockDomain", twoRoots ? "The selected domain profile supports at most two independent native roots." : "Only one native clock is supported.", (IrElement)model.Processes.FirstOrDefault(x => x.Kind == IrProcessKind.Clocked) ?? model.MemoryMetadata?.ReadPorts.FirstOrDefault());
+                int maximum = IrProfile.IsM31(p) ? MultiClockMetadata.MaximumResolvedRoots : asyncReset || IrProfile.IsM30(p) ? 2 : 1;
+                if (clocks.Count > maximum) Error("UnsupportedClockDomain", "Independent native clock roots exceed the selected profile limit.",
+                    (IrElement)model.Processes.FirstOrDefault(x => x.Kind == IrProcessKind.Clocked) ?? model.MemoryMetadata?.ReadPorts.FirstOrDefault());
                 if (!expressionStage) foreach (var item in model.Storage.Where(x => x.Kind == IrStorageKind.Output || x.Kind == IrStorageKind.Signal))
                     if (!writers.ContainsKey(item.Id)) Error("IncompleteAssignment", "Combinational destination has no owner.", item);
                 if (cataloged && findings.Count == 0 && !declarationStage && (!expressionStage || model.Metadata != null))

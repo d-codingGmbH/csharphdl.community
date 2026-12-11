@@ -8,11 +8,15 @@ namespace CSharpHDL
     public readonly struct RegisterRequest
     {
         public RegisterRequest(byte address, bool write, uint writeData, byte writeStrobes)
+            : this((ushort)address, write, writeData, writeStrobes) { }
+
+        public RegisterRequest(ushort address, bool write, uint writeData, byte writeStrobes)
         {
             if (writeStrobes > 15) throw new ArgumentOutOfRangeException(nameof(writeStrobes), "Register write strobes must fit four byte lanes.");
-            Address = address; Write = write; WriteData = writeData; WriteStrobes = writeStrobes;
+            ByteAddress = address; Write = write; WriteData = writeData; WriteStrobes = writeStrobes;
         }
-        public byte Address { get; }
+        public byte Address => checked((byte)ByteAddress);
+        public ushort ByteAddress { get; }
         public bool Write { get; }
         public uint WriteData { get; }
         public byte WriteStrobes { get; }
@@ -31,5 +35,11 @@ namespace CSharpHDL
     public interface IRegisterTransport
     {
         Task<RegisterResponse> TransactAsync(RegisterRequest request, CancellationToken token = default(CancellationToken));
+    }
+
+    /// <summary>A transport that declares the full byte-address width it delivers to the selected bank.</summary>
+    public interface IRegisterAddressTransport : IRegisterTransport
+    {
+        int AddressBits { get; }
     }
 }

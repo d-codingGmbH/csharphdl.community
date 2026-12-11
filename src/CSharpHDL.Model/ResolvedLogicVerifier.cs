@@ -38,7 +38,8 @@ namespace CSharpHDL.Model
                 if (!storage.TryGetValue(driver.StorageId, out cell) || cell.Kind != IrStorageKind.Driver || !drivers.TryAddCompat(driver.StorageId, driver))
                 { Error("InvalidDriverBinding", "Every slot row references exactly one actual Driver cell.", cell); continue; }
                 if (!nets.TryGetValue(driver.NetStorageId, out var net) || !storage.TryGetValue(driver.NetStorageId, out target) ||
-                    !net.DriverIds.Contains(driver.StorageId, StringComparer.Ordinal) || target.Instance != cell.Instance || !target.Type.Equals(cell.Type))
+                    !net.DriverIds.Contains(driver.StorageId, StringComparer.Ordinal) || target.Instance != cell.Instance ||
+                    !target.Type.Equals(cell.Type) || target.TypeId != cell.TypeId)
                     Error("InvalidDriverBinding", "Driver target, same-instance exact type and fixed membership must all agree.", cell);
                 if (!Electrical(cell.Type)) Error("InvalidResolutionType", "Driver values require an unsigned selected electrical domain and width1..8.", cell);
                 if (cell.Initial == null || !ResolvedLogicTypes.IsLiteral(cell.Type, cell.Initial)) Error("InvalidDriverInitial", "Every declared driver requires its explicit exact typed initial contribution.", cell);

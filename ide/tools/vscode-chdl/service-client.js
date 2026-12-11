@@ -111,8 +111,8 @@ class ServiceClient {
       }
     } catch (error) { this.lastProtocolError = String(error.message).slice(0,400); this.fail(new ServiceError('Protocol', 'The project service returned malformed or oversized data. Refresh after checking the service.')); }
   }
-  discover(owner, generation, sequence, isCurrent, timeoutMilliseconds = 60000) {
-    return this.request({ owner, generation, sequence, isCurrent, timeoutMilliseconds, operation: 'r1.discover', parameters: {}, contextId: null });
+  discover(owner, generation, sequence, isCurrent, timeoutMilliseconds = 60000, paged = false) {
+    return this.request({ owner, generation, sequence, isCurrent, timeoutMilliseconds, operation: 'r1.discover', parameters: paged ? { paged: true } : {}, contextId: null });
   }
   request(options) {
     const operation = () => this.send(options);

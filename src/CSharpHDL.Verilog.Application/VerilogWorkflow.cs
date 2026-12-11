@@ -31,4 +31,30 @@ public static class VerilogWorkflow
         catch(VerilogAdmissionException e)when(e.Status==VerilogStatus.Canceled&&!cancellationToken.IsCancellationRequested){return VerilogLocalApplication.Failure(exportRequest,VerilogStatus.TimedOut,"WorkflowDeadline","The complete explicit workflow exceeded its selected deadline.").Data;}
         catch(OperationCanceledException){return VerilogLocalApplication.Failure(exportRequest,cancellationToken.IsCancellationRequested?VerilogStatus.Canceled:VerilogStatus.TimedOut,"WorkflowStopped","The explicit workflow was canceled or exceeded its deadline.").Data;}
     }
+    /// <summary>Execute an explicit authored plan and publish complete bounded comparison evidence.</summary>
+    public static JsonElement RunAuthored(string modelName,JsonElement plan,string evidenceDirectory,
+        VerilogSourceFactory sources,VerilogArtifactStore store,VerilogToolOptions tools,
+        JsonElement? limits=null,CancellationToken cancellationToken=default)
+    {
+        var request=sources.CreateRequest(modelName,selectedLimits:limits);
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(request.Data.GetProperty("configuration").GetProperty("limits").GetProperty("maxOperationMilliseconds").GetInt32());
+        var token=deadline.Token;
+        try
+        {
+            var original=new VerilogNativeRunner(sources).RunAuthored(modelName,plan,limits,token);
+            var owned=store.Export(original.ExportRequest,token);
+            var compare=VerilogComparer.CreateRequest(original,owned.Receipt.Identity);
+            var result=new VerilogComparer(store,sources,tools).CompareToEvidence(compare,original,evidenceDirectory,token);
+            if(deadline.IsCancellationRequested&&!cancellationToken.IsCancellationRequested&&result.GetProperty("status").GetString()=="Canceled")
+                return VerilogLocalApplication.Failure(compare,VerilogStatus.TimedOut,"WorkflowDeadline","The complete authored workflow exceeded its deadline.").Data;
+            return result;
+        }
+        catch(OperationCanceledException)
+        {
+            return VerilogLocalApplication.Failure(request,cancellationToken.IsCancellationRequested?VerilogStatus.Canceled:VerilogStatus.TimedOut,
+                "WorkflowStopped","The authored workflow stopped before completion.").Data;
+        }
+    }
+
 }

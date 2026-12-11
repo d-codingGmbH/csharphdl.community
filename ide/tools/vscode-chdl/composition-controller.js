@@ -23,7 +23,7 @@ function registration(value) {
   return copy(value);
 }
 function description(data) {
-  need(data?.schema === 'chdl.services.m32.description.v1' && id(data.ownerId) && typeof data.generation === 'string' && /^[1-9][0-9]{0,18}$/.test(data.generation) && sha(data.contextId) && data.sourceMode === 'current' && data.nativeProfile === 'm31-v1' && data.nativeSchema === 6 && ['composition','repeated-producer'].includes(data.selectionKind), 'R2Description','Current source-verified native composition description required.');
+  need(data?.schema === 'chdl.services.m32.description.v1' && id(data.ownerId) && typeof data.generation === 'string' && /^[1-9][0-9]{0,18}$/.test(data.generation) && sha(data.contextId) && data.sourceMode === 'current' && data.nativeProfile === 'm31-v1' && data.nativeSchema === 6 && ['composition','repeated-producer','sustained-composition'].includes(data.selectionKind), 'R2Description','Current source-verified native composition description required.');
   for (const key of ['sourceFiles','hierarchy','domains','clocks','signals','scenarios']) need(Array.isArray(data[key]) && data[key].length > 0 && data[key].length <= 256,'R2Description','Finite complete composition declaration tables required.');
   const identity = data.currentSourceIdentity;
   need(identity && ['modelId','contentHash','configurationHash','sourceCatalogHash','producerFingerprint','selectionBundleHash','projectHash'].every(k => sha(identity[k])) && relative(identity.projectPath),'R2Description','Exact source/model/project identity required.');
@@ -115,6 +115,26 @@ class CompositionController {
     try { return this.acceptSession(await this.send('m32.session.advance',{sessionId:old.sessionId,expectedVersion:old.version,selector})); }
     catch (error) { this.lastError = {code:error.code,message:error.message}; this.evaluated = false; this.changed(); throw error; }
   }
+  async resume() {
+    need(this.description?.selectionKind === 'sustained-composition' && !this.resumeTask,
+      'R2Session', 'Select a paused sustained session.');
+    const selector = {kind:'resume',timeFs:null,phase:null,delta:null,domainId:null,clockId:null,edge:null};
+    this.resumeRequested = true;
+    this.resumeTask = (async () => {
+      do {
+        await this.advance(selector);
+      } while (this.resumeRequested && this.session?.disposition === 'SliceComplete' && this.session.pendingEvents > 0);
+    })();
+    try { await this.resumeTask; }
+    finally { this.resumeRequested = false; this.resumeTask = null; }
+    return this.state();
+  }
+  async pause() {
+    this.resumeRequested = false;
+    if (this.resumeTask) await this.resumeTask;
+    await this.current(); need(this.session, 'R2Session', 'Open a live native session.');
+    return this.acceptSession(await this.send('m32.session.pause', {sessionId:this.session.sessionId,expectedVersion:this.session.version}));
+  }
   async inspect(rawPosition, signalIds) {
     await this.current(); need(this.session,'R2Session','Open a live session.'); const p = position(rawPosition);
     const data = await this.send('m32.session.inspect',{sessionId:this.session.sessionId,expectedVersion:this.session.version,position:p,signalIds});
@@ -166,11 +186,14 @@ class CompositionController {
       } catch (_) {}
       if (this.closed || this.epoch !== epoch || this.contextId !== contextId) return this.state();
     }
+    this.resumeRequested = false;
     const old = this.session, context = this.contextId; this.epoch++; this.evaluated = false; this.session = null; this.selection = null; this.history = [];
     this.client?.cancelPending(); this.changed();
     if (old) await this.send('m32.session.close',{sessionId:old.sessionId},context,true); return this.state();
   }
   async cancel() {
+    this.resumeRequested = false;
+    if (this.resumeTask) await this.resumeTask;
     const owned = this.session, context = this.contextId;
     const epoch = ++this.epoch;
     this.session = null; this.selection = null; this.history = []; this.client?.cancelPending(); this.changed();
@@ -182,6 +205,7 @@ class CompositionController {
     return this.state();
   }
   async close() {
+    this.resumeRequested = false;
     if (this.closed) { need(!this.stopUnconfirmed,'R2StopUnconfirmed','The previous owner stop remains unconfirmed; preserve its process and audit record.'); return this.state(); }
     if (this.proxy) { this.epoch++; this.closed = true; this.evaluated = false; this.proxy = null; this.session = null; this.selection = null; this.description = null; this.contextId = null; this.history = []; return this.state(); }
     const began = Date.now(), old = this.session, context = this.contextId; this.epoch++; this.evaluated = false; this.session = null; this.selection = null; this.client?.cancelPending();

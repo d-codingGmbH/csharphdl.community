@@ -91,7 +91,7 @@ public static class ServiceExchangeResources
                     token.ThrowIfCancellationRequested();
                     Need(!disposed, "DisposedHandle", "Exchange host is disposed.", TraceOperationResult.Unavailable);
                     return new(new { profile = "m24-exchange-v1", inputResourceId = input?.ResourceId, format = input?.Format,
-                        directions = input == null ? new[] { "native-window-to-vcd", "native-window-to-fst-via-vcd" } :
+                        directions = input == null ? (source.Header.IsWide ? [] : new[] { "native-window-to-vcd", "native-window-to-fst-via-vcd" }) :
                             new[] { input.Format == "vcd" ? "vcd-to-imported-recording" : "fst-to-imported-recording-via-vcd" },
                         fileDirections = tools?.SupportsFileTransfer != true ? Array.Empty<string>() :
                             input == null ? new[] { ExportFileDirection } :

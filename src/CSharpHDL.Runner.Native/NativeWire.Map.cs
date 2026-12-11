@@ -30,7 +30,7 @@ public static partial class NativeWire
 
     private static RuntimeLimits ConsumerRuntimeLimits()=>new(maxWidth:NativeConsumerLimits.Width,maxModelElements:NativeConsumerLimits.CombinedElements,
         maxDepth:NativeConsumerLimits.ExpressionDepth,maxCanonicalChars:NativeConsumerLimits.NativeArtifactBytes,maxEvents:262144,maxTimestamps:65536,
-        maxObservations:262144,maxObservationBits:268435456,maxWork:1000000000);
+        maxObservations:262144,maxObservationBits:268435456,maxWork:1000000000,maxStoredBits:MemoryLimits.MaximumNativeStoredBits);
 
     private static void NativeSize(string canonical)
     {

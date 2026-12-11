@@ -1,8 +1,8 @@
 <Project>
   <!-- Stable public component names; ordinary version fields carry the release. -->
   <PropertyGroup>
-    <Version Condition="'$(Version)' == ''">1.0.2</Version>
+    <Version Condition="'$(Version)' == ''">1.0.3</Version>
     <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">1.0.0.0</AssemblyVersion>
-    <FileVersion Condition="'$(FileVersion)' == ''">1.0.2.0</FileVersion>
+    <FileVersion Condition="'$(FileVersion)' == ''">1.0.3.0</FileVersion>
   </PropertyGroup>
 </Project>

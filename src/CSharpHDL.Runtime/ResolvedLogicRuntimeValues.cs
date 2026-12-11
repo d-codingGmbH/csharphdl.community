@@ -15,12 +15,25 @@ public static partial class RuntimeValues
     /// released slot is a Z value and remains a member of the supplied catalog.</summary>
     public static RuntimeValue ResolveM31(IrType type, IReadOnlyList<RuntimeValue> drivers,
         RuntimeLimits? limits = null, CancellationToken cancellationToken = default)
+        => ResolveFixed(type, drivers, ResolvedLogicModelMetadata.ReferenceSlotsPerNet, limits, cancellationToken);
+
+    public static RuntimeValue ResolveM31Large(IrType type, IReadOnlyList<RuntimeValue> drivers,
+        RuntimeLimits? limits = null, CancellationToken cancellationToken = default)
+        => ResolveFixed(type, drivers, ResolvedLogicModelMetadata.LargeSlotsPerNet, limits, cancellationToken);
+
+    internal static RuntimeValue ResolveM31Model(IrType type, IReadOnlyList<RuntimeValue> drivers,
+        LoadedModel model, CancellationToken token)
+        => model.Identity.HasLargeResolution ? ResolveM31Large(type, drivers, model.Limits, token)
+            : ResolveM31(type, drivers, model.Limits, token);
+
+    private static RuntimeValue ResolveFixed(IrType type, IReadOnlyList<RuntimeValue> drivers,
+        int maxSlots, RuntimeLimits? limits, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(type); ArgumentNullException.ThrowIfNull(drivers);
         limits ??= RuntimeLimits.ForM31(); CheckCancellation(cancellationToken);
         if (type.Width is < 1 or > 8 || type.Signed || type.Domain is not (IrDomain.Logic4 or IrDomain.Bits4 or IrDomain.Binary2 or IrDomain.StdLogic9) || type.Domain == IrDomain.Logic4 && type.Width != 1)
             throw Invalid("InvalidResolutionType", "Resolved M31 values require exact unsigned widths1..8 and an admitted data domain.");
-        if (drivers.Count > 4) throw new RuntimeException(new RuntimeDiagnostic(RuntimeFailure.ResourceLimit, "M31 resolved nets admit at most four fixed slots.", code: "DriverLimit"));
+        if (drivers.Count > maxSlots) throw new RuntimeException(new RuntimeDiagnostic(RuntimeFailure.ResourceLimit, $"M31 resolved nets admit at most {maxSlots} fixed slots in the selected catalog.", code: "DriverLimit"));
         if (type.Width > limits.MaxWidth || (drivers.Count + 2L) * type.Width > limits.MaxStoredBits || (drivers.Count + 1L) * type.Width > limits.MaxWork)
             throw new RuntimeException(RuntimeFailure.ResourceLimit, "M31 resolution exceeds its exact finite value/work budget.");
         foreach (var driver in drivers)

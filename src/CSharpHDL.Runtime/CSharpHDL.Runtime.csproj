@@ -10,6 +10,7 @@
     <ProjectReference Include="../CSharpHDL.Model/CSharpHDL.Model.csproj" />
     <ProjectReference Include="../CSharpHDL.Abstractions/CSharpHDL.Abstractions.csproj" />
     <InternalsVisibleTo Include="CSharpHDL.Runtime.Tests" />
+    <InternalsVisibleTo Include="CSharpHDL.Registers" />
     <InternalsVisibleTo Include="CSharpHDL.ManagedKernels" />
     <InternalsVisibleTo Include="CSharpHDL.ManagedKernels.Tests" />
     <InternalsVisibleTo Include="CSharpHDL.ManagedKernels.Qualification.Tests" />

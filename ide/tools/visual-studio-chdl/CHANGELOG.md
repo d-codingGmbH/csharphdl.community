@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- Updates the shared waveform renderer and bundled native debug adapter for the 1.0.3 project service.
+
 ## 1.0.2
 
 - Expands registered project discovery to 1,024 instances and 66 source files with the matching local project service.

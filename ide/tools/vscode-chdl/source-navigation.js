@@ -13,11 +13,17 @@ class SourceNavigation{
   dispose(){if(this.disposed)return;this.disposed=true;this.invalidate();this.status.dispose();}
   current(entry,ticket){
     need(!entry.closed,'ClosedView','The source link belongs to a closed view.','ForeignContext');
+    if(ticket){need(Date.now()<=ticket.deadline,'SourceDeadline','Source navigation exceeded 15 seconds.','ResourceLimit');need(this.generation===ticket.generation&&entry.epoch===ticket.epoch&&entry.selectionGeneration===ticket.selectionGeneration&&M.same(this.cursors(entry),ticket.cursors),'StaleSelection','The source or exact waveform selection changed during navigation.','Stale');}
+    if(entry.view.kind==='recording'&&M.isWide(entry.view)){
+      const state=this.state();
+      need(this.waveforms.live(entry)&&!state.disposed&&state.status==='Current'&&state.owner===entry.owner&&state.client===entry.client&&state.generation===entry.generation,
+        'StaleSource','The recording workspace changed.','Stale');
+      return;
+    }
     need(entry.view.kind==='native','HistoricalSource','Historical recordings do not grant current source navigation.','Unsupported');
     need(this.waveforms.nativeCurrent(entry)&&!this.state().disposed,'StaleSource','The native capture, current sources or retained parent changed.','Stale');
-    const result=this.hardware.retained?.job?.result,p=entry.view.provenance;
+    const result=this.hardware.retained?.result||this.hardware.retained?.job?.result,p=entry.view.provenance;
     need(result&&result.contextId===entry.facadeContext&&result.requestIdentity===p.requestIdentity&&result.traceToken===p.traceToken&&result.archiveIdentity===p.archiveIdentity&&result.mapIdentity===p.mapIdentity&&result.sourceGeneration===String(entry.generation),'ForeignTrace','The source link is not bound to the retained native closure.','ForeignContext');
-    if(ticket){need(Date.now()<=ticket.deadline,'SourceDeadline','Current source navigation exceeded15seconds.','ResourceLimit');need(this.generation===ticket.generation&&entry.epoch===ticket.epoch&&entry.selectionGeneration===ticket.selectionGeneration&&M.same(this.cursors(entry),ticket.cursors),'StaleSelection','The source or exact waveform selection changed during navigation.','Stale');}
     return result;
   }
   cursors(entry){return {activeCursor:entry.renderer?.activeCursor||null,A:entry.renderer?.cursors?.A?.sample.ordinal||null,B:entry.renderer?.cursors?.B?.sample.ordinal||null};}
@@ -30,24 +36,29 @@ class SourceNavigation{
     try{M.source(record.sample?.source);M.time(record.sample?.ordinal,false);M.time(record.sample?.time);}catch(_){throw new ServiceError('ForeignSource','Source paths, hashes and exact coordinates must match this view.','ForeignContext');}
     const signal=entry.view.header.signals.find(s=>s.signalId===record.sample.signalId);
     need(signal&&signal.instanceId===record.sample.instanceId&&M.same(signal.source,record.sample.source)&&['InWindow','CarriedIn'].includes(record.role),'ForeignSource','Signal, source span and concrete instance differ.','ForeignContext');
-    need(record.actualRootClockId===entry.view.provenance.domainMapping.actualRootClockId&&record.nativePosition?.isComplete===true,'ForeignPosition','A complete original native position and canonical root clock are required.','ForeignContext');
+    if(entry.view.kind==='recording')need(raw.kind==='source'&&record.actualRootClockId===null&&record.nativePosition===null,'ForeignPosition','Select an exact retained recording position.','ForeignContext');
+    else need(record.actualRootClockId===entry.view.provenance.domainMapping.actualRootClockId&&record.nativePosition?.isComplete===true,'ForeignPosition','A complete original native position and canonical root clock are required.','ForeignContext');
     const retained=[...(entry.renderer?.rows||[]).map(row=>row.record),...Object.values(entry.renderer?.cursors||{})].filter(Boolean);
     need(retained.some(candidate=>M.same(candidate,record)),'NotRetainedSelection','This exact source occurrence is no longer in the current retained rows or two cursors.','NotCaptured');
     return M.copy(raw);
   }
   async shared(entry,operation,parameters,ticket){this.current(entry,ticket);return entry.client.request({owner:entry.owner,generation:entry.generation,sequence:'source/'+(++this.sequence),operation,parameters,resourceId:entry.view.resourceId,contextId:entry.view.contextId,shared:true,timeoutMilliseconds:15000,isCurrent:()=>{try{this.current(entry,ticket);return true;}catch(_){return false;}}});}
   async prove(entry,intent,ticket){
-    this.current(entry,ticket);const sample=intent.record.sample;
-    const query=M.validateQuery(entry.view,{from:sample.time,to:sample.time,signalIds:[sample.signalId],limit:96,cursor:null,carryIn:true,phase:sample.phase});
+    this.current(entry,ticket);const sample=intent.record.sample,wide=M.isWide(entry.view);
+    const slice=wide?{bitOffset:sample.value.bitOffset,bitCount:sample.value.bits.length}:{};
+    const query=M.validateQuery(entry.view,{from:sample.time,to:sample.time,signalIds:[sample.signalId],limit:96,cursor:null,carryIn:true,phase:sample.phase,...slice});
     const wire={...query,instanceId:sample.instanceId,clockDomainId:sample.clockDomainId};
     const reply=await this.shared(entry,'trace.window',wire,ticket),window=M.validateWindow(entry.view,query,reply);
     need(!window.hasMore&&window.selectionComplete,'NotCaptured','The exact selected occurrence is not completely captured in this bounded window.','NotCaptured');
     const actual=window.records.find(r=>r.sample.ordinal===sample.ordinal);
     need(actual&&M.same(actual.sample,sample)&&actual.canonicalCellId===intent.record.canonicalCellId&&actual.enumLabel===intent.record.enumLabel,'ForeignSelection','The requested projection row differs from the current owned window.','ForeignContext');
-    const joined=await this.waveforms.facade(entry.client,entry.facadeContext,'r1.wave.positions',{viewId:entry.view.viewId,ordinals:[actual.sample.ordinal]},()=>{try{this.current(entry,ticket);return true;}catch(_){return false;}});
-    const bindings=M.validatePositions(entry.view,[actual],joined),binding=bindings[0];
-    need(M.same(binding.nativePosition,intent.record.nativePosition)&&binding.actualRootClockId===intent.record.actualRootClockId,'ForeignPosition','The original native frame/sample address differs.','ForeignContext');
-    const p=actual.sample.source,parameters={sourceId:p.path,sourceHash:p.hash,sourceGeneration:entry.view.context.identity.sourceGeneration,mode:'current',instanceId:actual.sample.instanceId,signalId:actual.sample.signalId};
+    let binding={nativePosition:null,actualRootClockId:null};
+    if(entry.view.kind==='native'){
+      const joined=await this.waveforms.facade(entry.client,entry.facadeContext,'r1.wave.positions',{viewId:entry.view.viewId,ordinals:[actual.sample.ordinal]},()=>{try{this.current(entry,ticket);return true;}catch(_){return false;}});
+      [binding]=M.validatePositions(entry.view,[actual],joined);
+      need(M.same(binding.nativePosition,intent.record.nativePosition)&&binding.actualRootClockId===intent.record.actualRootClockId,'ForeignPosition','The original native frame/sample address differs.','ForeignContext');
+    }
+    const p=actual.sample.source,parameters={sourceId:p.path,sourceHash:p.hash,sourceGeneration:entry.view.context.identity.sourceGeneration,mode:entry.view.kind==='recording'?'historical':'current',instanceId:actual.sample.instanceId,signalId:actual.sample.signalId};
     const resolved=await this.shared(entry,'source.resolve',parameters,ticket),data=resolved.data;
     need(resolved.contextId===entry.view.contextId&&data&&Object.keys(data).sort().join(',')==='instanceId,signalId,sourceId,span'&&data.sourceId===p.path&&data.instanceId===sample.instanceId&&data.signalId===sample.signalId&&M.same(data.span,p),'ForeignSource','The unchanged shared source resolver did not confirm this exact instance/signal/span.','ForeignContext');
     this.current(entry,ticket);return {...M.copy(actual),nativePosition:M.copy(binding.nativePosition),actualRootClockId:binding.actualRootClockId};
@@ -55,8 +66,8 @@ class SourceNavigation{
   target(entry,intent){
     const result=this.current(entry),record=intent.record;
     if(intent.kind==='source')return {source:record.sample.source,caseId:null,origin:'signal-declaration'};
-    const authored=result.cases.find(c=>c.id===intent.caseId),declaration=this.state().model?.tests.find(c=>c.id===intent.caseId),captures=authored?result.captureSignals.filter(s=>s.instanceId===authored.instanceId&&(s.storageId===authored.signalId||s.key===authored.signalId)):[];
-    need(authored&&declaration&&captures.length===1&&authored.instanceId===record.sample.instanceId&&captures[0].storageId===record.sample.signalId&&authored.time===record.sample.time&&authored.phase===record.sample.phase&&M.same(authored.position,record.nativePosition)&&M.same(authored.definitionSource,declaration.definitionSource),'ForeignAssertion','The authored expectation differs from this owned concrete test occurrence.','ForeignContext');
+    const authored=result.cases.find(c=>c.id===intent.caseId),declaration=this.state().model?.tests.find(c=>c.id===intent.caseId);
+    need(authored&&declaration&&authored.instanceId===record.sample.instanceId&&M.capturedSignal(result,authored)===record.sample.signalId&&authored.time===record.sample.time&&authored.phase===record.sample.phase&&M.same(authored.position,record.nativePosition)&&M.same(authored.definitionSource,declaration.definitionSource),'ForeignAssertion','The authored expectation differs from this owned concrete test occurrence.','ForeignContext');
     return {source:authored.definitionSource,caseId:authored.id,origin:'authored-expectation'};
   }
   physical(source){
@@ -96,7 +107,9 @@ class SourceNavigation{
         const selectedText=physical.selectedText.length<=4096?physical.selectedText:null;
         const instancePath=entry.view.header.instances.find(i=>i.instanceId===intent.record.sample.instanceId).path;
         this.lastNavigation={schema:'chdl.services.m25.source-navigation.v1',status:'Current',origin:target.origin,caseId:target.caseId,viewId,resourceId:entry.view.resourceId,contextId:entry.view.contextId,facadeContextId:entry.facadeContext,sourceGeneration:String(entry.generation),jobId:entry.view.provenance.jobId,requestIdentity:entry.view.provenance.requestIdentity,traceToken:entry.view.provenance.traceToken,archiveIdentity:entry.view.provenance.archiveIdentity,mapIdentity:entry.view.provenance.mapIdentity,instanceId:intent.record.sample.instanceId,instancePath,signalId:intent.record.sample.signalId,projectionOrdinal:intent.record.sample.ordinal,nativePosition:M.copy(intent.record.nativePosition),actualRootClockId:intent.record.actualRootClockId,source:M.copy(target.source),selectedText,selectedTextHash:hash(Buffer.from(physical.selectedText,'utf8')),selectedUtf16Length:physical.selectedText.length,bufferVersion:document.version,line:start.line,character:start.character,endLine:end.line,endCharacter:end.character,actualStart:document.offsetAt(editor.selection.start),actualLength:document.offsetAt(editor.selection.end)-document.offsetAt(editor.selection.start),elapsedMilliseconds:Date.now()-began};
-        this.sourceStatus='Current';this.lastAttempt={status:'Current',code:null,origin:target.origin,viewId};entry.navigation=M.copy(this.lastNavigation);entry.sourceStatus='Current';this.status.text='$(symbol-field) '+instancePath+' · frame '+intent.record.nativePosition.frameOrdinal+'/'+intent.record.nativePosition.sampleOrdinal;this.status.tooltip=target.origin+' · '+intent.record.sample.time+' fs · δ'+intent.record.sample.delta+' · '+intent.record.sample.phase+' · '+target.source.path;this.status.show();this.pending=false;return this.inspect();
+        const status=entry.view.kind==='recording'?'Recorded':'Current',p=intent.record.nativePosition;
+        this.lastNavigation.status=status;this.sourceStatus=status;this.lastAttempt={status,code:null,origin:target.origin,viewId};entry.navigation=M.copy(this.lastNavigation);entry.sourceStatus=status;
+        this.status.text='$(symbol-field) '+instancePath+(p?' · frame '+p.frameOrdinal+'/'+p.sampleOrdinal:' · recorded source');this.status.tooltip=target.origin+' · '+intent.record.sample.time+' fs · δ'+intent.record.sample.delta+' · '+intent.record.sample.phase+' · '+target.source.path;this.status.show();this.pending=false;return this.inspect();
       }catch(error){
         if(touched){if(oldTargetSelections&&!oldTarget.document.isClosed)oldTarget.selections=oldTargetSelections;for(const tab of vscode.window.tabGroups.all.flatMap(group=>group.tabs))if(!oldTabs.has(tab)&&!tab.isDirty&&tab.input instanceof vscode.TabInputText&&tab.input.uri.toString()===physical.uri.toString())await vscode.window.tabGroups.close(tab,true);
           if(previous&&!previous.document.isClosed){const restored=await vscode.window.showTextDocument(previous.document,{viewColumn:previous.viewColumn,preserveFocus:false,preview:false});restored.selections=oldSelections;}
@@ -109,8 +122,8 @@ class SourceNavigation{
   async openFailure(caseId){
     const vscode=this.host;
     const state=this.state(),retained=this.hardware.retained;need(retained&&this.hardware.current(retained)&&retained.job?.state==='Completed','StaleRun','Run the current hardware test before opening its failed occurrence.','Stale');
-    const result=retained.job.result,authored=result.cases.find(c=>c.id===caseId);need(authored&&authored.status==='Failed','NotFailedCase','Select a failed test in the current owned result.','NotFound');
-    const captures=result.captureSignals.filter(s=>s.instanceId===authored.instanceId&&(s.storageId===authored.signalId||s.key===authored.signalId));need(captures.length===1,'ForeignAssertion','The failed case has no unique captured storage binding.','ForeignContext');const signalId=captures[0].storageId;
+    const result=retained.result||retained.job.result,authored=result.cases.find(c=>c.id===caseId);need(authored&&authored.status==='Failed','NotFailedCase','Select a failed test in the current owned result.','NotFound');
+    const signalId=M.capturedSignal(result,authored);need(signalId,'ForeignAssertion','The failed case has no unique captured storage binding.','ForeignContext');
     let entry=[...this.waveforms.views.values()].find(e=>e.view.kind==='native'&&this.waveforms.nativeCurrent(e)&&e.view.provenance.jobId===retained.job.jobId);
     if(!entry){const opened=await this.waveforms.open({kind:'native'});entry=this.waveforms.views.get(opened.viewId);}
     entry.panel.reveal(entry.panel.viewColumn||vscode.ViewColumn.One,false);

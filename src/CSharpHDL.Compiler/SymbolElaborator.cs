@@ -106,7 +106,9 @@ namespace CSharpHDL.Compiler
                 var rootSite = root?.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(token);
                 if (!options.IsSupportedProfile)
                 { Error("UnsupportedProfile", "Requested hardware profile is not supported.", rootSite, rootName); return Finish(); }
-                if (options.UsesM15Core && (options.MaxInstances > (options.IsM17 ? StructuredLimits.M17MaximumStructuralElements : 256) ||
+                int maxInstances = options.IsM17 ? StructuredLimits.M17MaximumStructuralElements :
+                    options.IsM31 ? MultiClockMetadata.MaximumResolvedInstances : 256;
+                if (options.UsesM15Core && (options.MaxInstances > maxInstances ||
                     options.MaxDepth > (options.IsM17 ? StructuredLimits.M17MaximumHierarchyDepth : 32)))
                 { Error("ResourceLimit", "The selected hierarchy budget exceeds the hardware profile bounds.", rootSite, rootName); return Finish(); }
                 foreach (var diagnostic in declarationsOnly ? Enumerable.Empty<Diagnostic>() : compilation.GetDiagnostics(token).Where(d => d.Severity == DiagnosticSeverity.Error))
@@ -580,6 +582,7 @@ namespace CSharpHDL.Compiler
                 var intrinsics = new List<IntrinsicUse>();
                 var operation = semantic.GetOperation(syntax, token);
                 if (operation == null) { Error("UnsupportedProcess", "Process body could not be bound.", syntax, key); return; }
+                var processSource = options.IsM17 ? Source(syntax, key) : null;
                 var work = new Stack<IOperation>(); work.Push(operation);
                 while (work.Count != 0)
                 {
@@ -666,12 +669,15 @@ namespace CSharpHDL.Compiler
                     { Error("UnsupportedDelay", "Timed/async process operations are not admitted.", current.Syntax, key); continue; }
                     else if (current is ILoopOperation && (!options.UsesM15Core || !(current is IForLoopOperation)))
                     { Error("UnsupportedProcess", "The bounded process grammar has no loops.", current.Syntax, key); continue; }
-                    if (options.UsesM15Core) Reserve(Source(current.Syntax, key), current.ChildOperations.Count());
-                    foreach (var child in current.ChildOperations.Reverse()) work.Push(child);
+                    var children = current.ChildOperations;
+                    // Raw compiler operations are visited and charged, but only
+                    // retained facts need an individual source location.
+                    if (options.UsesM15Core) Reserve(processSource ?? Source(current.Syntax, key), children.Count);
+                    foreach (var child in children.Reverse()) work.Push(child);
                 }
                 var body = (SyntaxNode)syntax.Body ?? syntax.ExpressionBody.Expression;
-                Reserve(Source(syntax, key));
-                processes.Add(new ElaboratedProcess(scope.Path, key, Source(syntax, key), Source(body, key), clocked == null ? IrProcessKind.Combinational : IrProcessKind.Clocked, clock, locals, intrinsics, resetBinding));
+                Reserve(processSource ?? Source(syntax, key));
+                processes.Add(new ElaboratedProcess(scope.Path, key, processSource ?? Source(syntax, key), Source(body, key), clocked == null ? IrProcessKind.Combinational : IrProcessKind.Clocked, clock, locals, intrinsics, resetBinding));
             }
 
             private static bool HandleMethod(string name) => name == "Read" || name == "Q" || name == "Next" || name == "Drive" || name == "Release";
@@ -837,8 +843,9 @@ namespace CSharpHDL.Compiler
                     if (root == null || root.Kind != IrStorageKind.Input || root.Instance != "top") findings.Add(new FrontendFinding("InvalidTrigger", "Clock must forward from one root Logic4 input.", process.Source));
                     roots.Add(clock);
                 }
-                bool twoRoots = options.UsesClockDomains || options.UsesAsyncRegisterReset;
-                if (roots.Count > (twoRoots ? 2 : 1)) findings.Add(new FrontendFinding("UnsupportedClockDomain", options.UsesAsyncRegisterReset ? "The asynchronous profile supports at most two independent native roots." : options.UsesClockDomains ? "M30/M31 support at most two independent native roots." : "The bounded model has more than one independent native clock.", processes.First(p => p.Kind == IrProcessKind.Clocked).Source));
+                int maximum = options.IsM31 ? MultiClockMetadata.MaximumResolvedRoots : options.UsesClockDomains || options.UsesAsyncRegisterReset ? 2 : 1;
+                if (roots.Count > maximum) findings.Add(new FrontendFinding("UnsupportedClockDomain",
+                    "Independent native clock roots exceed the selected profile limit.", processes.First(p => p.Kind == IrProcessKind.Clocked).Source));
             }
 
             private void TrackAttribute(AttributeData attribute, string key)

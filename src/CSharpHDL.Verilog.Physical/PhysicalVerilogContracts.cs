@@ -7,13 +7,21 @@ namespace CSharpHDL.Verilog.Physical;
 public static class PhysicalVerilogProfile
 {
     public const string Id="chdl-ecp5-two-state-rtl-v1";
+    public const string LargeId="chdl-ecp5-two-state-rtl-large-v1";
     public const string TopModuleName="chdl_reference";
+    public const int MaxSources=64;
     public const int MaxIrBytes=4*1024*1024;
     public const int MaxElements=10000;
     public const int MaxDepth=128;
     public const int MaxWidth=32;
     public const int MaxVerilogBytes=8*1024*1024;
+    public const int LargeMaxSources=NativeLimits.MaximumSourceFiles;
+    public const int LargeMaxIrBytes=64*1024*1024;
     public const string Scope="Binary clock input only; known binary register initialization and closed binary data operations; one flat module/root clock; ordinary posedge and source-bound nonblocking old-Q commit. No hardware, mapping, initialization or timing qualification is granted by export.";
+
+    internal sealed record Limits(int Sources,int IrBytes,int Elements,int Width,int VerilogBytes,int EmissionWork,bool ShareExpressions);
+    internal static readonly Limits Reference = new(MaxSources,MaxIrBytes,MaxElements,MaxWidth,MaxVerilogBytes,2_000_000,false);
+    internal static readonly Limits Large = new(LargeMaxSources,LargeMaxIrBytes,65_536,64,32*1024*1024,4_000_000,true);
 }
 
 public sealed record PhysicalVerilogDiagnostic(string Code,string Message,string? ElementId,string? Instance,IrSource? Source);
@@ -23,16 +31,16 @@ public sealed record PhysicalVerilogRegion(string ModelId,string ElementId,strin
 
 public sealed class PhysicalVerilogProvenance
 {
-    internal PhysicalVerilogProvenance(string modelId,string contentHash,string identity,
+    internal PhysicalVerilogProvenance(string profileId,string modelId,string contentHash,string identity,
         IEnumerable<PhysicalVerilogSourceIdentity> sources,IDictionary<string,string> identifiers,
         IEnumerable<PhysicalVerilogRegion> regions,IEnumerable<string> unemitted)
     {
-        ModelId=modelId;ModelContentHash=contentHash;ExportIdentity=identity;
+        ProfileId=profileId;ModelId=modelId;ModelContentHash=contentHash;ExportIdentity=identity;
         SourceIdentities=Array.AsReadOnly(sources.ToArray());
         StorageIdentifiers=new ReadOnlyDictionary<string,string>(new Dictionary<string,string>(identifiers,StringComparer.Ordinal));
         Regions=Array.AsReadOnly(regions.ToArray());UnemittedElementIds=Array.AsReadOnly(unemitted.ToArray());
     }
-    public string ProfileId=>PhysicalVerilogProfile.Id;
+    public string ProfileId{get;}
     public string ModelId{get;}
     public string ModelContentHash{get;}
     public string ExportIdentity{get;}
@@ -46,10 +54,10 @@ public sealed class PhysicalVerilogProvenance
 
 public sealed class PhysicalVerilogResult
 {
-    internal PhysicalVerilogResult(string status,string? text,string? modelHash,string? rtlHash,
+    internal PhysicalVerilogResult(string profileId,string status,string? text,string? modelHash,string? rtlHash,
         PhysicalVerilogProvenance? provenance,IEnumerable<PhysicalVerilogDiagnostic> diagnostics)
-    {Status=status;Verilog=text;ModelContentHash=modelHash;VerilogSha256=rtlHash;Provenance=provenance;Diagnostics=Array.AsReadOnly(diagnostics.ToArray());}
-    public string ProfileId=>PhysicalVerilogProfile.Id;
+    {ProfileId=profileId;Status=status;Verilog=text;ModelContentHash=modelHash;VerilogSha256=rtlHash;Provenance=provenance;Diagnostics=Array.AsReadOnly(diagnostics.ToArray());}
+    public string ProfileId{get;}
     public string TopModuleName=>PhysicalVerilogProfile.TopModuleName;
     public bool Success=>Status=="ExportedBinaryPhysicalRtl";
     public string Status{get;}

@@ -22,9 +22,16 @@ public static class BoardFullRoutedTiming
 
     public static void ValidateForInputs(EdaDocument model, Ecp5TimingInput input, Ecp5TimingExpected independentlyRetained,CancellationToken cancellationToken=default)
     {
-        var parsed = Parse(model.Data.GetRawText());
+        var envelope = ForInput(input.Version);
+        var parsed = envelope.Large ? ParseCore(model.Data, envelope, cancellationToken) : Parse(model.Data.GetRawText());
         if (parsed.Identity != Build(input, independentlyRetained,cancellationToken).Identity)
             throw Error("StaleModel", "/recordIntegrity", "The complete deterministic model differs from independently retained inputs.");
+    }
+
+    internal static JsonElement ReadEndpointObligations(Ecp5TimingInput input, Ecp5TimingExpected expected, CancellationToken token)
+    {
+        try { return new Builder(input, expected, token).ReadEndpointObligations(); }
+        catch (Ecp5TimingException error) { throw new BoardFullTimingException(error.Code, error.Location, error.Message); }
     }
 
     private sealed record Pin(string Id, string CellId, string Name, string Direction, string Bit);
@@ -40,6 +47,7 @@ public static class BoardFullRoutedTiming
     private sealed class Builder
     {
         private readonly Ecp5TimingInput input;
+        private readonly Envelope envelope;
         private readonly CancellationToken cancellationToken;
         private readonly JsonElement context, native, db;
         private readonly Ecp5SdfNode sdf;
@@ -64,27 +72,50 @@ public static class BoardFullRoutedTiming
         internal Builder(Ecp5TimingInput value, Ecp5TimingExpected expected,CancellationToken token)
         {
             cancellationToken=token;token.ThrowIfCancellationRequested();input = value;
-            if (value.Version != InputVersion) throw Error("InputVersion", "/version", "ECP5 full-reference routed input v2 required.");
-            context = ContextSnapshot(value.Context); contextHash = CanonicalJson.Hash(context);
+            envelope = ForInput(value.Version);
+            context = ContextSnapshot(value.Context, envelope); contextHash = CanonicalJson.Hash(context);
             foreach (string hash in new[] { expected.ContextHash, expected.NetlistHash, expected.SdfHash, expected.DatabaseHash }) CheckHash(hash, "/expected");
-            foreach (string raw in new[] { value.NetlistJson, value.Sdf, value.CellDatabaseJson })
-                if (raw is null || raw.Length > MaxNativeBytes || Encoding.UTF8.GetByteCount(raw) > MaxNativeBytes) throw Error("NativeLimit", "/input", "Native byte limit exceeded.");
-            netHash = HashText(value.NetlistJson); sdfHash = HashText(value.Sdf); dbHash = HashText(value.CellDatabaseJson);
+            void CheckBytes(string raw, int limit, string location)
+            {
+                if (raw is null || raw.Length > limit || Encoding.UTF8.GetByteCount(raw) > limit)
+                    throw Error("NativeLimit", location, "Native byte limit exceeded.");
+            }
+            CheckBytes(value.NetlistJson, envelope.NativeBytes, "/input/netlist");
+            CheckBytes(value.Sdf, envelope.NativeBytes, "/input/sdf");
+            CheckBytes(value.CellDatabaseJson, MaxNativeBytes, "/input/database");
+            netHash = Ecp5PhysicalTimingWire.HashText(value.NetlistJson, token);
+            sdfHash = Ecp5PhysicalTimingWire.HashText(value.Sdf, token);
+            dbHash = Ecp5PhysicalTimingWire.HashText(value.CellDatabaseJson, token);
             if (contextHash != expected.ContextHash || netHash != expected.NetlistHash || sdfHash != expected.SdfHash || dbHash != expected.DatabaseHash || value.Context.DatabaseHash != dbHash)
                 throw Error("StaleInput", "/expected", "Raw bytes/context differ from independently retained identities.");
             CheckContextShape(context.GetProperty("context"));
-            native = CanonicalJson.Parse(value.NetlistJson, MaxNativeBytes);
+            native = CanonicalJson.Parse(Encoding.UTF8.GetBytes(value.NetlistJson), envelope.NativeBytes, token);
             db = CanonicalJson.Parse(value.CellDatabaseJson, MaxNativeBytes);
-            sdf = Ecp5Sdf.Parse(value.Sdf);
+            sdf = Ecp5Sdf.Parse(value.Sdf, envelope.SdfTokens, token);
+        }
+
+        private void BuildGraph()
+        {
+            cancellationToken.ThrowIfCancellationRequested();ReadContext(); ReadCells(); ReadSdf(); ReconcileRoutes(); CheckClock(); Calculate();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        private object EndpointInventory() => endpoints.Select(e => new { id = e.Id, role = e.Role, disposition = e.Disposition,
+            requirementId = e.RequirementId, rationaleHash = e.RationaleHash }).ToArray();
+
+        internal JsonElement ReadEndpointObligations()
+        {
+            BuildGraph();
+            return JsonSerializer.SerializeToElement(EndpointInventory());
         }
 
         internal EdaDocument Build()
         {
-            cancellationToken.ThrowIfCancellationRequested();ReadContext(); ReadCells(); ReadSdf(); ReconcileRoutes(); CheckClock(); Calculate();
+            BuildGraph();
             cancellationToken.ThrowIfCancellationRequested();var files = Render();
             return Create(new
             {
-                schema = ModelVersion, profile = Profile, context, contextHash,
+                schema = envelope.Model, profile = envelope.Profile, context, contextHash,
                 inputHashes = new { netlist = netHash, sdf = sdfHash, database = dbHash }, files,
                 inventory = new
                 {
@@ -93,14 +124,14 @@ public static class BoardFullRoutedTiming
                     arcs = arcs.Select((a, i) => new { id = "a" + i, from = a.From, to = a.To, minimumPs = Format(a.Min), maximumPs = Format(a.Max), origin = a.Origin }).ToArray(),
                     checks = checks.Select((c, i) => new { id = "k" + i, signal = c.Signal, clock = c.Clock, setupPs = Format(c.Setup), holdPs = Format(c.Hold),role=c.Role }).ToArray(),
                     registers = registers.Select(r => new { cellId = r.CellId, output = r.Output, clock = r.Clock, minimumPs = Format(r.Min), maximumPs = Format(r.Max) }).ToArray(),
-                    endpoints = endpoints.Select(e => new { id = e.Id, role = e.Role, disposition = e.Disposition, requirementId = e.RequirementId, rationaleHash = e.RationaleHash }).ToArray(),
+                    endpoints = EndpointInventory(),
                     controls=controls.Select(c=>new{id=c.Id,role=c.Role,disposition=c.Disposition,rationale=c.Rationale}).ToArray(),
                     staticData=staticData.Values.OrderBy(c=>c.Id,StringComparer.Ordinal).Select(c=>new{id=c.Id,driverId=c.DriverId,driverSourceName=c.DriverSourceName,driverKind=c.DriverKind,value=c.Value,bit=c.Bit}).ToArray()
                 },
                 bounds = bounds.Select(b => new { endpoint = b.Endpoint, setupSlackPs = Format(b.Setup), holdSlackPs = Format(b.Hold) }).ToArray(),
                 qualified = false, startAllowed = false, toolLaunches = 0,
                 unqualifiedReasons = new[] { "physical-clock-unverified", "characterization-unverified", "board-unverified", "physical-powerup-unverified" }
-            });
+            }, envelope, cancellationToken);
         }
 
         private void ReadContext()
@@ -161,7 +192,7 @@ public static class BoardFullRoutedTiming
         {
             var m = native.GetProperty("modules").GetProperty(Text(context.GetProperty("context"), "topModule"));
             var list = m.GetProperty("cells").EnumerateObject().OrderBy(x => x.Name, StringComparer.Ordinal).ToArray();
-            if (list.Length is < 1 or > MaxCells) throw Error("NativeLimit", "/cells", "Cell limit exceeded.");
+            if (list.Length < 1 || list.Length > envelope.Cells) throw Error("NativeLimit", "/cells", "Cell limit exceeded.");
             foreach (var entry in list)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -182,7 +213,7 @@ public static class BoardFullRoutedTiming
                     var pin = new Pin(id + "/" + name, id, name, direction, Bit(connection.Value[0]));
                     cp.Add(name, pin); pins.Add(pin.Id, pin);
                     if (direction == "output" && !drivers.TryAdd(pin.Bit, pin)) throw Error("NetDriver", "/cells", "Multiple net drivers.");
-                    if (pins.Count > MaxGraphItems) throw Error("NativeLimit", "/ports", "Pin limit exceeded.");
+                    if (pins.Count > envelope.GraphItems) throw Error("NativeLimit", "/ports", "Pin limit exceeded.");
                 }
                 var cell = new Cell(id, entry.Name, kind, mode, p, cp); cells.Add(cell); bySource.Add(entry.Name, cell);
                 if(kind=="TRELLIS_COMB")CheckCombConnectivity(cell);
@@ -269,7 +300,7 @@ public static class BoardFullRoutedTiming
         private void Add(string from, string to, decimal min, decimal max, string origin)
         {
             if (!pins.ContainsKey(from) || !pins.ContainsKey(to) || min < 0 || max < min || !arcKeys.Add(from + "\0" + to)) throw Error("TimingArc", "/arcs", "Missing/duplicate/invalid arc endpoint.");
-            if (arcs.Count >= MaxGraphItems) throw Error("NativeLimit", "/arcs", "Arc budget exceeded.");
+            if (arcs.Count >= envelope.GraphItems) throw Error("NativeLimit", "/arcs", "Arc budget exceeded.");
             arcs.Add(new(from, to, min, max, origin));
         }
 
@@ -511,7 +542,7 @@ public static class BoardFullRoutedTiming
             var arcsByCell=localArcs.GroupBy(a=>pins[a.To].CellId,StringComparer.Ordinal).ToDictionary(g=>g.Key,g=>g.ToArray(),StringComparer.Ordinal);
             var checksBySignal=checks.GroupBy(c=>c.Signal,StringComparer.Ordinal).ToDictionary(g=>g.Key,g=>g.ToArray(),StringComparer.Ordinal);
             var checksByCell=checks.GroupBy(c=>pins[c.Signal].CellId,StringComparer.Ordinal).ToDictionary(g=>g.Key,g=>g.ToArray(),StringComparer.Ordinal);
-            var renderedBudget = new BoardEdaTextBudget(MaxModelBytes);
+            var renderedBudget = new BoardEdaTextBudget(envelope.ModelBytes);
             var v = new BoardEdaTextBuffer(renderedBudget,"// Passive timing abstraction, not a functional or physical FPGA model.\nmodule top(");
             v.AppendJoin(',', top.Select(t => topNames[Text(t.Context, "name")])); v.Append(");\n");
             foreach (var t in top) v.Append(t.Direction).Append(' ').Append(topNames[Text(t.Context, "name")]).Append(";\n");

@@ -18,13 +18,16 @@ namespace CSharpHDL.Model
                 new XElement("processDomains", metadata.ProcessDomains.OrderBy(p => p.ProcessId, StringComparer.Ordinal).Select(p =>
                     new XElement("process", A("ref", p.ProcessId), A("domain", p.DomainId)))));
 
-        internal static MultiClockMetadata Read(XElement model)
+        internal static MultiClockMetadata Read(XElement model, bool resolved)
         {
             var root = model.Element("clockDomains"); Shape(root, "clockDomains", "version", "domains processDomains");
             if (S(root, "version") != MultiClockMetadata.Version) throw new FormatException("Unknown domain metadata version.");
             var domains = root.Element("domains"); Group(domains, "domain");
             var processes = root.Element("processDomains"); Group(processes, "process");
-            if (domains.Elements().Count() > 64 || processes.Elements().Count() > 256) throw new FormatException("Domain metadata exceeds the bounded inventory.");
+            int domainCap = resolved ? MultiClockMetadata.MaximumResolvedDomains : 64;
+            int bindingCap = resolved ? MultiClockMetadata.MaximumResolvedProcessBindings : 256;
+            if (domains.Elements().Count() > domainCap || processes.Elements().Count() > bindingCap)
+                throw new FormatException("Domain metadata exceeds the bounded inventory.");
             return new MultiClockMetadata(domains.Elements().Select(d => {
                 Shape(d, "domain", "id instance key clock resetRequest effectiveReset", "source releaseRegisters");
                 var s = d.Element("source"); Shape(s, "source", "path hash start length declaration", "");

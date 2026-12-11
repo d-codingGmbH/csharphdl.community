@@ -50,7 +50,7 @@ public static class LiveConditionPredicate
 
 public sealed partial class ProjectCatalog
 {
-    private sealed record LiveTerm(string SignalId, string InstanceId, IrType Type, string Predicate, string? Literal);
+    private sealed record LiveTerm(string SignalId, string InstanceId, IrType Type, string Predicate, string? Literal, LiveBitSlice? Slice);
     private sealed record LiveBreakpoint(string Id, JsonElement Binding, JsonElement Condition, LiveTerm[] Terms);
     private static bool IsBreakpointOperation(string operation) => operation is "m26.breakpoint.add" or "m26.breakpoint.list" or
         "m26.breakpoint.remove" or "m26.condition.inspect" or "m26.live.continue";
@@ -76,9 +76,11 @@ public sealed partial class ProjectCatalog
     {
         Closed(condition, "all"); var rows = condition.GetProperty("all");
         Need(rows.ValueKind == JsonValueKind.Array && rows.GetArrayLength() is >= 1 and <= 16, "ConditionLimit", "A condition requires1..16 conjunctive terms.");
-        return rows.EnumerateArray().Select(row =>
+        var terms=rows.EnumerateArray().Select(row =>
         {
-            Closed(row, "signalId", "instanceId", "type", "predicate", "value", "enumTypeId", "enumMember");
+            string[] fields=["signalId", "instanceId", "type", "predicate", "value", "enumTypeId", "enumMember"];
+            bool sliced=sustainedLive is not null && row.TryGetProperty("slice",out _);
+            Closed(row,sliced?[..fields,"slice"]:fields);
             string signalId = LiveText(row, "signalId"), instanceId = LiveText(row, "instanceId");
             Need(sustainedLive is null || sustainedLive.HistoryIds.Contains(signalId,StringComparer.Ordinal),
                 "UnrecordedConditionSignal","Sustained conditions require a selected history signal.",TraceOperationResult.Unavailable);
@@ -101,10 +103,25 @@ public sealed partial class ProjectCatalog
             if (predicate is "eq" or "notEq") { Need(value.ValueKind == JsonValueKind.String, "ConditionLiteral", "Exact raw literal text required."); literal = value.GetString(); }
             else Need(Nil("value"), "ConditionLiteral", "This predicate has no literal.");
             // Validation uses only the selected type; no session, capture or hardware work occurs.
-            _ = LiveConditionPredicate.Evaluate(new RuntimeValue(nativeType, new string('0', nativeType.Width)), null, predicate, literal);
-            return new LiveTerm(signalId, instanceId, nativeType, predicate, literal);
+            LiveBitSlice? slice=null;
+            if (sliced)
+            {
+                var span=row.GetProperty("slice");
+                Closed(span,"bitOffset","width");
+                slice=ReadLiveSlice(span,nativeType.Width);
+            }
+            var valueType=ConditionType(nativeType,slice);
+            Need(sustainedLive is null || valueType.Width<=LiveReplyBits,"LiveSignalBits",
+                "A wide condition requires an explicit bit slice.",TraceOperationResult.ResourceLimit);
+            _ = LiveConditionPredicate.Evaluate(RuntimeValue.CreateM31(valueType,new string('0',valueType.Width)), null, predicate, literal);
+            return new LiveTerm(signalId, instanceId, nativeType, predicate, literal,slice);
         }).ToArray();
+        Need(sustainedLive is null || ConditionBits(terms)<=LiveReplyBits,"LiveSignalBits",
+            "The condition exceeds its projected bit allowance.",TraceOperationResult.ResourceLimit);
+        return terms;
     }
+    private static int ConditionBits(LiveTerm[] terms)=>terms.Sum(term=>term.Slice?.Width??term.Type.Width);
+    private static IrType ConditionType(IrType type,LiveBitSlice? slice)=>slice is null?type:new(slice.Width,false,type.Domain);
     private void ValidateLiveBinding(JsonElement binding)
     {
         Closed(binding, "kind", "source", "instanceId", "signalId", "canonicalCellId", "processId", "clockId", "domainId", "phase", "delta", "time");
@@ -140,12 +157,16 @@ public sealed partial class ProjectCatalog
         bool all = true;
         var evidence = terms.Select(term =>
         {
-            var value = current.Samples.Single(s => s.Storage.Id == term.SignalId).Value;
-            var prior = previous?.Samples.Single(s => s.Storage.Id == term.SignalId).Value;
+            RuntimeValue Project(RuntimeValue native) => term.Slice is null ? native :
+                RuntimeValue.CreateM31(ConditionType(term.Type,term.Slice),term.Slice.Read(native));
+            var value = Project(current.Samples.Single(s => s.Storage.Id == term.SignalId).Value);
+            var previousValue=previous?.Samples.Single(s=>s.Storage.Id==term.SignalId).Value;
+            var prior = previousValue is null?null:Project(previousValue);
             bool result = LiveConditionPredicate.Evaluate(value, prior, term.Predicate, term.Literal); all &= result;
-            return (object)new { signalId = term.SignalId, instanceId = term.InstanceId, predicate = term.Predicate,
+            var evidence=new { signalId = term.SignalId, instanceId = term.InstanceId, predicate = term.Predicate,
                 type = new { width = term.Type.Width, signed = term.Type.Signed, domain = term.Type.Domain.ToString() },
                 value = value.Bits, previousValue = prior?.Bits, matched = result, baselineAvailable = prior != null };
+            return term.Slice is null?(object)evidence:AppendLive(evidence,"slice",term.Slice);
         }).ToArray(); matched = all; return evidence;
     }
     private static object LivePosition(RuntimeObservation observation) => new { time = observation.Time.ToString(), phase = observation.Phase.ToString(), absoluteDelta = observation.Delta, episodeComplete = observation.IsComplete };
@@ -173,6 +194,8 @@ public sealed partial class ProjectCatalog
             Need(current.Breakpoints.Count < 16, "BreakpointLimit", "At most16 owned breakpoints are retained.", TraceOperationResult.ResourceLimit);
             definition = parameters.GetProperty("breakpoint"); Closed(definition, "binding", "condition");
             ValidateLiveBinding(definition.GetProperty("binding")); terms = ParseLiveCondition(definition.GetProperty("condition"));
+            Need(sustainedLive is null || current.Breakpoints.Values.Sum(item=>ConditionBits(item.Terms))+ConditionBits(terms)<=2*LiveReplyBits,
+                "LiveSignalBits","Owned breakpoints exceed their combined bit allowance.",TraceOperationResult.ResourceLimit);
         }
         if (operation == "m26.condition.inspect") terms = ParseLiveCondition(parameters.GetProperty("condition"));
         if (operation == "m26.breakpoint.remove") { removeId = LiveText(parameters, "breakpointId"); Need(current.Breakpoints.ContainsKey(removeId), "ForeignBreakpoint", "Breakpoint is not retained by this session.", TraceOperationResult.ForeignContext); }

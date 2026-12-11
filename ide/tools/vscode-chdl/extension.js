@@ -32,11 +32,12 @@ function span(source) {
 }
 function validate(reply) {
   const data = reply.data, project = data?.project;
-  need(hash(reply.contextId) && data?.schema === 'chdl.services.r1.discovery.v1' && project?.resourceId === RESOURCE &&
+  const paged = data?.schema === 'chdl.services.r1.discovery.v2';
+  need(hash(reply.contextId) && (paged || data?.schema === 'chdl.services.r1.discovery.v1') && project?.resourceId === RESOURCE &&
     identity(project.projectId) && project.contextId === reply.contextId && project.sourceStatus === 'Current' && typeof project.sourceGeneration === 'string' && /^[1-9][0-9]{0,18}$/.test(project.sourceGeneration) &&
     hash(project.contentHash) && hash(project.sourceCatalogHash) && hash(project.projectFileHash), 'The project context does not match its source view.');
-  need(Array.isArray(data.hierarchy) && data.hierarchy.length > 0 && data.hierarchy.length <= 1024 && Array.isArray(data.tests) && data.tests.length <= 256 &&
-    Array.isArray(data.sourceFiles) && data.sourceFiles.length > 0 && data.sourceFiles.length <= 66 && data.sourceFiles.every(relative) && new Set(data.sourceFiles).size === data.sourceFiles.length, 'The bounded project inventory is invalid.');
+  need(Array.isArray(data.hierarchy) && data.hierarchy.length > 0 && data.hierarchy.length <= (paged ? 8192 : 1024) && Array.isArray(data.tests) && data.tests.length <= (paged ? 4096 : 256) &&
+    Array.isArray(data.sourceFiles) && data.sourceFiles.length > 0 && data.sourceFiles.length <= (paged ? 4098 : 66) && data.sourceFiles.every(relative) && new Set(data.sourceFiles).size === data.sourceFiles.length, 'The bounded project inventory is invalid.');
   const ids = new Set(), paths = new Set();
   for (const item of data.hierarchy) {
     need(identity(item.instanceId) && !ids.has(item.instanceId) && relative(item.path) && !paths.has(item.path) && typeof item.type === 'string', 'Repeated instances must retain distinct identities.');
@@ -48,9 +49,9 @@ function validate(reply) {
     const seen = new Set(); let current = item;
     while (current) { need(!seen.has(current.path), 'The instance hierarchy contains a cycle.'); seen.add(current.path); current = current.parentPath ? byPath.get(current.parentPath) : null; }
   }
-  const tests = new Set();
+  const tests = new Set(), byId = new Map(data.hierarchy.map(item => [item.instanceId, item]));
   for (const item of data.tests) {
-    const instance = data.hierarchy.find(node => node.instanceId === item.instanceId);
+    const instance = byId.get(item.instanceId);
     need(identity(item.id) && !tests.has(item.id) && typeof item.label === 'string' && item.label.length <= 512 && instance && instance.path === item.instancePath &&
       identity(item.signalId) && typeof item.time === 'string' && /^(0|[1-9][0-9]{0,38})$/.test(item.time) &&
       BigInt(item.time) <= (1n << 128n) - 1n && ['Before', 'Stimulus', 'IntakeSettle', 'PreCommit', 'Evaluate', 'Commit', 'Propagate', 'Settled', 'StartupSettled'].includes(item.phase), 'A test declaration belongs to another instance or time.');
@@ -59,6 +60,30 @@ function validate(reply) {
   need(Number.isSafeInteger(data.counters?.nativeSessionsStarted) && data.counters.nativeSessionsStarted >= 0 &&
     data.counters?.hdlBuildsStarted === 0, 'The project execution counters are invalid.');
   return data;
+}
+
+async function readInventory(reply, client, request, began) {
+  const data = reply.data;
+  if (data?.schema !== 'chdl.services.r1.discovery.v2') return validate(reply);
+  const limits = { hierarchy: 8192, tests: 4096, sourceFiles: 4098 };
+  for (const [collection, maximum] of Object.entries(limits)) {
+    const total = data.counts?.[collection], collected = [];
+    need(Number.isSafeInteger(total) && total >= 0 && total <= maximum, 'The project page count exceeds its bound.');
+    while (collected.length < total) {
+      const offset = collected.length, remaining = 60000 - (Date.now() - began);
+      need(remaining > 0, 'Project inventory did not finish within its time limit.');
+      const page = await client.request({ ...request, sequence: request.sequence + '/' + collection + '/' + offset,
+        timeoutMilliseconds: remaining, contextId: reply.contextId, operation: 'r1.project.page', parameters: { collection, offset } });
+      const row = page.data;
+      need(page.contextId === reply.contextId && row?.contextId === reply.contextId && row.sourceGeneration === data.project.sourceGeneration &&
+        row.collection === collection && row.offset === offset && row.total === total && Array.isArray(row.items) &&
+        row.items.length >= 1 && row.items.length <= 128 && offset + row.items.length <= total, 'Project page differs from its committed generation or count.');
+      collected.push(...row.items);
+      need(row.nextOffset === (collected.length === total ? null : collected.length), 'Project inventory has a missing or overlapping page.');
+    }
+    data[collection] = collected;
+  }
+  return validate(reply);
 }
 
 let active;
@@ -173,14 +198,17 @@ function activate(context) {
     const sequence = state.sequence;
     paint(); void retire().catch(error => { if (sequence === state.sequence) fail(error); });
   }
-  function definitionLocation(source) {
+  function definitionLocation(source, cache) {
     span(source);
     const root = local(state.folder.uri.fsPath), file = local(path.resolve(root, source.path));
     need(file.startsWith(root + path.sep), 'The authored test definition is outside the project workspace.');
+    const cached = cache?.get(file);
+    if (cached?.hash === source.hash && cached.length === source.sourceUtf16Length) return cached.location(source);
     const fd = fs.openSync(file, 'r'); let raw;
     try {
       const before = fs.fstatSync(fd, { bigint: true });
-      need(before.isFile() && before.size > 0n && before.size <= 1048576n, 'The authored test definition exceeds its source limit.');
+      const limit = state.model?.schema === 'chdl.services.r1.discovery.v2' ? 8388608n : 1048576n;
+      need(before.isFile() && before.size > 0n && before.size <= limit, 'The authored test definition exceeds its source limit.');
       const bytes = Buffer.alloc(Number(before.size) + 1); let count = 0, read;
       while (count < bytes.length && (read = fs.readSync(fd, bytes, count, bytes.length - count, null)) !== 0) count += read;
       const after = fs.fstatSync(fd, { bigint: true }), current = fs.statSync(file, { bigint: true });
@@ -192,18 +220,26 @@ function activate(context) {
     need(crypto.createHash('sha256').update(raw).digest('hex') === source.hash, 'The authored test definition no longer matches its exact source hash.');
     const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw);
     need(text.length === source.sourceUtf16Length, 'The authored test definition has a different UTF16 length.');
-    function position(offset) {
-      let line = 0, character = 0;
-      for (let i = 0; i < offset; i++) {
-        if (text[i] === '\r') { line++; character = 0; if (i + 1 < offset && text[i + 1] === '\n') i++; }
-        else if (text[i] === '\n') { line++; character = 0; } else character++;
-      }
-      return new vscode.Position(line, character);
+    const lineStarts = [0];
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === '\r' && text[i + 1] === '\n') i++;
+      if (text[i] === '\n' || text[i] === '\r') lineStarts.push(i + 1);
     }
-    return { uri: vscode.Uri.file(file), range: new vscode.Range(position(source.start), position(source.start + source.length)) };
+    function position(offset) {
+      let low = 0, high = lineStarts.length;
+      while (low + 1 < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (lineStarts[mid] <= offset) low = mid; else high = mid;
+      }
+      return new vscode.Position(low, offset - lineStarts[low]);
+    }
+    const location = span => ({ uri: vscode.Uri.file(file), range: new vscode.Range(position(span.start), position(span.start + span.length)) });
+    cache?.set(file, { hash: source.hash, length: text.length, location });
+    return location(source);
   }
   function reconcile(data) {
-    const resolved = data.tests.map(test => ({ test, location: definitionLocation(test.definitionSource) }));
+    const cache = new Map();
+    const resolved = data.tests.map(test => ({ test, location: definitionLocation(test.definitionSource, cache) }));
     testMetadata.clear();
     const items = resolved.map(({ test, location }) => {
       const id = state.contextId + '/' + test.id;
@@ -261,11 +297,14 @@ function activate(context) {
       if (sequence !== state.sequence || generation !== state.generation || state.disposed) return;
       let client = state.client;
       if (!reused) { client = new ServiceClient(configuration, error => { if (state.client === client) fail(error); }); state.client = client; }
-      const remaining = (reused ? 2000 : 60000) - (Date.now() - began);
+      need(fs.statSync(configuration.serviceConfigPath).size <= 65536, 'The service configuration exceeds its size limit.');
+      const sdk = strictJson(fs.readFileSync(configuration.serviceConfigPath), 65536).sdkProject === true;
+      const remaining = (reused && !sdk ? 2000 : 60000) - (Date.now() - began);
       if (remaining <= 0) throw new ServiceError('QueryTimeout', 'Project discovery exceeded its time limit. Refresh the project.', 'Incomplete');
-      const reply = await client.discover(owner, generation, sequence, () => !state.disposed && state.owner === owner && state.sequence === sequence && state.generation === generation, remaining);
+      const isCurrent = () => !state.disposed && state.owner === owner && state.sequence === sequence && state.generation === generation;
+      const reply = await client.discover(owner, generation, sequence, isCurrent, remaining, sdk);
+      const data = await readInventory(reply, client, { owner, generation, sequence, isCurrent }, began);
       if (sequence !== state.sequence || generation !== state.generation || state.disposed) return;
-      const data = validate(reply);
       need(data.project.sourceGeneration === String(generation), 'The project reply belongs to another source generation.');
       state.tracked = new Set(data.sourceFiles.map(file => path.normalize(path.join(state.folder.uri.fsPath, file))));
       if (dirty()) { invalidate(); return inspect(); }
@@ -281,12 +320,14 @@ function activate(context) {
   }
   function inspect() {
     const itemIds = []; controller.items.forEach(item => itemIds.push(item.id));
+    const bounded = rows => (state.model?.schema === 'chdl.services.r1.discovery.v2' ? rows?.slice(0, 128) : rows) || [];
     const snapshot = { schema: 'chdl.services.m25.extension-state.v1', sourceStatus: state.status, contextId: state.contextId,
       clientGeneration: state.generation, ownerId: owner, requestSequence: state.sequence, pending: state.pending,
-      hierarchyIds: state.model?.hierarchy.map(item => item.instanceId) || [],
-      hierarchyPaths: state.model?.hierarchy.map(item => item.path) || [],
-      testIds: itemIds, declaredTestIds: state.model?.tests.map(item => item.id) || [],
-      sourceFiles: state.model?.sourceFiles || [], counters: state.model?.counters || null,
+      hierarchyIds: bounded(state.model?.hierarchy).map(item => item.instanceId),
+      hierarchyPaths: bounded(state.model?.hierarchy).map(item => item.path),
+      testIds: bounded(itemIds), declaredTestIds: bounded(state.model?.tests).map(item => item.id),
+      sourceFiles: bounded(state.model?.sourceFiles), counters: state.model?.counters || null,
+      inventoryCounts: state.model?.counts,
       ownedProcessPID: state.client?.process.pid || null, lastError: state.error, lastErrorCode: state.errorCode,
       lastDiscoveryMilliseconds: state.lastDiscoveryMilliseconds ?? null, lastDiscoveryCold: state.lastDiscoveryCold ?? null,
       counterObservation: 'LastDiscovery', runProfilesCreated: 1, ...hardware.inspect() };
@@ -343,7 +384,7 @@ function activate(context) {
   async function openFailure(selection) {
     let caseId = typeof selection === 'string' ? selection : selection?.id;
     const prefix = state.contextId + '/'; if (caseId?.startsWith(prefix)) caseId = caseId.slice(prefix.length);
-    if (!caseId) { const failed = hardware.retained?.job?.result?.cases.filter(item => item.status === 'Failed') || [];
+    if (!caseId) { const failed = hardware.retained?.result?.cases.filter(item => item.status === 'Failed') || [];
       need(failed.length > 0, 'Run the current hardware tests before opening a failed occurrence.');
       const chosen = await vscode.window.showQuickPick(failed.map(item => ({label:item.instancePath,description:item.id,caseId:item.id})), {placeHolder:'Select the failed hardware test'}); if (!chosen) return; caseId = chosen.caseId;
     }

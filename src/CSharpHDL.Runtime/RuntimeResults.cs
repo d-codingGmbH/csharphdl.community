@@ -7,9 +7,9 @@ public sealed class RuntimeModelIdentity
 {
     internal RuntimeModelIdentity(string modelId, string contentHash, IrProfile profile, RuntimeSourceMode sourceMode,
         IEnumerable<IrProcess>? processes = null, IEnumerable<IrSourceFile>? sources = null, IEnumerable<IrInstance>? instances = null,
-        IEnumerable<RuntimeClockDomain>? clockDomains = null)
+        IEnumerable<RuntimeClockDomain>? clockDomains = null, bool hasLargeResolution = false)
     {
-        ModelId = modelId; ContentHash = contentHash; Profile = profile; SourceMode = sourceMode;
+        ModelId = modelId; ContentHash = contentHash; Profile = profile; SourceMode = sourceMode; HasLargeResolution = hasLargeResolution;
         Processes = Array.AsReadOnly((processes ?? []).OrderBy(p => p.Id, StringComparer.Ordinal).ToArray());
         Sources = Array.AsReadOnly((sources ?? []).OrderBy(s => s.Path, StringComparer.Ordinal).ToArray());
         Instances = Array.AsReadOnly((instances ?? []).OrderBy(i => i.Id, StringComparer.Ordinal).ToArray());
@@ -20,6 +20,9 @@ public sealed class RuntimeModelIdentity
     public string ContentHash { get; }
     public IrProfile Profile { get; }
     public RuntimeSourceMode SourceMode { get; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasLargeResolution { get; }
+    internal int MaxBoundarySamples => HasLargeResolution ? ResolvedLogicModelMetadata.LargeBoundaries : ResolvedLogicModelMetadata.ReferenceBoundaries;
     public IReadOnlyList<IrProcess> Processes { get; }
     public IReadOnlyList<IrSourceFile> Sources { get; }
     public IReadOnlyList<IrInstance> Instances { get; }

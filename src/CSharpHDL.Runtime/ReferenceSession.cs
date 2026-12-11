@@ -17,6 +17,7 @@ internal sealed partial class ReferenceSession : RuntimeSession
     private readonly RuntimeWork work;
     private readonly RuntimeCapture capture;
     private readonly IReadOnlyList<IrProcess> clocked;
+    private readonly bool retainLatestEpisode;
     private int busy;
     private int state = (int)RuntimeSessionState.New;
     private RuntimeDiagnostic? failure;
@@ -30,13 +31,14 @@ internal sealed partial class ReferenceSession : RuntimeSession
 
     internal ReferenceSession(LoadedModel model, IEnumerable<RuntimeInputEvent> events,
         IReadOnlyDictionary<string, RuntimeValue>? seeds, CancellationToken token,
-        IRuntimeWaveEvaluator? waveEvaluator, IEnumerable<string>? sustainedSignals = null) : base(model)
+        IRuntimeWaveEvaluator? waveEvaluator, IEnumerable<string>? sustainedSignals = null, string? rollingEventPrefix = null) : base(model)
     {
+        retainLatestEpisode=rollingEventPrefix is not null;
         bank = new RuntimeStorage(model, seeds, token, waveEvaluator);
         work = new RuntimeWork(model.Limits, sustainedSignals is not null);
         foreach (var value in bank.Values.Values) work.Charge(value.Type.Width, token);
         bank.ChargeMemoryInitialization(work, token);
-        queue = new RuntimeEventQueue(model, events, work, token);
+        queue = new RuntimeEventQueue(model, events, work, token, rollingEventPrefix);
         capture = sustainedSignals is null ? new RuntimeCapture(model) : new RuntimeCapture(model, sustainedSignals);
         var selected = new List<IrProcess>();
         foreach (var process in model.Model.Processes)
@@ -91,8 +93,9 @@ internal sealed partial class ReferenceSession : RuntimeSession
         if (diagnostic.Message.Length <= l.MaxDiagnosticChars && diagnostic.Findings.All(f => f.Message.Length <= l.MaxDiagnosticChars) &&
             diagnostic.Processes.Count <= l.MaxDiagnostics && diagnostic.ChangedSignals.Count <= l.MaxDiagnostics &&
             diagnostic.Sources.Count <= l.MaxDiagnostics && diagnostic.Findings.Count <= l.MaxDiagnostics &&
-            (diagnostic.BoundaryFailure is null || diagnostic.BoundaryFailure.StoredBits <= Math.Min(l.MaxStoredBits, l.MaxObservationBits) &&
-             diagnostic.BoundaryFailure.Records <= l.MaxDiagnostics && diagnostic.BoundaryFailure.DiagnosticTextCharacters <= l.MaxDiagnosticChars)) return diagnostic;
+            (diagnostic.BoundaryFailure is not { } boundary || boundary.StoredBits <= Math.Min(l.MaxStoredBits, l.MaxObservationBits) &&
+             (boundary.SharesContext ? boundary.ReceiptRecords <= l.MaxDiagnostics && boundary.Context.Records <= l.MaxModelElements :
+                 boundary.Records <= l.MaxDiagnostics) && boundary.DiagnosticTextCharacters <= l.MaxDiagnosticChars)) return diagnostic;
         // Explicit whole-diagnostic resource rejection, never a truncated semantic finding.
         return new RuntimeDiagnostic(RuntimeFailure.ResourceLimit, "", diagnostic.Time, diagnostic.Delta, diagnostic.Budget,
             code: "DiagnosticBudget", modelId: Model.ModelId, phase: diagnostic.Phase ?? Phase);
@@ -119,6 +122,7 @@ internal sealed partial class ReferenceSession : RuntimeSession
                 var finalPosition = new Position(queue.CurrentTime, RuntimePhase.StartupSettled);
                 var result = capture.CompleteSince(start, work, cancellationToken);
                 if (work.Sustained) Volatile.Write(ref lastCommitted, finalPosition);
+                if (retainLatestEpisode) work.ResetEpisode();
                 Volatile.Write(ref position, finalPosition); SetState(RuntimeSessionState.Ready);
                 return result;
             }
@@ -136,6 +140,7 @@ internal sealed partial class ReferenceSession : RuntimeSession
         {
             Require(RuntimeSessionState.Ready);
             var time = queue.NextTime ?? throw Error(RuntimeFailure.InvalidPhase, "No explicit input timestamp remains.");
+            if (retainLatestEpisode) capture.RetireEpisode();
             if (work.Sustained) capture.Clear();
             int start = capture.Count; SetState(RuntimeSessionState.Running);
             RuntimeBank? edgeCheckpoint = null; int checkpointFrames = 0;
@@ -160,7 +165,7 @@ internal sealed partial class ReferenceSession : RuntimeSession
                 var active = Model.ActiveProcesses(batch, clocked, work, cancellationToken);
                 if (Model.UsesDomainEvents ? active.Count != 0 : batch.PreviousClock == '0' && batch.CurrentClock == '1')
                 {
-                    var wave = bank.PrepareClocked(active, work, cancellationToken, new(time, delta, RuntimePhase.Evaluate, capture.Count), batch.RegisterActivations);
+                    var wave = bank.PrepareClocked(active, work, cancellationToken, new(time, delta, RuntimePhase.Evaluate, capture.NextOrdinal), batch.RegisterActivations);
                     At(RuntimePhase.Commit);
                     bank.CommitClocked(wave, work, cancellationToken);
                 }
@@ -173,6 +178,7 @@ internal sealed partial class ReferenceSession : RuntimeSession
                 queue.CompleteStep(batch);
                 bank.ReleaseCheckpoint();
                 if (work.Sustained) Volatile.Write(ref lastCommitted, finalPosition);
+                if (retainLatestEpisode) work.ResetEpisode();
                 Volatile.Write(ref position, finalPosition);
                 SetState(RuntimeSessionState.Ready);
                 return result;

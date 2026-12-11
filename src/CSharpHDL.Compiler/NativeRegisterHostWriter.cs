@@ -27,15 +27,21 @@ namespace CSharpHDL.Compiler
             var text = new SourceText(token); Open(text, bank);
             text.Line("public sealed class RegisterAccessors {");
             bool shared = bank.SharedContractHashes != null;
+            bool wide = bank.BusProfile == NativeRegisterBank.WideBusVersion;
+            string capability = wide
+                ? "if (!(transport is global::CSharpHDL.IRegisterAddressTransport addressed) || addressed.AddressBits != AddressBits) throw new global::System.ArgumentException(\"RegisterAddressWidthMismatch\",nameof(transport)); "
+                : "";
+            if (wide) text.Line("public const int AddressBits = 16;");
             if (!shared) text.Line("public const string ContractSha256 = \"" + bank.ContractSha256 + "\";");
             text.Line("private readonly global::CSharpHDL.IRegisterTransport __transport;");
             if (!shared)
-                text.Line("public RegisterAccessors(global::CSharpHDL.IRegisterTransport transport) { if (transport == null) throw new global::System.ArgumentNullException(nameof(transport)); __transport = transport; }");
+                text.Line("public RegisterAccessors(global::CSharpHDL.IRegisterTransport transport) { if (transport == null) throw new global::System.ArgumentNullException(nameof(transport)); " + capability + "__transport = transport; }");
             else
             {
                 text.Line("public string ContractSha256 { get; }");
                 text.Line("public RegisterAccessors(global::CSharpHDL.IRegisterTransport transport, string contractSha256) {");
                 text.Line("if (transport == null) throw new global::System.ArgumentNullException(nameof(transport));");
+                if (wide) text.Line(capability.TrimEnd());
                 text.Line("switch (contractSha256) {");
                 foreach (string hash in bank.SharedContractHashes)
                     text.Line("case \"" + hash + "\":");
@@ -63,11 +69,12 @@ namespace CSharpHDL.Compiler
             foreach (var word in bank.Words)
             {
                 token.ThrowIfCancellationRequested(); string stem = HostName(word.Name);
+                string offset = (wide ? "(ushort)" : "") + word.ByteOffset.ToString(CultureInfo.InvariantCulture);
                 string read = "Read" + (word.Name.TrimStart('@') == "PWM_SHADOW" ? "PwmShadow" : stem) + "Async";
                 if (!names.Add(read)) throw new InvalidIrException(new[] { new IrFinding("InvalidRegisterDeclaration", "Generated host method names collide.", "", word.Source) });
                 text.Line("public async global::System.Threading.Tasks.Task<uint> " + read + "(global::System.Threading.CancellationToken token = default(global::System.Threading.CancellationToken)) {");
                 text.Line("token.ThrowIfCancellationRequested(); using (var operation = global::CSharpHDL.RegisterTransportOperations.Enter(__transport)) {");
-                text.Line("await __CheckContractCoreAsync(operation,token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); var response = await operation.TransactAsync(new global::CSharpHDL.RegisterRequest(" + word.ByteOffset.ToString(CultureInfo.InvariantCulture) + ",false,0U,0),token).ConfigureAwait(false);");
+                text.Line("await __CheckContractCoreAsync(operation,token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); var response = await operation.TransactAsync(new global::CSharpHDL.RegisterRequest(" + offset + ",false,0U,0),token).ConfigureAwait(false);");
                 text.Line("if (response.Error) throw new global::System.InvalidOperationException(\"RegisterResponseError\"); return response.ReadData; } }");
                 if (word.Access == NativeRegisterAccess.ReadOnly) continue;
                 string write = (word.Access == NativeRegisterAccess.WriteOneToClear ? "Clear" : "Write") + stem + "Async";
@@ -75,7 +82,7 @@ namespace CSharpHDL.Compiler
                 string type = word.Access == NativeRegisterAccess.FifoData ? "byte" : "uint";
                 text.Line("public async global::System.Threading.Tasks.Task " + write + "(" + type + " value, byte strobes = " + (word.Access == NativeRegisterAccess.FifoData ? "1" : "15") + ", global::System.Threading.CancellationToken token = default(global::System.Threading.CancellationToken)) {");
                 text.Line("token.ThrowIfCancellationRequested(); using (var operation = global::CSharpHDL.RegisterTransportOperations.Enter(__transport)) {");
-                text.Line("await __CheckContractCoreAsync(operation,token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); var response = await operation.TransactAsync(new global::CSharpHDL.RegisterRequest(" + word.ByteOffset.ToString(CultureInfo.InvariantCulture) + ",true,value,strobes),token).ConfigureAwait(false);");
+                text.Line("await __CheckContractCoreAsync(operation,token).ConfigureAwait(false); token.ThrowIfCancellationRequested(); var response = await operation.TransactAsync(new global::CSharpHDL.RegisterRequest(" + offset + ",true,value,strobes),token).ConfigureAwait(false);");
                 text.Line("if (response.Error) throw new global::System.InvalidOperationException(\"RegisterResponseError\"); } }");
             }
             text.Line("}"); Close(text, bank); return text.Complete(bank, "Host", bank.HostPath);
@@ -96,7 +103,9 @@ namespace CSharpHDL.Compiler
                 text.Line("The host accessor requires the concrete instance's digest from the native register contract catalog.");
                 foreach (string hash in bank.SharedContractHashes) text.Line("- `" + hash + "`");
             }
-            text.Line("Profile: `m17-v1`; bus: `r1-reg32-v1`; data32, byte addresses, four little-endian strobes, one pending response and II2.");
+            text.Line(bank.BusProfile == NativeRegisterBank.WideBusVersion
+                ? "Profile: `m17-v1`; bus: `reg32-addr16-v1`; 32-bit data, 16-bit byte addresses, four little-endian strobes, one pending response and II2."
+                : "Profile: `m17-v1`; bus: `r1-reg32-v1`; data32, byte addresses, four little-endian strobes, one pending response and II2.");
             text.Line("Requests are accepted before the edge; response payload is held after acceptance until ResponseReady. Reads snapshot old state. Reset cancels pending responses.");
             text.Line(""); text.Line("| Offset | Declaration | Access | Reset | Write mask | Maximum |");
             text.Line("| --- | --- | --- | --- | --- | --- |");

@@ -39,14 +39,15 @@ public sealed class FifoVerificationStimulus
 
 public sealed class FifoVerificationBinding
 {
-    internal FifoVerificationBinding(LoadedModel model, Dictionary<string, IrStorage> roles)
+    internal FifoVerificationBinding(LoadedModel model, Dictionary<string, IrStorage> roles, FifoVerificationGeometry geometry)
     {
-        Model = model; Roles = new ReadOnlyDictionary<string, IrStorage>(roles);
+        Model = model; Roles = new ReadOnlyDictionary<string, IrStorage>(roles); Geometry = geometry;
         SourceIdentity = FifoContract.Hash(new { model.Model.Sources, roles = roles.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new
             { role = p.Key, p.Value.Id, canonicalId = model.Bindings[p.Value.Id].CanonicalId, p.Value.Type, p.Value.Source }) });
         Identity = FifoContract.Hash(new { model.ModelId, model.ContentHash, model.SourceMode, model.Limits, SourceIdentity, FifoContract.CheckIdentity });
     }
     public LoadedModel Model { get; }
+    public FifoVerificationGeometry Geometry { get; }
     public IReadOnlyDictionary<string, IrStorage> Roles { get; }
     public string SourceIdentity { get; }
     public string Identity { get; }

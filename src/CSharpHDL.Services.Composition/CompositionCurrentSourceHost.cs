@@ -30,6 +30,8 @@ internal sealed class CompositionSourceSnapshot
     internal required CompositionWorkspaceState Workspace { get; init; }
     internal required string ScenarioHash { get; init; }
     internal required IReadOnlyList<CompositionScenario> Scenarios { get; init; }
+    internal string[]? CaptureSignals { get; init; }
+    internal int CanonicalBytes { get; init; }
     internal CompositionReport? Structural { get; init; }
 }
 
@@ -43,6 +45,7 @@ internal sealed class CompositionCurrentSourceHost
     private readonly PortableExecutableReference[] references;
     private readonly string compilerFingerprint;
     private readonly string workspaceOwner;
+    private int ScenarioBytes => options.Sustained ? SustainedScenarioBytes : 1048576;
 
     internal CompositionCurrentSourceHost(CompositionProjectOptions options, CancellationToken token)
     {
@@ -51,10 +54,10 @@ internal sealed class CompositionCurrentSourceHost
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.WorkspaceRoot));
         project = WorkspacePath(root, options.ProjectPath); bundlePath = WorkspacePath(root, options.SelectionBundlePath);
         scenarioPath = WorkspacePath(root, options.ScenarioCatalogPath);
-        Need(options.SelectionKind is "composition" or "repeated-producer", "SelectionKind", "An explicit finite M32 selection is required.");
+        Need(options.SelectionKind is "composition" or "repeated-producer" || options.Sustained, "SelectionKind", "An explicit finite M32 selection is required.");
         string Trusted(string path) { Need(Path.IsPathFullyQualified(path), "Configuration", "Trusted compiler/state registrations require absolute paths."); TraceFileBoundary.RejectLinks(path); return Path.GetFullPath(path); }
         compilerPath = Trusted(options.CompilerInputsPath); statePath = Trusted(options.WorkspaceStatePath);
-        registeredProjectHash = FileHash(project, 1048576); registeredBundleHash = FileHash(bundlePath, 16777216); registeredScenarioHash = FileHash(scenarioPath, 1048576);
+        registeredProjectHash = FileHash(project, 1048576); registeredBundleHash = FileHash(bundlePath, 16777216); registeredScenarioHash = FileHash(scenarioPath, ScenarioBytes);
         var state = State(statePath); Need(!state.Dirty, "DirtySource", "Save current source before admission.", TraceOperationResult.Stale); workspaceOwner = state.OwnerId;
         byte[] bytes = Read(compilerPath, 262144); compilerManifestHash = Hash(bytes);
         var manifest = CanonicalJson.Parse(bytes, 262144); Closed(manifest, "schema", "references", "producers");
@@ -108,7 +111,7 @@ internal sealed class CompositionCurrentSourceHost
         Need(state.OwnerId == workspaceOwner && !state.Dirty, "StaleWorkspace", "Current saved source must belong to this clean workspace owner.", TraceOperationResult.Stale);
         byte[] bundleBytes = Read(bundlePath, 16777216); var bundle = CanonicalJson.Parse(bundleBytes, 16777216);
         Need(Text(bundle, "schema") == "chdl.mixed.m32.source-bundle.v1", "SelectionSchema", "A genuine M32 source-selection bundle is required.");
-        Need(Hash(bundleBytes) == registeredBundleHash && FileHash(project, 1048576) == registeredProjectHash && FileHash(scenarioPath, 1048576) == registeredScenarioHash,
+        Need(Hash(bundleBytes) == registeredBundleHash && FileHash(project, 1048576) == registeredProjectHash && FileHash(scenarioPath, ScenarioBytes) == registeredScenarioHash,
             "StaleConfiguration", "The registered project, source roster/defines or scenario selection changed; reopen with a new explicit operator registration.", TraceOperationResult.Stale);
         var projectBinding = bundle.GetProperty("serviceAdmission");
         Closed(projectBinding, "schema", "projectPath", "projectSha256", "configurationId", "parseDefines", "sourcePaths", "compilerInputsSha256");
@@ -120,16 +123,18 @@ internal sealed class CompositionCurrentSourceHost
             "Configuration", "Finite explicit source defines are required.");
         Need(projectBinding.GetProperty("parseDefines").EnumerateArray().Select(v => v.GetString()).SequenceEqual(defines, StringComparer.Ordinal) &&
             projectBinding.GetProperty("sourcePaths").EnumerateArray().Select(v => v.GetString()).SequenceEqual(bundle.GetProperty("sources").EnumerateArray().Select(v => v.GetProperty("path").GetString()), StringComparer.Ordinal) &&
-            Text(projectBinding, "configurationId") == (options.SelectionKind == "composition" ? Text(bundle.GetProperty("configuration"), "id") : "m32-repeat-producer-w5-s2-v1"),
+            Text(projectBinding, "configurationId") == (options.SelectionKind == "repeated-producer" ? "m32-repeat-producer-w5-s2-v1" : Text(bundle.GetProperty("configuration"), "id")),
             "ProjectConfiguration", "Actual finite source roster, parse defines and selected configuration must equal the operator's evaluated project binding.", TraceOperationResult.Stale);
         var parse = new CSharpParseOptions(LanguageVersion.CSharp14, preprocessorSymbols: defines);
         var files = new Dictionary<string, CompositionCurrentFile>(StringComparer.Ordinal); var trees = new List<SyntaxTree>(); long total = 0;
+        int sourceCap = options.Sustained ? MultiClockMetadata.MaximumResolvedSourceFiles : 64;
+        int closureCap = options.Sustained ? MultiClockMetadata.MaximumResolvedSourceCharacters : 1048576;
         foreach (var row in bundle.GetProperty("sources").EnumerateArray())
         {
             token.ThrowIfCancellationRequested(); string name = Relative(Text(row, "path", 512));
-            Need(files.Count < 64 && !files.ContainsKey(name), "SourceLimit", "A distinct finite current source roster is required.", TraceOperationResult.ResourceLimit);
+            Need(files.Count < sourceCap && !files.ContainsKey(name), "SourceLimit", $"Use a distinct current source roster of at most {sourceCap} files.", TraceOperationResult.ResourceLimit);
             string physical = WorkspacePath(root, name); byte[] bytes = Read(physical, 1048576); total += bytes.Length;
-            Need(total <= 1048576, "SourceLimit", "The whole ordinary C# source closure is bounded to one MiB.", TraceOperationResult.ResourceLimit);
+            Need(total <= closureCap, "SourceLimit", $"Current source closure requires {total} bytes and admits at most {closureCap}.", TraceOperationResult.ResourceLimit);
             string text = Utf8.GetString(bytes), hash = Hash(bytes); string? baseline = row.TryGetProperty("sha256", out var h) ? h.GetString() : null;
             string role = row.TryGetProperty("role", out var r) ? r.GetString() ?? "" : "";
             string language = name.Contains("/Imported/producer/", StringComparison.Ordinal) ? "Verilog" : name.Contains("/Imported/consumer/", StringComparison.Ordinal) ? "VHDL" : "CSharp";
@@ -156,27 +161,48 @@ internal sealed class CompositionCurrentSourceHost
         {
             token.ThrowIfCancellationRequested(); if (!expression.Type.ToString().EndsWith("ModelDescriptor", StringComparison.Ordinal)) continue;
             var args = expression.ArgumentList!.Arguments;
-            Need(args.Count == 4 && args.All(a => a.Expression is LiteralExpressionSyntax), "GeneratorDescriptor", "Only genuine current generated descriptor literal shape is admitted.");
-            var values = args.Select(a => ((LiteralExpressionSyntax)a.Expression).Token.ValueText).ToArray(); descriptors.Add(new(values[0], values[1], values[2], values[3]));
+            Need(args.Count == 4, "GeneratorDescriptor", "The genuine descriptor requires four generated arguments.");
+            string Literal(int index)
+            {
+                Need(args[index].Expression is LiteralExpressionSyntax literal && literal.IsKind(SyntaxKind.StringLiteralExpression),
+                    "GeneratorDescriptor", "The descriptor requires generated string literals.");
+                return ((LiteralExpressionSyntax)args[index].Expression).Token.ValueText;
+            }
+            string canonical;
+            if (args[1].Expression is InvocationExpressionSyntax invocation &&
+                invocation.Expression.ToString() == "global::System.Text.Encoding.UTF8.GetString" &&
+                invocation.ArgumentList.Arguments.Count == 1 &&
+                invocation.ArgumentList.Arguments[0].Expression is LiteralExpressionSyntax payload &&
+                payload.IsKind(SyntaxKind.Utf8StringLiteralExpression))
+                canonical = payload.Token.ValueText;
+            else canonical = Literal(1);
+            descriptors.Add(new(Literal(0), canonical, Literal(2), Literal(3)));
         }
         var descriptor = descriptors.Single(d => d.Name == Text(bundle, "rootType", 1024));
-        Need(Utf8.GetByteCount(descriptor.CanonicalIr) <= 2097152, "ModelLimit", "Current native canonical IR exceeds the explicit two-MiB service envelope.", TraceOperationResult.ResourceLimit);
+        int canonicalBytes = Utf8.GetByteCount(descriptor.CanonicalIr);
+        Need(canonicalBytes <= (options.Sustained ? SustainedModelBytes : 2097152), "ModelLimit", "Current native canonical IR exceeds the selected service envelope.", TraceOperationResult.ResourceLimit);
         var proof = ResolvedLogicCurrentSources.Revalidate(compilation, descriptor, token: token);
-        var loaded = RuntimeLoader.Load(descriptor, proof.Sources, RuntimeLimits(), token);
+        var loaded = RuntimeLoader.Load(descriptor, proof.Sources, RuntimeLimits(options.Sustained), token);
         Need(loaded.SourceMode == RuntimeSourceMode.CurrentCatalogVerified && IrProfile.IsM31(loaded.Model.Profile) && loaded.Model.Profile.Schema == 6,
             "UnsupportedProfile", "Actual schema6 M31 current-source admission is required.", TraceOperationResult.Unsupported);
-        Need(loaded.Model.Storage.Count <= 256 && loaded.ClockIds.Count == 2, "ModelLimit", "The selected finite catalog and two actual canonical root clocks are required.", TraceOperationResult.ResourceLimit);
+        Need(options.Sustained
+                ? loaded.Model.Storage.Count <= SustainedStorage && loaded.Model.Instances.Count <= MultiClockMetadata.MaximumResolvedInstances &&
+                    loaded.ClockIds.Count is >= 2 and <= MultiClockMetadata.MaximumResolvedRoots && loaded.ClockDomains.Count <= MultiClockMetadata.MaximumResolvedDomains
+                : loaded.Model.Storage.Count <= 256 && loaded.ClockIds.Count == 2,
+            "ModelLimit", "The finite catalog and actual canonical root clocks must fit the selected service envelope.", TraceOperationResult.ResourceLimit);
         CompositionReport? structural = null;
         if (options.SelectionKind == "composition")
         {
             structural = CompositionAdmission.Analyze(loaded, descriptor, proof.Sources, bundle, defines, variant, token);
             Need(structural.StructuralStatus == "Passed", "CompositionRefused", "Current source/model structure was refused by the M32 composition inspector.", TraceOperationResult.Unsupported);
         }
-        else CompositionAdmission.Repeated(loaded, files, variant);
+        else if (!options.Sustained) CompositionAdmission.Repeated(loaded, files, variant);
+        string[]? captureSignals = options.Sustained ? ReadCaptureSignals(bundle, loaded) : null;
         var scenarios = ReadScenarios(loaded, token);
         var snapshot = new CompositionSourceSnapshot { Loaded = loaded, Descriptor = descriptor, Compilation = compilation, Sources = proof.Sources, Bundle = bundle,
             BundleHash = Hash(bundleBytes), ProjectHash = projectHash, ProducerFingerprint = compilerFingerprint, Files = files,
-            Workspace = state, Scenarios = scenarios, ScenarioHash = scenarioHash, Structural = structural };
+            Workspace = state, Scenarios = scenarios, ScenarioHash = scenarioHash, Structural = structural,
+            CaptureSignals = captureSignals, CanonicalBytes = canonicalBytes };
         CheckCurrent(snapshot, token); return snapshot;
     }
 
@@ -184,14 +210,14 @@ internal sealed class CompositionCurrentSourceHost
     {
         CheckCompiler(token); var state = State(statePath);
         Need(state == snapshot.Workspace && !state.Dirty, "StaleWorkspace", "Dirty source or a changed owner/generation retired current authority.", TraceOperationResult.Stale);
-        Need(FileHash(project, 1048576) == snapshot.ProjectHash && FileHash(bundlePath, 16777216) == snapshot.BundleHash && FileHash(scenarioPath, 1048576) == snapshot.ScenarioHash,
+        Need(FileHash(project, 1048576) == snapshot.ProjectHash && FileHash(bundlePath, 16777216) == snapshot.BundleHash && FileHash(scenarioPath, ScenarioBytes) == snapshot.ScenarioHash,
             "StaleConfiguration", "Project, selection or scenario configuration changed; explicitly evaluate again.", TraceOperationResult.Stale);
         foreach (var file in snapshot.Files.Values) { token.ThrowIfCancellationRequested(); Need(FileHash(file.PhysicalPath, 1048576) == file.Sha256, "StaleSource", "Actual saved C# source changed; explicitly evaluate again.", TraceOperationResult.Stale); }
     }
 
     private IReadOnlyList<CompositionScenario> ReadScenarios(LoadedModel loaded, CancellationToken token)
     {
-        var data = CanonicalJson.Parse(Read(scenarioPath, 1048576), 1048576); Closed(data, "schema", "scenarios");
+        var data = CanonicalJson.Parse(Read(scenarioPath, ScenarioBytes), ScenarioBytes); Closed(data, "schema", "scenarios");
         Need(Text(data, "schema") == "chdl.services.m32.scenarios.v1", "ScenarioSchema", "A drive-only trusted scenario catalog is required.");
         var scenarios = new List<CompositionScenario>();
         var inputs = loaded.Model.Storage.Where(s => s.Instance == loaded.Model.Root && s.Kind == IrStorageKind.Input).ToDictionary(s => s.Key[(s.Key.LastIndexOf('.') + 1)..], StringComparer.Ordinal);
@@ -209,14 +235,36 @@ internal sealed class CompositionCurrentSourceHost
             foreach (var item in row.GetProperty("events").EnumerateArray())
             {
                 token.ThrowIfCancellationRequested(); Closed(item, "timeFs", "assignments"); string text = Decimal(item, "timeFs"); var time = RuntimeTime.Parse(text);
-                Need(timestamps++ < 4096 && (previous is null || time.CompareTo(previous.Value) > 0) && time.CompareTo(RuntimeTime.Parse("0")) > 0,
+                Need(timestamps++ < (options.Sustained ? 32768 : 4096) && (previous is null || time.CompareTo(previous.Value) > 0) && time.CompareTo(RuntimeTime.Parse("0")) > 0,
                     "ScenarioOrder", "Explicit event timestamps must be positive and strictly increasing."); previous = time;
                 foreach (var assignment in item.GetProperty("assignments").EnumerateObject())
-                { Need(events.Count < 8192, "EventLimit", "Scenario event cap exhausted.", TraceOperationResult.ResourceLimit); var value = Value(assignment.Name, assignment.Value.GetString()!); events.Add(new("m32-event-" + events.Count, time, inputs[assignment.Name].Id, value)); }
+                { Need(events.Count < (options.Sustained ? 131072 : 8192), "EventLimit", "Scenario event cap exhausted.", TraceOperationResult.ResourceLimit); var value = Value(assignment.Name, assignment.Value.GetString()!); events.Add(new("m32-event-" + events.Count, time, inputs[assignment.Name].Id, value)); }
             }
             Need(events.Count > 0, "ScenarioSelection", "A finite explicit event calendar is required."); scenarios.Add(new(id, seeds, events, CanonicalJson.Hash(row)));
         }
         Need(scenarios.Count > 0, "ScenarioSelection", "An explicit scenario catalog is required."); return scenarios;
+    }
+
+    private static string[] ReadCaptureSignals(JsonElement bundle, LoadedModel loaded)
+    {
+        var rows = bundle.GetProperty("historySignals");
+        Need(rows.ValueKind == JsonValueKind.Array && rows.GetArrayLength() is > 0 and <= 64,
+            "HistorySignals", "Select a finite set of actual native history signals.");
+        var selected = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in rows.EnumerateArray())
+        {
+            Closed(row, "instancePath", "storageKey");
+            string instance = Text(row, "instancePath"), key = Text(row, "storageKey");
+            var matches = loaded.Model.Storage.Where(s => s.Instance == instance && s.Key == key).Take(2).ToArray();
+            Need(matches.Length == 1 && selected.Add(matches[0].Id), "HistorySignals", "History selectors must identify distinct concrete native signals.");
+        }
+        selected.UnionWith(loaded.ClockIds);
+        Need(selected.Count <= 64 && selected.Sum(id => (long)loaded.Bindings[id].Storage.Type.Width) <= 4096,
+            "HistorySignals", "Selected history and actual clocks exceed the capture envelope.", TraceOperationResult.ResourceLimit);
+        Need(loaded.ClockIds.All(id => loaded.Bindings[id].OwnerKind == RuntimeOwnerKind.ExternalInput &&
+                loaded.Bindings[id].Storage.Instance == loaded.Model.Root),
+            "ClockBinding", "A sustained composition requires actual canonical root input clocks.", TraceOperationResult.ForeignContext);
+        return selected.Order(StringComparer.Ordinal).ToArray();
     }
     private sealed class Options : AnalyzerConfigOptionsProvider
     {

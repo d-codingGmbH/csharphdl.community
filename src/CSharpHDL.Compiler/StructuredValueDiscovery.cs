@@ -26,6 +26,8 @@ namespace CSharpHDL.Compiler
         private readonly Func<ITypeSymbol, SyntaxNode, bool, int?> computedWidth;
         private readonly Dictionary<string, ElaboratedValueShape> shapes = new Dictionary<string, ElaboratedValueShape>(StringComparer.Ordinal);
         private readonly Dictionary<string, ElaboratedValueShape> shapesById = new Dictionary<string, ElaboratedValueShape>(StringComparer.Ordinal);
+        private readonly Dictionary<ITypeSymbol, ElaboratedValueShape> closedScalars =
+            new Dictionary<ITypeSymbol, ElaboratedValueShape>(SymbolEqualityComparer.Default);
         private readonly HashSet<string> active = new HashSet<string>(StringComparer.Ordinal);
         internal StructuredValueDiscovery(CSharpCompilation compilation, ApiSymbols api, ElaborationOptions options, CancellationToken token,
             Func<SyntaxNode, string, IrSource> source, Action<AttributeData, string> trackAttribute,
@@ -39,6 +41,11 @@ namespace CSharpHDL.Compiler
         {
             token.ThrowIfCancellationRequested();
             var useSource = source(site, "M15/type-use");
+            if (options.IsM17 && type != null && closedScalars.TryGetValue(type, out var cached))
+            {
+                options.ProductionBudget.Reserve(useSource);
+                return cached;
+            }
             GuardType(type, useSource);
             type = Close(type, parameters, useSource, 0);
             GuardType(type, useSource);
@@ -88,7 +95,11 @@ namespace CSharpHDL.Compiler
             var key = ApiSymbols.TypeKey(type); var args = (arguments ?? Enumerable.Empty<string>()).ToArray();
             var id = StructuredIdentity.Type(key, args);
             var definition = new StructuredTypeDefinition(id, StructuredTypeKind.Scalar, key, physical, origin, trusted, args);
-            return Add(new ElaboratedValueShape(definition, new[] { new ElaboratedValueLeaf("", id, physical, physical.Width - 1, 0) }));
+            var result = Add(new ElaboratedValueShape(definition, new[] { new ElaboratedValueLeaf("", id, physical, physical.Width - 1, 0) }));
+            // These are already verified, closed Roslyn symbols for this compilation.
+            // Predicates still require a use-specific admission check.
+            if (options.IsM17 && type.SpecialType != SpecialType.System_Boolean) closedScalars.Add(type, result);
+            return result;
         }
         private int? Width(ITypeSymbol type, SyntaxNode site, bool report)
         {

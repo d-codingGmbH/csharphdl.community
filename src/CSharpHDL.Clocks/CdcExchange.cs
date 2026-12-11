@@ -67,7 +67,7 @@ public static class CdcExchange
 
         // The graph analyzer verifies all release, level, feedthrough, and unique-writer equations.
         // The adapter selects only the concrete one-level, two-root interface from that proved graph.
-        if (root.Key.TrimStartGlobal() != ModuleKey || model.Instances.Count != 1 || model.Connections.Count != 0 ||
+        if (report.LargeLogicalAnalysis || root.Key.TrimStartGlobal() != ModuleKey || model.Instances.Count != 1 || model.Connections.Count != 0 ||
             report.Domains.Count != 2 || report.PatternFacts.Count != 1 || report.Crossings.Count != 1 ||
             report.InputDomainAssumptions.Count != 1)
             return new("UnsupportedBoundary", root.Source, null);

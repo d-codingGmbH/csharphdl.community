@@ -73,13 +73,23 @@ public static partial class BoardWorkflow
     /// <summary>One fixed source-aware build. Trusted callbacks open current
     /// compilations only after independent goals have been bound. The CPB4 host
     /// materializes and compiles its separate sources inside the owned root.</summary>
-    public static async Task<BoardBuildResult> BuildAsync(FunctionalGoals goals,
+    public static Task<BoardBuildResult> BuildAsync(FunctionalGoals goals,
         Func<string,CancellationToken,INativeCurrentModel> openBoard4,
         Func<CancellationToken,INativeCurrentModel> openBoard217,
         string planJson,string expectedPlanSha256,string toolRegistrationJson,
         string newOutputRoot,CancellationToken cancellationToken=default)
+        => BuildAsync(goals, openBoard4, openBoard217, planJson, expectedPlanSha256, toolRegistrationJson,
+            newOutputRoot, BoardEdaPlan.DefaultRouteProcessMilliseconds, cancellationToken);
+
+    public static async Task<BoardBuildResult> BuildAsync(FunctionalGoals goals,
+        Func<string,CancellationToken,INativeCurrentModel> openBoard4,
+        Func<CancellationToken,INativeCurrentModel> openBoard217,
+        string planJson,string expectedPlanSha256,string toolRegistrationJson,
+        string newOutputRoot,int routeProcessMilliseconds,CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(goals);ArgumentNullException.ThrowIfNull(openBoard4);ArgumentNullException.ThrowIfNull(openBoard217);
+        if(routeProcessMilliseconds is < BoardEdaPlan.MinimumRouteProcessMilliseconds or > BoardEdaPlan.DefaultRouteProcessMilliseconds)
+            throw Error("R1RouteProcessBudget","Select a bounded route process budget within the existing limit.");
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(1200));var token=deadline.Token;var watch=Stopwatch.StartNew();
         token.ThrowIfCancellationRequested();
@@ -108,14 +118,14 @@ public static partial class BoardWorkflow
             var functional=await Functional.RunAsync(goals,board4,board217,hdl,Path.Combine(root,"functional"),token).ConfigureAwait(false);
             CheckOwned(root,token);
             BoardEdaInput Refresh(CancellationToken t)=>CurrentInput(board217.Read(t),t);
-            var plan=BoardEdaPlan.Prepare(input,Refresh,functional.Prerequisite,token);
+            var plan=BoardEdaPlan.Prepare(input,Refresh,functional.Prerequisite,routeProcessMilliseconds,token);
             var eda=await BoardEdaJobs.RunAsync(plan,edaTools,Path.Combine(root,"eda"),token,root).ConfigureAwait(false);
             CheckOwned(root,token);token.ThrowIfCancellationRequested();
             bool verified=BoardEdaJobs.ValidateOwnedResult(eda,token);budget.Finish();
             string report=JsonSerializer.Serialize(new{schema="chdl.r1.board.build.v1",status=verified?"R1BuildVerified":eda.Code=="R1BuildVerified"?"R1OwnedResultNotCurrent":eda.Code,
                 currentInput=BoardEdaInputBinding.Identity(input),planSha256=expectedPlanSha256,edaPlan=plan.Identity,
                 functional=functional.Identity,tools=edaTools.Identity,elapsedMilliseconds=watch.ElapsedMilliseconds,
-                buildLimitMilliseconds=1200000,ownedLimitBytes=536870912,eda=JsonSerializer.Deserialize<JsonElement>(eda.ReportJson),
+                buildLimitMilliseconds=1200000,ownedLimitBytes=536870912,routeProcessMilliseconds,eda=JsonSerializer.Deserialize<JsonElement>(eda.ReportJson),
                 processResources=budget.Measurement,
                 programming="NotEvaluated",physicalObservation="NotEvaluated",deviceActions=0});
             WriteBuildRecord(root,"build-report.json",report);CheckOwned(root,token);
@@ -125,7 +135,7 @@ public static partial class BoardWorkflow
         {
             string report=JsonSerializer.Serialize(new{schema="chdl.r1.board.build.failure.v1",status="Failed",code=budget.Measurement.ErrorCode??(error switch{
                 BoardException b=>b.Code,FunctionalException f=>f.Code,BoardEdaException e=>e.Code,_=>error.GetType().Name}),
-                elapsedMilliseconds=watch.ElapsedMilliseconds,processResources=budget.Measurement,qualified=false,deviceActions=0});
+                elapsedMilliseconds=watch.ElapsedMilliseconds,routeProcessMilliseconds,processResources=budget.Measurement,qualified=false,deviceActions=0});
             try{WriteBuildRecord(root,"build-failure.json",report);}catch(IOException){}
             budget.ThrowIfFailed();
             throw;

@@ -17,8 +17,20 @@ namespace CSharpHDL.Model
             void Error(string code, string message, IrElement at = null) => findings.Add(new IrFinding(code, message, at?.Id ?? model.Id, at?.Source ?? model.Instances.FirstOrDefault()?.Source));
             if (metadata == null) { Error("MissingClockDomains", "M30 requires explicit domain and process ownership catalogs."); return findings; }
             bool emptyCombinational = allowCombinational && !model.Processes.Any(p => p.Kind == IrProcessKind.Clocked) && metadata.Domains.Count == 0 && metadata.ProcessDomains.Count == 0;
-            if (model.Instances.Count > 64 || metadata.Domains.Count > 64 || metadata.ProcessDomains.Count > 256 || metadata.Domains.Count == 0 && !emptyCombinational)
+            int instanceCap = allowCombinational ? MultiClockMetadata.MaximumResolvedInstances : 64;
+            int domainCap = allowCombinational ? MultiClockMetadata.MaximumResolvedDomains : 64;
+            int bindingCap = allowCombinational ? MultiClockMetadata.MaximumResolvedProcessBindings : 256;
+            if (!allowCombinational && (model.Instances.Count > instanceCap || metadata.Domains.Count > domainCap ||
+                metadata.ProcessDomains.Count > bindingCap || metadata.Domains.Count == 0))
             { Error("ResourceLimit", "M30 domain/instance/process inventory exceeds its finite bounds."); return findings; }
+            if (model.Instances.Count > instanceCap || metadata.Domains.Count > domainCap || metadata.ProcessDomains.Count > bindingCap)
+            {
+                Error("ResourceLimit", FormattableString.Invariant(
+                    $"Clock inventory has {model.Instances.Count}/{instanceCap} instances, {metadata.Domains.Count}/{domainCap} domains and {metadata.ProcessDomains.Count}/{bindingCap} bindings."));
+                return findings;
+            }
+            if (metadata.Domains.Count == 0 && !emptyCombinational)
+            { Error("InvalidClockDomain", "The clocked profile requires an explicit domain."); return findings; }
             if (emptyCombinational) return findings;
             var storage = model.Storage.ToDictionary(s => s.Id, StringComparer.Ordinal);
             var processes = model.Processes.ToDictionary(p => p.Id, StringComparer.Ordinal);
@@ -26,6 +38,7 @@ namespace CSharpHDL.Model
             var incoming = model.Connections.ToDictionary(c => c.To, c => c.From, StringComparer.Ordinal);
             string Root(string id) { var seen = new HashSet<string>(StringComparer.Ordinal); string next; while (id != null && incoming.TryGetValue(id, out next) && seen.Add(id)) id = next; return id; }
             var domains = new Dictionary<string, MultiClockDomain>(StringComparer.Ordinal); var keys = new HashSet<string>(StringComparer.Ordinal);
+            var sources = model.Sources.ToDictionary(f => f.Path, StringComparer.Ordinal);
             var roots = new HashSet<string>(StringComparer.Ordinal); var stages = new HashSet<string>(StringComparer.Ordinal);
             bool Endpoint(string id, MultiClockDomain d, IrStorageKind kind)
             { IrStorage cell; return id != null && storage.TryGetValue(id, out cell) && cell.Instance == d.Instance && cell.Kind == kind && cell.Type.Equals(IrType.Logic); }
@@ -37,7 +50,8 @@ namespace CSharpHDL.Model
                     d.Id != IrIdentity.Element("clock-domain", d.Instance, d.Key) || !keys.Add(d.Instance + "/" + d.Key) || domains.ContainsKey(d.Id))
                 { Error("InvalidClockDomain", "Domain identity/key must be unique in its actual instance.", d); continue; }
                 domains.Add(d.Id, d);
-                IrSourceFile file = d.Source == null ? null : model.Sources.FirstOrDefault(f => f.Path == d.Source.Path);
+                IrSourceFile file = null;
+                if (d.Source?.Path != null) sources.TryGetValue(d.Source.Path, out file);
                 if (file == null || file.Hash != d.Source.Hash || d.Source.Start < 0 || d.Source.Length <= 0 || (long)d.Source.Start + d.Source.Length > file.Utf16Length || string.IsNullOrEmpty(d.Source.Declaration))
                     Error("InvalidClockDomainSource", "Domain must retain a real current source span.", d);
                 if (!Endpoint(d.ClockId, d, IrStorageKind.Input) || !Endpoint(d.ResetRequestId, d, IrStorageKind.Input) ||
@@ -54,7 +68,8 @@ namespace CSharpHDL.Model
                 if (d.ReleaseRegisters.Count != 2 && d.ReleaseRegisters.Count != 3) Error("InvalidResetRelease", "Only two or three explicit release stages are supported.", d);
                 foreach (var id in d.ReleaseRegisters) if (!Endpoint(id, d, IrStorageKind.Register) || !stages.Add(id)) Error("InvalidResetRelease", "Release stages must be unique local Logic4 registers.", d);
             }
-            if (roots.Count < 1 || roots.Count > 2) Error("UnsupportedClockDomain", "M30 admits one or two independent explicit roots.");
+            int maximum = allowCombinational ? MultiClockMetadata.MaximumResolvedRoots : 2;
+            if (roots.Count < 1 || roots.Count > maximum) Error("UnsupportedClockDomain", "The model requires independent explicit roots within its profile limit.");
             var bindings = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var binding in metadata.ProcessDomains)
             {
@@ -67,9 +82,10 @@ namespace CSharpHDL.Model
             foreach (var p in model.Processes.Where(p => p.Kind == IrProcessKind.Clocked)) if (!bindings.ContainsKey(p.Id)) Error("InvalidProcessDomain", "Clocked process lacks its domain binding.", p);
             IEnumerable<IrStatement> Statements(IEnumerable<IrStatement> rows) => rows.SelectMany(s => new[] { s }.Concat(Statements(s.WhenTrue)).Concat(Statements(s.WhenFalse)));
             var writers = model.Processes.SelectMany(p => Statements(p.Body).Where(s => s.Kind == IrStatementKind.Next).Select(s => new { s.Target, Process = p.Id })).GroupBy(s => s.Target, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(v => v.Process).Distinct(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
+            var ownedDomains = new HashSet<string>(bindings.Values, StringComparer.Ordinal);
             foreach (var d in domains.Values)
             {
-                if (!bindings.Values.Contains(d.Id, StringComparer.Ordinal)) Error("InvalidClockDomain", "Declared domain has no clocked process owner.", d);
+                if (!ownedDomains.Contains(d.Id)) Error("InvalidClockDomain", "Declared domain has no clocked process owner.", d);
                 foreach (var stage in d.ReleaseRegisters)
                 { string[] owner; string domain; if (!writers.TryGetValue(stage, out owner) || owner.Length != 1 || !bindings.TryGetValue(owner[0], out domain) || domain != d.Id) Error("InvalidResetRelease", "Release register must be written by this domain's clocked process.", d); }
             }

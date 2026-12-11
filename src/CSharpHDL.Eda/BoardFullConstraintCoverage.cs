@@ -18,9 +18,13 @@ public static class BoardFullConstraintCoverage
 {
     public const string ManifestVersion = "chdl.eda.r1-full-constraint-manifest.v1";
     public const string CertificateVersion = "chdl.eda.r1-full-constraint-coverage.v1";
+    public const string LargeManifestVersion = "chdl.eda.r1-full-constraint-manifest.v2";
+    public const string LargeCertificateVersion = "chdl.eda.r1-full-constraint-coverage.v2";
     public const int MaxManifestBytes = 16 * 1024 * 1024;
     private static readonly UTF8Encoding StrictUtf8=new(false,true);
     private static readonly string[] KnownChecks = ["setup", "hold", "clockUncertainty", "ioMinMax", "observationApplicability", "controlSetupHold", "staticDataApplicability"];
+    internal static string ManifestFor(Envelope envelope) => envelope.Large ? LargeManifestVersion : ManifestVersion;
+    private static string CertificateFor(Envelope envelope) => envelope.Large ? LargeCertificateVersion : CertificateVersion;
 
     /// <summary>Inventory identity can be retained before a candidate supplies classification/selectors.</summary>
     public static string InventoryIdentity(EdaDocument model) => CanonicalJson.Hash(Inventory(model));
@@ -36,32 +40,35 @@ public static class BoardFullConstraintCoverage
         { throw Error("CoverageShape", "/", "Malformed, excessive or unsupported constraint manifest."); }
     }
 
-    private static EdaDocument CertifyCore(Ecp5TimingInput input, Ecp5TimingExpected timingExpected,
-        string manifestJson, Ecp5CoverageExpected expected,CancellationToken cancellationToken=default)
+    internal static EdaDocument CertifyCore(Ecp5TimingInput input, Ecp5TimingExpected timingExpected,
+        string manifestJson, Ecp5CoverageExpected expected, CancellationToken cancellationToken, EdaDocument? admitted = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (manifestJson is null || manifestJson.Length > MaxManifestBytes || StrictUtf8.GetByteCount(manifestJson) > MaxManifestBytes)
+        var envelope = ForInput(input.Version);
+        if (manifestJson is null || manifestJson.Length > envelope.CoverageBytes || StrictUtf8.GetByteCount(manifestJson) > envelope.CoverageBytes)
             throw Error("CoverageLimit", "/manifest", "Bounded UTF-8 constraint manifest required.");
         foreach (string h in new[] { expected.ManifestHash, expected.InventoryHash, expected.RequirementsHash }) CheckHash(h, "/expected");
-        if (HashText(manifestJson) != expected.ManifestHash) throw Error("CoverageStaleInput", "/manifest", "Candidate manifest differs from the independently retained original.");
+        if (Ecp5PhysicalTimingWire.HashText(manifestJson, cancellationToken) != expected.ManifestHash)
+            throw Error("CoverageStaleInput", "/manifest", "Candidate manifest differs from the independently retained original.");
         // Rebuild from exact native bytes/context; never accept a candidate's endpoint inventory or slack as the source of truth.
-        var model = BoardFullRoutedTiming.Build(input, timingExpected,cancellationToken);
-        var m = CanonicalJson.Parse(manifestJson, MaxManifestBytes);
+        var model = admitted ?? BoardFullRoutedTiming.Build(input, timingExpected, cancellationToken);
+        var m = CanonicalJson.Parse(StrictUtf8.GetBytes(manifestJson), envelope.CoverageBytes, cancellationToken);
         Keys(m, "schema", "contextHash", "inventory", "clocks", "assumptions", "requirements", "selectors", "supportedChecks", "reportedSlack");
-        if (Text(m, "schema") != ManifestVersion) throw Error("CoverageVersion", "/schema", "Separate ECP5 full-reference constraints v2 required.");
+        if (Text(m, "schema") != ManifestFor(envelope)) throw Error("CoverageVersion", "/schema", "The manifest must match its registered R1 timing envelope.");
         if (Text(m, "contextHash") != timingExpected.ContextHash) throw Error("CoverageContext", "/contextHash", "Original source/model/goal/tool/database/stage/binding context differs.");
         var actualInventory = Inventory(model);
         string inventoryHash = CanonicalJson.Hash(actualInventory);
-        if (inventoryHash != expected.InventoryHash || CanonicalJson.Canonical(actualInventory) != CanonicalJson.Canonical(m.GetProperty("inventory")))
+        if (inventoryHash != expected.InventoryHash || !JsonElement.DeepEquals(actualInventory, m.GetProperty("inventory")))
             throw Error("CoverageInventory", "/inventory", "Every actual endpoint, launch, check and clock sink must match the independent inventory exactly.");
-        var requirementRows = Array(m, "requirements", 8192);
+        var requirementRows = Array(m, "requirements", envelope.Endpoints);
         if (CanonicalJson.Hash(m.GetProperty("requirements")) != expected.RequirementsHash || input.Context.ConstraintsHash != expected.RequirementsHash)
             throw Error("CoverageChangedGoal", "/requirements", "Removed, weakened or replaced requirements cannot satisfy the original constraint goal.");
         var requirements = Index(requirementRows, "objectId", "/requirements");
         Unique(requirementRows.Select(r => Text(r, "id")), "/requirements/id");
-        var selectors = Index(Array(m, "selectors", 8192), "id", "/selectors");
+        var selectors = Index(Array(m, "selectors", envelope.Endpoints), "id", "/selectors");
         var inventory = model.Data.GetProperty("inventory");
-        var endpoints = Index(Array(inventory, "endpoints", 8192), "id", "/actual/endpoints");
+        var endpoints = Index(Array(inventory, "endpoints", envelope.Endpoints), "id", "/actual/endpoints");
+        var staticProofs = Index(Array(inventory, "staticData", envelope.Cells), "id", "/actual/staticData");
         if (!requirements.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(endpoints.Keys))
             throw Error("CoverageRequirementSet", "/requirements", "All and only actual relevant objects require independent classifications.");
         var caps = Array(m, "supportedChecks", 16).Select(x => x.GetString()!).ToArray(); Unique(caps, "/supportedChecks");
@@ -116,7 +123,7 @@ public static class BoardFullConstraintCoverage
             else if(role=="RegisterData"&&Text(endpoint.Value,"disposition")=="ProvenConstantNotApplicable")
             {
                 Require("staticDataApplicability");
-                var proof=Array(inventory,"staticData",MaxCells).Single(p=>Text(p,"id")==id);
+                var proof=staticProofs[id];
                 string rationale=CanonicalJson.Hash(proof);
                 if(Text(r,"disposition")!="NotApplicable"||Nullable(r,"clockId")!=wantedClock.Id||Nullable(r,"minPs") is not null||Nullable(r,"maxPs") is not null||Nullable(r,"rationaleHash")!=rationale||Nullable(endpoint.Value,"rationaleHash")!=rationale)
                     throw Error("CoverageStaticData",at,"Exact rebuilt direct-native-constant proof is required; dynamic paths cannot be excepted.");
@@ -142,11 +149,11 @@ public static class BoardFullConstraintCoverage
         if (!usedAssumptions.SetEquals(assumptions.Keys)) throw Error("CoverageAssumption", "/assumptions", "Named assumptions must exactly match applicable clock/observation obligations.");
         var supplied = m.GetProperty("reportedSlack"); Keys(supplied, "setupPs", "holdPs");
         foreach (string key in new[] { "setupPs", "holdPs" }) if (Nullable(supplied, key) is string value) Number(value, true);
-        var bounds = Array(model.Data, "bounds", 8192);
+        var bounds = Array(model.Data, "bounds", envelope.Endpoints);
         bool timingFailed = bounds.Any(b => Number(Text(b, "setupSlackPs"), true) < 0 || Number(Text(b, "holdSlackPs"), true) < 0);
         cancellationToken.ThrowIfCancellationRequested();return Create(new
         {
-            schema = CertificateVersion, coverageComplete = true, modeledTimingStatus = timingFailed ? "Failed" : "ConditionalPass",
+            schema = CertificateFor(envelope), coverageComplete = true, modeledTimingStatus = timingFailed ? "Failed" : "ConditionalPass",
             context = model.Data.GetProperty("context"), contextHash = timingExpected.ContextHash, routedModelHash = model.Identity,
             manifestHash = expected.ManifestHash, inventoryHash, originalRequirementsHash = expected.RequirementsHash,
             actualInventory, clocks, assumptions = m.GetProperty("assumptions"), requirements = m.GetProperty("requirements"), selectors = m.GetProperty("selectors"),
@@ -155,29 +162,29 @@ public static class BoardFullConstraintCoverage
             modeledBounds = model.Data.GetProperty("bounds"), suppliedSlackIgnored = true,
             qualified = false, startAllowed = false, programmingAuthority = false, toolLaunches = 0,
             limitations = new[] { "exact-current-routed-stage-only", "physical-clock-electrical-characterization-unverified", "mapped-parent-function-qualified-separately", "adapter-execution-admission-separate" }
-        });
+        }, envelope, cancellationToken);
     }
 
-    private static JsonElement Inventory(EdaDocument model)
+    internal static JsonElement Inventory(EdaDocument model)
     {
-        if (model.Schema != ModelVersion) throw Error("CoverageModel", "/model", "Exact source-bound routed timing model required.");
+        var envelope = ForModel(model.Schema);
         var i = model.Data.GetProperty("inventory"); var c = model.Data.GetProperty("context").GetProperty("context");
-        var starts = Array(i, "registers", MaxCells).Select(r => Text(r, "output")).Concat(
+        var starts = Array(i, "registers", envelope.Cells).Select(r => Text(r, "output")).Concat(
             Array(c, "ports", 32).OrderBy(p => Text(p, "name"), StringComparer.Ordinal).Select((p,n) => (p,n)).Where(x => Text(x.p,"role")=="SyncDataInput").Select(x=>"p"+x.n)).Order(StringComparer.Ordinal).ToArray();
         return CanonicalJson.Parse(BoardEdaJson.Serialize(new
         {
-            endpoints = Array(i, "endpoints", 8192).Select(e => new { id = Text(e, "id"), role = Text(e, "role") }).OrderBy(e => e.id, StringComparer.Ordinal),
-            startpoints = starts, clockSinks = Array(i, "registers", MaxCells).Select(r => Text(r, "clock")).Order(StringComparer.Ordinal),
-            checks = Array(i, "checks", MaxGraphItems).Select(k => new { signal = Text(k,"signal"), clock = Text(k,"clock"),role=Text(k,"role") }).OrderBy(k => k.signal,StringComparer.Ordinal),
-            controls=Array(i,"controls",MaxGraphItems).OrderBy(k=>Text(k,"id"),StringComparer.Ordinal),
-            staticData=Array(i,"staticData",MaxCells).OrderBy(k=>Text(k,"id"),StringComparer.Ordinal)
-        },MaxManifestBytes), MaxManifestBytes);
+            endpoints = Array(i, "endpoints", envelope.Endpoints).Select(e => new { id = Text(e, "id"), role = Text(e, "role") }).OrderBy(e => e.id, StringComparer.Ordinal),
+            startpoints = starts, clockSinks = Array(i, "registers", envelope.Cells).Select(r => Text(r, "clock")).Order(StringComparer.Ordinal),
+            checks = Array(i, "checks", envelope.GraphItems).Select(k => new { signal = Text(k,"signal"), clock = Text(k,"clock"),role=Text(k,"role") }).OrderBy(k => k.signal,StringComparer.Ordinal),
+            controls=Array(i,"controls",envelope.GraphItems).OrderBy(k=>Text(k,"id"),StringComparer.Ordinal),
+            staticData=Array(i,"staticData",envelope.Cells).OrderBy(k=>Text(k,"id"),StringComparer.Ordinal)
+        },envelope.CoverageBytes), envelope.CoverageBytes);
     }
 
     public static void ValidateForInputs(EdaDocument certificate, Ecp5TimingInput input, Ecp5TimingExpected timingExpected,
         string manifestJson, Ecp5CoverageExpected expected,CancellationToken cancellationToken=default)
     {
-        if (certificate.Schema != CertificateVersion || certificate.Identity != Certify(input, timingExpected, manifestJson, expected,cancellationToken).Identity)
+        if (certificate.Schema != CertificateFor(ForInput(input.Version)) || certificate.Identity != Certify(input, timingExpected, manifestJson, expected,cancellationToken).Identity)
             throw Error("CoverageCertificateContext", "/", "Certificate differs from repeated complete validation of the original inputs and goal.");
     }
 
@@ -186,10 +193,13 @@ public static class BoardFullConstraintCoverage
     {
         try
         {
-            if(json is null||json.Length>MaxManifestBytes||StrictUtf8.GetByteCount(json)>MaxManifestBytes)throw Error("CoverageLimit","/","R1 raw certificate exceeds16MiB.");
-            var root=CanonicalJson.Parse(json,MaxManifestBytes);
-            _=BoardEdaJson.Canonical(root,MaxManifestBytes);
-            Keys(root.GetProperty("recordIntegrity"),"algorithm","payloadHash"); CanonicalJson.VerifyIntegrity(root);
+            var envelope = ForInput(input.Version);
+            if(json is null||json.Length>envelope.CoverageBytes||StrictUtf8.GetByteCount(json)>envelope.CoverageBytes)
+                throw Error("CoverageLimit","/","R1 raw certificate exceeds its bound.");
+            var root=CanonicalJson.Parse(StrictUtf8.GetBytes(json),envelope.CoverageBytes,cancellationToken);
+            if (CanonicalJson.CountCanonicalUtf8(root, cancellationToken) > envelope.CoverageBytes)
+                throw Error("CoverageLimit", "/", "R1 canonical certificate exceeds its bound.");
+            Keys(root.GetProperty("recordIntegrity"),"algorithm","payloadHash"); CanonicalJson.VerifyIntegrity(root,cancellationToken);
             var result=new EdaDocument(root); ValidateForInputs(result,input,timingExpected,manifestJson,expected,cancellationToken);return result;
         }
         catch (BoardFullCoverageException e) when(e.Code=="CoverageShape")
@@ -198,8 +208,9 @@ public static class BoardFullConstraintCoverage
         {throw Error("CoverageCertificateShape","/","Bounded integrity-valid certificate required.");}
     }
 
-    private static EdaDocument Create(object value)
+    private static EdaDocument Create(object value, Envelope envelope, CancellationToken token)
     {
+        if (envelope.Large) return new EdaDocument(Ecp5PhysicalTimingWire.SealLarge(value, envelope.CoverageBytes, token));
         var payload = CanonicalJson.Parse(BoardEdaJson.Serialize(value,MaxManifestBytes-200), MaxManifestBytes - 200);
         return new EdaDocument(BoardEdaJson.Seal(payload,MaxManifestBytes));
     }

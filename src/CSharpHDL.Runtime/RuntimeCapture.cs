@@ -7,6 +7,7 @@ internal sealed class RuntimeCapture
     private readonly List<RuntimeObservation> observations = [];
     private readonly RuntimeBinding[]? selected;
     private long retainedBits;
+    private int firstOrdinal;
     internal RuntimeCapture(LoadedModel plan) => this.plan = plan;
     internal RuntimeCapture(LoadedModel plan, IEnumerable<string> selectedSignals) : this(plan)
     {
@@ -18,6 +19,7 @@ internal sealed class RuntimeCapture
     internal IReadOnlyList<RuntimeRegisterActivation> RegisterActivations { get; set; } = Array.Empty<RuntimeRegisterActivation>();
     internal IReadOnlyList<RuntimeObservation> Observations => Array.AsReadOnly(observations.ToArray());
     internal int Count => observations.Count;
+    internal int NextOrdinal => checked(firstOrdinal + Count);
     internal RuntimeObservation? Last => observations.Count == 0 ? null : observations[^1];
     internal IReadOnlyList<RuntimeObservation> Since(int index) => Array.AsReadOnly(observations.Skip(index).ToArray());
     internal IReadOnlyList<RuntimeObservation> CompleteSince(int index, RuntimeWork work, CancellationToken token)
@@ -35,19 +37,24 @@ internal sealed class RuntimeCapture
             if (observations[i].IsComplete) observations[i] = observations[i].WithCompletion(false);
     }
     internal void Clear() { observations.Clear(); retainedBits = 0; ActiveDomainIds = Array.Empty<string>(); RegisterActivations = Array.Empty<RuntimeRegisterActivation>(); }
+    internal void RetireEpisode()
+    {
+        firstOrdinal=NextOrdinal;
+        Clear();
+    }
     internal void RemoveSince(int index)
     {
         for (int i = index; i < observations.Count; i++)
         {
             foreach (var sample in observations[i].Samples) retainedBits -= sample.Value.Type.Width;
-            retainedBits -= observations[i].BoundarySamples.Sum(sample => sample.StoredBits);
+            retainedBits -= observations[i].BoundaryPayloadBits;
         }
         observations.RemoveRange(index, observations.Count - index);
     }
     internal void RemoveUnpublishedSuccess(int startIndex)
     {
         if (observations.Count <= startIndex || observations[^1].Phase is not (RuntimePhase.Settled or RuntimePhase.StartupSettled)) return;
-        retainedBits -= observations[^1].Samples.Sum(s => (long)s.Value.Type.Width) + observations[^1].BoundarySamples.Sum(sample => sample.StoredBits);
+        retainedBits -= observations[^1].Samples.Sum(s => (long)s.Value.Type.Width) + observations[^1].BoundaryPayloadBits;
         observations.RemoveAt(observations.Count - 1);
     }
 
@@ -128,7 +135,9 @@ internal sealed class RuntimeCapture
             samples.Add(new RuntimeSample(binding.Storage, bank.Read(binding.Storage.Id)));
         }
         work.Charge(ActiveDomainIds.Count + RegisterActivations.Count, token);
-        var observation = new RuntimeObservation(plan.ModelId, plan.ContentHash, time, delta, phase, samples, plan.Limits, plan.Identity, isComplete: false, activeDomainIds: ActiveDomainIds, boundarySamples: work.Sustained ? null : bank.BoundarySamples.Values, observationOrdinal: Count, registerActivations: RegisterActivations);
+        if (firstOrdinal>int.MaxValue-1-Count)
+            throw new RuntimeException(RuntimeFailure.ResourceLimit, "Observation ordinal budget exhausted.");
+        var observation = new RuntimeObservation(plan.ModelId, plan.ContentHash, time, delta, phase, samples, plan.Limits, plan.Identity, isComplete: false, activeDomainIds: ActiveDomainIds, boundarySamples: work.Sustained ? null : bank.BoundarySamples.Values, observationOrdinal: NextOrdinal, registerActivations: RegisterActivations);
         work.Charge(1, token);
         if (selected is not { Length: 0 })
         { observations.Add(observation); retainedBits += bits; }
@@ -137,9 +146,8 @@ internal sealed class RuntimeCapture
 
     private void ChargeBoundaries(RuntimeStorage bank, long scalarBits, long retained, RuntimeWork work, CancellationToken token)
     {
-        long records = 0;
-        foreach (var sample in bank.BoundarySamples.Values) { work.Charge(sample.Records + sample.StoredBits, token); records += sample.Records; }
-        if (records > plan.Limits.MaxModelElements || bank.BoundaryBits > plan.Limits.MaxObservationBits - retained - scalarBits)
+        work.Charge(bank.BoundaryRecords + bank.BoundaryBits, token);
+        if (bank.BoundaryRecords > plan.Limits.MaxModelElements || bank.BoundaryBits > plan.Limits.MaxObservationBits - retained - scalarBits)
             throw new RuntimeException(RuntimeFailure.ResourceLimit, "Complete boundary receipt/context capture exceeds its record or payload budget.");
     }
 }

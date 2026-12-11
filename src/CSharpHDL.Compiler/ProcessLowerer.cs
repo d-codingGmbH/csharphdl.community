@@ -127,19 +127,24 @@ namespace CSharpHDL.Compiler
                             int depth = model.Instances.Max(i => i.Instance.Count(c => c == '/') + 1);
                             int maxDepth = Math.Min(configuration.MaxDepth, Math.Max(32, depth));
                             int arrayElements = catalog.Evaluations.Sum(e => e.Indices.Count);
+                            var memory = design.MemoryMetadata ?? new MemoryModelMetadata();
                             model = NativeProfiles.CatalogDeclaredModel(model,
                                 NativeProfileBuilder.WidthBindings(design),
                                 new StructuredLimits(maxInstances: maxInstances, maxHierarchyDepth: maxDepth,
                                     maxArrayLength: Math.Max(256, arrayElements), maxExpansionWork: 1000000,
-                                    maxCanonicalCharacters: 67108864, maxRuntimeWork: 1000000000),
-                                typeBindings, cancellationToken, constants, catalog, design.MemoryMetadata ?? new MemoryModelMetadata());
+                                    maxCanonicalCharacters: 67108864, maxRuntimeWork: 1000000000,
+                                    maxStoredBits: memory.Limits.UsesLargeNativeAggregate ? MemoryLimits.MaximumNativeStoredBits : 4194304),
+                                typeBindings, cancellationToken, constants, catalog, memory);
                             model = NativeProfileBuilder.Complete(model, design, configuration.RegisterPlan, configuration, cancellationToken);
                         }
                         if (findings.Count == 0 && !configuration.IsM17)
                         {
                             var widths = design.Widths.Select(w => new StructuredWidthBinding(w.Instance, w.ParameterKey, w.Width, w.ArgumentDeclaration, w.Source,
                                 w.DependencyDeclarations.Select(key => StructuredIdentity.Binding(model.Root, key)).OrderBy(id => id, StringComparer.Ordinal)));
-                            var limits = new StructuredLimits(maxInstances: configuration.UsesClockDomains ? Math.Min(64, configuration.MaxInstances) : configuration.MaxInstances,
+                            int maxInstances = configuration.UsesClockDomains
+                                ? Math.Min(configuration.MaxInstances, configuration.IsM31 ? Math.Max(64, model.Instances.Count) : 64)
+                                : configuration.MaxInstances;
+                            var limits = new StructuredLimits(maxInstances: maxInstances,
                                 maxHierarchyDepth: configuration.MaxDepth, maxExpansionWork: configuration.UsesClockDomains ? 1000000 : 100000,
                                 maxRuntimeWork: configuration.UsesClockDomains ? 1000000000 : 10000000);
                             model = configuration.IsM31
@@ -279,15 +284,13 @@ namespace CSharpHDL.Compiler
         internal BodyBinding(CSharpCompilation compilation, ElaboratedDesign design, ElaboratedProcess process, ElaborationOptions options, CancellationToken token)
         {
             this.design = design; this.process = process; this.token = token; this.options = options; api = ApiSymbols.Create(compilation, options.Profile); values = new ExpressionBinding(compilation, design, process, options, token);
-            if (options.IsM17)
-            {
-                var tree = compilation.SyntaxTrees.Single(t => ExpressionBinding.Path(t.FilePath, options.SourceRoot) == process.Body.Path);
-                var body = tree.GetRoot(token).FindNode(new Microsoft.CodeAnalysis.Text.TextSpan(process.Body.Start, process.Body.Length), getInnermostNodeForTie: true);
-                values.RecordConstantReferences(compilation.GetSemanticModel(tree).GetOperation(body, token));
-            }
         }
 
-        internal IReadOnlyList<IrStatement> Build(IOperation body) => Sequence(Snapshot(Flatten(body)), "body", 0);
+        internal IReadOnlyList<IrStatement> Build(IOperation body)
+        {
+            if (options.IsM17 && process.Locals.Count != 0) values.RecordConstantReferences(body);
+            return Sequence(Snapshot(Flatten(body)), "body", 0);
+        }
         private IReadOnlyList<IOperation> Snapshot(IEnumerable<IOperation> operations)
         {
             if (!options.UsesM15Core) return operations.ToArray();

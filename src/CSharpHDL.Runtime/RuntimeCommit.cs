@@ -62,9 +62,12 @@ public sealed partial class RuntimeStorage
             if (!IrProfile.IsM31(Model.Model.Profile)) throw Invalid("UnsupportedBoundaryProfile", "Legacy waves cannot publish boundary receipts.");
             var merged = new Dictionary<string, RuntimeBoundarySample>(StringComparer.Ordinal);
             foreach (var existing in BoundarySamples) { work.Charge(1, token); merged.Add(existing.Key, existing.Value); }
+            HashSet<RuntimeBoundaryContext>? contexts = null;
             foreach (var sample in wave.BoundarySamples.Values)
             {
-                work.Charge(sample.Records, token); Reserve(sample.StoredBits);
+                bool includeContext = !sample.SharesContext || (contexts ??= []).Add(sample.Context);
+                work.Charge(includeContext ? sample.Records : sample.ReceiptRecords, token);
+                Reserve(includeContext ? sample.StoredBits : sample.ReceiptBits);
                 if (!sample.Result.IsSuccess || sample.Result.Value is null || sample.ModelId != Model.ModelId || sample.ContentHash != Model.ContentHash ||
                     !owners.Contains(sample.ProcessId) || !Model.BoundaryBindings.TryGetValue(sample.ExpressionId, out var boundary) ||
                     boundary.Name != sample.Name || boundary.Mode != sample.Result.Mode || boundary.Xmap != sample.Result.Xmap ||
@@ -73,7 +76,8 @@ public sealed partial class RuntimeStorage
                     throw Invalid("BoundaryPublicationIdentity", "Boundary receipt must be a successful evaluation of this selected process's verified source call.");
                 merged[sample.ExpressionId] = sample;
             }
-            if (merged.Count > 128) throw new RuntimeException(RuntimeFailure.ResourceLimit, "Committed boundary receipt count exceeds128.");
+            int maxBoundaries = Model.Identity.MaxBoundarySamples;
+            if (merged.Count > maxBoundaries) throw new RuntimeException(RuntimeFailure.ResourceLimit, $"Committed boundary receipt count exceeds {maxBoundaries}.");
             nextBoundaries = new System.Collections.ObjectModel.ReadOnlyDictionary<string, RuntimeBoundarySample>(merged);
         }
         if (memory is not null)

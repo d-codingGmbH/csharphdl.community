@@ -27,7 +27,8 @@ public sealed partial class WorkflowCatalog : IAsyncDisposable
     private int generation;
     private bool retired, disposed;
     private BuildPlan? buildPlan;
-    private sealed record BuildPlan(BoardBundle Bundle, string CommonIdentity, JsonElement Common, string PlanIdentity, string ToolIdentity, string ToolRoots);
+    private sealed record BuildPlan(BoardBundle Bundle, string CommonIdentity, string PlanIdentity, string ToolIdentity, string ToolRoots,
+        int RouteProcessMilliseconds, string OptionIdentity, string ConstraintIdentity);
 
     public WorkflowCatalog(WorkflowOptions trusted)
     {
@@ -74,8 +75,11 @@ public sealed partial class WorkflowCatalog : IAsyncDisposable
                             readiness = !QualifiedHost ? "R1HostUnqualified" : options.ToolRegistrationPath == null ? "ToolRegistrationRequired" : "RegistrationAndFullExecutionRequired",
                             synthesisOnlyIsSuccess = false, programming = "NotEvaluated", deviceActions = 0 },
                         limits = new { requestBytes = 65536, replyBytes = 262144, sourceFiles = 10, sourceBytes = 65536,
-                            evaluations = 16, activeJobs = 1, retainedJobs = 4, ownerStarts = 64, buildAttempts = 1,
-                            artifactChunkBytes = 65536, wholeBuildSeconds = 1200, ownedBuildBytes = 536870912 } };
+                            evaluations = 16, activeJobs = 1, retainedJobs = RetainedJobLimit, requestReceipts = RequestReceiptLimit,
+                            ownerStoreBytes = StoreLimit, automaticRetries = 0, artifactChunkBytes = 65536, wholeBuildSeconds = 1200,
+                            ownedBuildBytes = 536870912 },
+                        usage = new { retainedJobs = jobs.Values.Count(job => job.State != "Released"), requestReceipts = keys.Count,
+                            ownedBytes = jobs.Values.Any(job => !job.Task.IsCompleted) ? (long?)null : MeasureOwner() } };
                 }
                 else if (operation == "m29.evaluate")
                 {
@@ -141,32 +145,70 @@ public sealed partial class WorkflowCatalog : IAsyncDisposable
                                 return new { manifestIdentity = CanonicalJson.Hash(manifest), manifest };
                             }); break;
                         case "m29.build.plan":
-                            Closed(parameters); NoActiveJob(); var tools = RegisterTools(cancellation); var bundle = project.PlanBoard(cancellation);
+                            Need(parameters.ValueKind == JsonValueKind.Object, "RequestShape");
+                            int routeProcessMilliseconds = BoardEdaPlan.DefaultRouteProcessMilliseconds;
+                            if (parameters.TryGetProperty("routeProcessMilliseconds", out var routeBudget))
+                            {
+                                Closed(parameters, "routeProcessMilliseconds");
+                                Need(routeBudget.ValueKind == JsonValueKind.Number && routeBudget.TryGetInt32(out routeProcessMilliseconds) &&
+                                    routeProcessMilliseconds is >= BoardEdaPlan.MinimumRouteProcessMilliseconds and <= BoardEdaPlan.DefaultRouteProcessMilliseconds,
+                                    "RouteProcessBudget");
+                            }
+                            else Closed(parameters);
+                            NoActiveJob(); var tools = RegisterTools(cancellation); var bundle = project.PlanBoard(cancellation);
+                            var passive = CanonicalJson.Parse(bundle.PlanJson, 65536);
+                            var constraints = new { target = passive.GetProperty("target"), constraints = passive.GetProperty("constraints"),
+                                files = passive.GetProperty("files").EnumerateArray().Where(file =>
+                                    file.GetProperty("path").GetString() is "board/pins.lpf" or "board/clock.sdc").ToArray() };
+                            string constraintIdentity = Identity(constraints);
+                            var buildOptions = new { candidate = 1, seed = 1, routeProcessMilliseconds, maximumAttempts = 1, automaticRetries = 0 };
+                            string optionIdentity = Identity(buildOptions);
                             var common = JsonSerializer.SerializeToElement(new { schema = "chdl.services.m29.build-manifest.v1",
                                 scenario = "m29-r1-edit-to-timing-gated-bitstream-v2", sourceIdentity = project.CommonSourceIdentity,
                                 source = project.CommonSource, boardPlanSha256 = bundle.PlanSha256,
                                 toolProfile = tools.Profile, toolProfileIdentity = tools.Identity,
                                 stages = new[] { "functional-native-and-two-hdl", "binary-functional", "synthesis-mapping", "route", "complete-timing", "gated-bitstream" },
-                                candidate = 1, seed = 1, maximumAttempts = 1, automaticRetries = 0,
+                                candidate = 1, seed = 1, maximumAttempts = 1, automaticRetries = 0, buildOptions, optionIdentity, constraints, constraintIdentity,
                                 buildSeconds = 1200, ownedBuildBytes = 536870912, programming = "NotEvaluated", deviceActions = 0 });
                             string commonId = CanonicalJson.Hash(common);
                             var binding = new { schema = "chdl.services.m29.build-binding.v1", ownerId, contextId, generation, commonManifestIdentity = commonId };
-                            string planId = Identity(binding); buildPlan = new(bundle, commonId, common, planId, tools.Identity, tools.Roots);
+                            string planId = Identity(binding); buildPlan = new(bundle, commonId, planId, tools.Identity, tools.Roots,
+                                routeProcessMilliseconds, optionIdentity, constraintIdentity);
                             data = new { commonManifestIdentity = commonId, commonManifest = common, planIdentity = planId, binding }; break;
                         case "m29.build.start":
                             Closed(parameters, "planIdentity", "commonManifestIdentity", "idempotencyKey");
-                            Need(buildPlan != null && parameters.GetProperty("planIdentity").GetString() == buildPlan.PlanIdentity &&
-                                parameters.GetProperty("commonManifestIdentity").GetString() == buildPlan.CommonIdentity, "BuildManifestMismatch");
+                            string key = Id(parameters.GetProperty("idempotencyKey"));
+                            string requestedPlan = Id(parameters.GetProperty("planIdentity")), requestedManifest = Id(parameters.GetProperty("commonManifestIdentity"));
+                            string intent = Identity(new { planIdentity = requestedPlan, commonManifestIdentity = requestedManifest });
+                            if (Replay("build", key, intent, project) is { } replay) { data = replay; break; }
+                            Need(buildPlan != null && requestedPlan == buildPlan.PlanIdentity && requestedManifest == buildPlan.CommonIdentity, "BuildManifestMismatch");
                             var selected = buildPlan!; var freshTools = RegisterTools(cancellation);
                             Need(freshTools.Identity == selected.ToolIdentity, "BuildToolChanged");
-                            data = Start("build", Id(parameters.GetProperty("idempotencyKey")), selected.PlanIdentity, project, async (job, token) =>
+                            data = Start("build", key, intent, project, async (job, token) =>
                             {
-                                var result = await project.BuildAsync(selected.Bundle.PlanJson, selected.Bundle.PlanSha256, selected.ToolRoots, Path.Combine(job.Root, "build"), token).ConfigureAwait(false);
-                                job.Stopped = result.Eda.Stages.All(s => s.TerminationConfirmed);
-                                Need(job.Stopped, "StopUnconfirmed"); Need(result.Success, result.Eda.Code);
-                                return new { status = "R1BuildVerified", commonManifestIdentity = selected.CommonIdentity,
-                                    planIdentity = selected.PlanIdentity, report = "build/build-report.json", programming = "NotEvaluated", deviceActions = 0 };
-                            }); break;
+                                var result = await project.BuildAsync(selected.Bundle.PlanJson, selected.Bundle.PlanSha256, selected.ToolRoots,
+                                    Path.Combine(job.Root, "build"), selected.RouteProcessMilliseconds, token).ConfigureAwait(false);
+                                using var report = JsonDocument.Parse(result.ReportJson);
+                                bool confirmed = report.RootElement.GetProperty("eda").GetProperty("terminationConfirmed").GetBoolean();
+                                bool success = confirmed && result.Success;
+                                string resultCode = success ? "R1BuildVerified" : result.Eda.Code == "R1BuildVerified" ? "R1OwnedResultNotCurrent" : result.Eda.Code;
+                                var receipt = new { status = resultCode, commonManifestIdentity = selected.CommonIdentity,
+                                    planIdentity = selected.PlanIdentity, report = "build/build-report.json",
+                                    timing = success ? "build/eda/work/reports/timing.json" : null,
+                                    bitstream = success ? "build/eda/work/build/design.bit" : null,
+                                    stages = result.Eda.Stages.Select(stage => new { stage.Stage, stage.Code, stage.ExitCode,
+                                        stage.TerminationConfirmed, stage.StdoutSha256, stage.StderrSha256,
+                                        stdout = $"build/eda/logs/{stage.Stage}.stdout.bin", stderr = $"build/eda/logs/{stage.Stage}.stderr.bin" }).ToArray(),
+                                    programming = "NotEvaluated", deviceActions = 0 };
+                                lock (gate) job.Result = receipt;
+                                Need(confirmed, "StopUnconfirmed");
+                                token.ThrowIfCancellationRequested();
+                                Need(success, resultCode);
+                                return receipt;
+                            }, new { planIdentity = selected.PlanIdentity, commonManifestIdentity = selected.CommonIdentity,
+                                optionIdentity = selected.OptionIdentity, constraintIdentity = selected.ConstraintIdentity,
+                                routeProcessMilliseconds = selected.RouteProcessMilliseconds, toolProfileIdentity = selected.ToolIdentity,
+                                boardPlanSha256 = selected.Bundle.PlanSha256, automaticRetries = 0 }); break;
                         default: throw Error("UnsupportedOperation", TraceOperationResult.Unsupported);
                     }
                 }

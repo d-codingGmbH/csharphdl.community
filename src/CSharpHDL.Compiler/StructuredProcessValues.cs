@@ -37,7 +37,8 @@ namespace CSharpHDL.Compiler
         private readonly Dictionary<string, StructuredTypeDefinition> resolvedDefinitions = new Dictionary<string, StructuredTypeDefinition>(StringComparer.Ordinal);
         private IReadOnlyList<string> baseContexts;
         private IReadOnlyList<string> baseBindings;
-        internal string LoopSuffix => LoopContexts.Count == 0 ? "" : "/iterations/" + string.Join("/", LoopContexts.Select(c => LoopKeys[c.ConstructId] + "/index/" + c.Index.Value.ToString(CultureInfo.InvariantCulture)));
+        internal string LoopSuffix => LoopContexts.Count == 0 ? "" : "/iterations/" + string.Join("/", LoopContexts.Select(c => LoopKeys[c.ConstructId] +
+            (c.Index.HasValue ? "/index/" + c.Index.Value.ToString(CultureInfo.InvariantCulture) : "/compact")));
         internal ElaboratedValueShape ValueShape(ITypeSymbol type)
         {
             if (type == null) return null;

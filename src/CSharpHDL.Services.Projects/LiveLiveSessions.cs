@@ -52,7 +52,7 @@ public sealed partial class ProjectCatalog
     private Timer? liveTimer;
     private readonly string liveOwner = Guid.NewGuid().ToString("N");
 
-    private void InitializeLive(NativeRunPlan plan)
+    private void InitializeLive(ProjectPlan plan)
     {
         if (options.Live is not { } selected) return;
         if (selected.Sustained) { InitializeSustainedLive(plan,selected); return; }
@@ -74,7 +74,7 @@ public sealed partial class ProjectCatalog
             maxObservationBits: 268435456, maxWork: 1000000000, deltaBudget: 32);
         liveModel = RuntimeLoader.Load(plan.Snapshot.Descriptor, plan.Snapshot.Sources, limits);
         Need(liveModel.ModelId == plan.Model.ModelId && liveModel.ContentHash == plan.Model.ContentHash, "LiveModel", "Live loader must retain the actual admitted model.");
-        var map = plan.Map.Data.GetProperty("signals").EnumerateArray().ToArray();
+        var map = plan.Map.GetProperty("signals").EnumerateArray().ToArray();
         JsonElement Select(JsonElement row)
         {
             string path=row.GetProperty("instancePath").GetString()!;
@@ -157,26 +157,28 @@ public sealed partial class ProjectCatalog
         signals = liveSignals.Select(s => SignalData(s, null)), processes = LiveProcesses(), build = BuildDescription(), limits = liveContext.GetProperty("limits"),
         capabilities = new[] { "m26.describe", "m26.live.open", "m26.live.step", "m26.live.state", "m26.live.status", "m26.live.heartbeat", "m26.live.cancel", "m26.live.close",
             "m26.breakpoint.add", "m26.breakpoint.list", "m26.breakpoint.remove", "m26.condition.inspect", "m26.live.continue" }
-            .Concat(buildOptions == null ? [] : new[] { "m26.build.plan", "m26.build.start", "m26.build.status", "m26.build.cancel", "m26.build.artifacts", "m26.build.release" })
+            .Concat(buildOptions == null ? [] : new[] { "m26.build.plan", "m26.build.capacity", "m26.build.start", "m26.build.status", "m26.build.cancel", "m26.build.artifacts", "m26.build.release" })
             .Concat(sustainedLive is null ? [] : new[] { "m26.live.signalPage", "m26.live.history", "m26.live.pause" }),
         cancellation = sustainedLive is null ?
             "Synchronous requests; controls stop an idle boundary. In-flight CLI cancel is not advertised. Core tokens propagate to owning operations." :
             "Bounded continue slices yield a native boundary between requests. Pause and cancel take effect at that boundary.", executionOccurred = false };
-    private object SignalData(LiveSignal selected, RuntimeValue? value)
+    private object SignalData(LiveSignal selected, RuntimeValue? value, LiveBitSlice? slice = null)
     {
         var row = selected.Map; return new { label = selected.Label, signalId = row.GetProperty("storageId").GetString(), instanceId = row.GetProperty("instanceId").GetString(),
             instancePath = row.GetProperty("instancePath").GetString(), canonicalCellId = row.GetProperty("canonicalCellId").GetString(), type = row.GetProperty("type"),
-            source = TraceSourceSpan.FromJson(row.GetProperty("source"), NativeLimits.MaximumSourceFileBytes), value = value == null ? null : Value(value) };
+            source = TraceSourceSpan.FromJson(row.GetProperty("source"), NativeLimits.MaximumSourceFileBytes), value = value == null ? null : LiveValue(value, slice) };
     }
-    private object LiveView(LiveOwned owned, RuntimeObservation? observation, string[]? selected = null, bool execution = false, int steps = 0, bool matched = false, string disposition = "State")
+    private object LiveView(LiveOwned owned, RuntimeObservation? observation, string[]? selected = null, bool execution = false, int steps = 0, bool matched = false, string disposition = "State", IReadOnlyDictionary<string,LiveBitSlice>? slices = null)
     {
+        if (selected is null) slices=DefaultLiveSlices();
         var available=selected!=null && liveCatalog!=null ? selected.Select(id=>liveCatalog[id]) : liveSignals.AsEnumerable();
         object? data = observation == null ? null : new { schema = "chdl.services.m26.live-state.v1", time = observation.Time.ToString(), phase = observation.Phase.ToString(),
             absoluteDelta = observation.Delta, episodeComplete = owned.Native.State == RuntimeSessionState.Ready, observationComplete = observation.IsComplete,
             nativeState = owned.Native.State.ToString(), modelId = observation.ModelId, contentHash = observation.ContentHash, mapIdentity = nativeMapIdentity,
             sourceGeneration = Context.Identity.SourceGeneration, clockId = actualRootClockId, domainId = liveDomain,
             signals = available.Where(s => selected == null || selected.Contains(s.Map.GetProperty("storageId").GetString()!, StringComparer.Ordinal)).Select(s =>
-                SignalData(s, observation.Samples.Single(v => v.Storage.Id == s.Map.GetProperty("storageId").GetString()).Value)).ToArray() };
+                SignalData(s, observation.Samples.Single(v => v.Storage.Id == s.Map.GetProperty("storageId").GetString()).Value,
+                    slices?.GetValueOrDefault(s.Map.GetProperty("storageId").GetString()!))).ToArray() };
         var view=new { schema = "chdl.services.m26.live-session.v1", sessionId = owned.Id, version = owned.Version.ToString(CultureInfo.InvariantCulture),
             lifecycle = owned.Terminal ?? owned.Native.State.ToString(), nativeState = owned.Native.State.ToString(), nativeTerminalState = owned.NativeTerminal,
             snapshot = data, executionOccurred = execution, steps, stopMatched = matched, disposition, pendingEvents = owned.Native.PendingEventCount,
@@ -282,14 +284,15 @@ public sealed partial class ProjectCatalog
                 return LiveView(current,ReadOwnedLive(current,cancellation),disposition:"Paused");
             }
             if (operation == "m26.live.step") Closed(parameters, "sessionId", "expectedVersion", "domainId", "clockId", "selector");
-            else { Need(operation == "m26.live.state", "UnsupportedLiveOperation", "Operation is unavailable.", TraceOperationResult.Unsupported); Closed(parameters, "sessionId", "expectedVersion", "projection", "signalIds"); }
+            else { Need(operation == "m26.live.state", "UnsupportedLiveOperation", "Operation is unavailable.", TraceOperationResult.Unsupported); ClosedLiveProjection(parameters, "sessionId", "expectedVersion", "projection", "signalIds"); }
             Need(LiveVersion(parameters) == current.Version, "StaleLiveVersion", "Live position version changed.", TraceOperationResult.Stale);
             Need(current.Terminal == null, "TerminalLiveSession", "This live session is terminal.", TraceOperationResult.Unavailable);
-            string[]? selected = null; string kind = "", phase = "", edge = ""; int? delta = null;
+            string[]? selected = null; Dictionary<string,LiveBitSlice>? slices=null; string kind = "", phase = "", edge = ""; int? delta = null;
             if (operation == "m26.live.state")
             {
                 Need(LiveText(parameters, "projection") == "native-state", "UnsupportedProjection", "Only the actual native bank is supported.", TraceOperationResult.Unsupported);
                 selected=ReadLiveSignalIds(parameters);
+                slices=ReadLiveSlices(parameters,selected);
             }
             else
             {
@@ -314,7 +317,7 @@ public sealed partial class ProjectCatalog
                 CheckLiveCurrent(linked.Token);
                 RenewSustained(current);
                 if (current.History is not null) watch.Restart();
-                if (operation == "m26.live.state") { var value = ReadOwnedLive(current,linked.Token,selected); CheckLiveCurrent(linked.Token); return LiveView(current, value, selected); }
+                if (operation == "m26.live.state") { var value = ReadOwnedLive(current,linked.Token,selected); CheckLiveCurrent(linked.Token); return LiveView(current, value, selected, slices:slices); }
                 int steps = 0; RuntimeObservation? point = null;
                 while (SliceAvailable(current,steps,watch) && watch.ElapsedMilliseconds < 2000)
                 {

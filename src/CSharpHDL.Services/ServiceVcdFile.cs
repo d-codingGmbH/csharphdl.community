@@ -16,6 +16,8 @@ public sealed record ServiceVcdFileReceipt(string ContentHash, long ContentBytes
 public static partial class ServiceVcd
 {
     private const long MaximumFileBytes = 8589934592;
+    internal const int MaximumWideFileSignals = 256;
+    private static readonly string[] WideFileLosses = [.. DeclaredLosses, "clock-root assignment and logical signal identities outside the export receipt"];
 
     /// <summary>Import a pinned plain 1fs VCD into a complete, indexable recording.</summary>
     public static ServiceVcdFileReceipt ImportFile(string input, string expectedHash, string output,
@@ -108,8 +110,10 @@ public static partial class ServiceVcd
     {
         Need(acknowledgeLoss, "LossAcknowledgement", "Export requires explicit loss acknowledgement.");
         Need(request.Cursor == null && !request.CarryIn && request.Phase == null &&
-            request.SignalIds.Count is >= 1 and <= 32 && request.SignalIds.Distinct(StringComparer.Ordinal).Count() == request.SignalIds.Count,
-            "ProjectionSelection", "Select one to 32 signals in a complete final-state window.");
+            (!index.Header.IsWide || request.BitOffset == null && request.BitCount == null) &&
+            request.SignalIds.Count >= 1 && request.SignalIds.Count <= (index.Header.IsWide ? MaximumWideFileSignals : 32) &&
+            request.SignalIds.Distinct(StringComparer.Ordinal).Count() == request.SignalIds.Count,
+            "ProjectionSelection", "Select complete, distinct signals within the file projection profile.");
         UInt128 from = TraceTime.Parse(request.From).Femtoseconds, to = TraceTime.Parse(request.To).Femtoseconds;
         UInt128 baseTime = TraceTime.Parse(origin).Femtoseconds;
         Need(from >= baseTime && to >= from && to - baseTime <= long.MaxValue, "RelativeTimeRange", "Relative 1-fs ticks must fit signed 64 bits.");
@@ -119,7 +123,8 @@ public static partial class ServiceVcd
             return n;
         }).Where(n => (request.InstanceId == null || request.InstanceId == index.Header.Signals[n].InstanceId) &&
             (request.ClockDomainId == null || request.ClockDomainId == index.Header.Signals[n].ClockDomainId)).ToArray();
-        Need(indices.Length > 0, "EmptySelection", "Selectors do not identify a compatible signal.");
+        Need(indices.Length > 0 && (!index.Header.IsWide || indices.Length == request.SignalIds.Count),
+            "EmptySelection", "Selectors do not identify the complete requested signal set.");
         var signals = indices.Select(n => index.Header.Signals[n]).ToArray();
         var paths = signals.Select(s => s.InstancePath.Split('/').Select(Name).Append(Name(s.SignalId.Split('/')[^1])).ToArray()).ToArray();
         Need(paths.Select(p => string.Join('/', p)).Distinct(StringComparer.Ordinal).Count() == paths.Length, "VcdNameCollision", "Distinct logical signals must have distinct exported hierarchy names.");
@@ -161,6 +166,7 @@ public static partial class ServiceVcd
             return (frames, checked(frames * (ulong)signals.Length), first!.Value.ToString(CultureInfo.InvariantCulture), time!.Value.ToString(CultureInfo.InvariantCulture));
         }, token, maximumBytes) with
         {
+            Losses = Array.AsReadOnly(index.Header.IsWide ? WideFileLosses : DeclaredLosses),
             SignalBindings = Array.AsReadOnly(signals.Select((signal, i) =>
                 new ServiceVcdSignalBinding(signal.SignalId, string.Join('/', paths[i]), signal.Width)).ToArray())
         };

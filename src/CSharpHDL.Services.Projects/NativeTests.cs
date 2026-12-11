@@ -29,6 +29,8 @@ public sealed partial class ProjectCatalog
         internal object? Error;
         internal NativeLocalRunner? Runner;
         internal NativeReply? Native;
+        internal JsonElement? CaseResults;
+        internal SuiteCapture? Capture;
     }
     private readonly object jobsGate = new();
     private readonly Dictionary<string, TestJob> jobs = new(StringComparer.Ordinal);
@@ -40,6 +42,8 @@ public sealed partial class ProjectCatalog
     private string nativeContextIdentity = "", nativeMapIdentity = "";
     private string actualRootClockId = "";
     private JsonElement inputBindings, captureSignals;
+    private SdkTestSuite? sdkSuite;
+    private string testScheduleIdentity = "";
 
     private static RuntimeValue ReadRuntimeValue(JsonElement value) => new(new IrType(value.GetProperty("width").GetInt32(),
         value.GetProperty("signed").GetBoolean(), Enum.Parse<IrDomain>(value.GetProperty("domain").GetString()!, false)), value.GetProperty("bits").GetString()!);
@@ -49,51 +53,86 @@ public sealed partial class ProjectCatalog
         storageId = row.GetProperty("storageId"), key = row.GetProperty("key"), instanceId = row.GetProperty("instanceId"), instancePath = row.GetProperty("instancePath"),
         canonicalCellId = row.GetProperty("canonicalCellId"), type = row.GetProperty("type"), source = row.GetProperty("source")
     }, Json);
-    private void InitializeTests(NativeRunPlan plan, JsonElement oracle)
+    private void InitializeTests(ProjectPlan plan, JsonElement oracle, CancellationToken token)
     {
         var selectedTests = discovery.GetProperty("tests");
         if (options.SdkProject && selectedTests.GetArrayLength() == 0) return;
-        nativeContextIdentity = plan.ContextIdentity; nativeMapIdentity = plan.Map.Identity;
+        nativeContextIdentity = plan.ContextIdentity; nativeMapIdentity = plan.MapIdentity;
         actualRootClockId = plan.Model.ClockId ?? throw ServiceWire.Error("ClockMapping", "This native profile requires an admitted canonical root clock.");
-        var model = plan.Model.Model; var map = plan.Map.Data.GetProperty("signals").EnumerateArray().ToArray();
-        IrStorage Cell(string path, string member) => model.Storage.Single(s => s.Instance == path && s.Key.EndsWith("." + member, StringComparison.Ordinal));
-        IrStorage Logical(string name)
-        { int split = name.LastIndexOf('.'); Need(split > 0, "InputSelector", "An authored concrete input selector is required."); return Cell(name[..split], name[(split + 1)..]); }
-        var seeds = new Dictionary<string, RuntimeValue>(StringComparer.Ordinal);
-        foreach (var row in oracle.GetProperty("inputSchedule").GetProperty("initialSeeds").EnumerateObject())
-        {
-            var cell = Logical(row.Name); Need(cell.Instance == model.Root && cell.Kind == IrStorageKind.Input, "InputSelector", "Authored seeds must select actual root inputs.");
-            seeds.Add(cell.Id, ReadRuntimeValue(row.Value));
-        }
+        var model = plan.Model.Model;
+        var map = plan.Map.GetProperty("signals").EnumerateArray().ToDictionary(s => s.GetProperty("storageId").GetString()!, StringComparer.Ordinal);
+        var cells = model.Storage.ToLookup(s => s.Instance, StringComparer.Ordinal);
+        IrStorage Cell(string path, string member) => cells[path].Single(s => s.Key.EndsWith("." + member, StringComparison.Ordinal));
         var rootInputs = model.Storage.Where(s => s.Instance == model.Root && s.Kind == IrStorageKind.Input).ToArray();
+        var inputNames = rootInputs.ToLookup(cell => cell.Instance + "." + cell.Key[(cell.Key.LastIndexOf('.') + 1)..], StringComparer.Ordinal);
+        IrStorage Logical(string name)
+        {
+            var matches = inputNames[name];
+            Need(matches.Count() == 1, "InputSelector", "An authored selector must name a unique concrete root input.");
+            return matches.Single();
+        }
+        var seeds = new Dictionary<string, RuntimeValue>(StringComparer.Ordinal);
+        var schedule = oracle.GetProperty("inputSchedule");
+        if (options.SdkProject) Closed(schedule, "initialSeeds", "events");
+        foreach (var row in schedule.GetProperty("initialSeeds").EnumerateObject())
+        {
+            var cell = Logical(row.Name);
+            var value = ReadRuntimeValue(row.Value);
+            Need(value.Type.Equals(cell.Type), "InputType", "The initial value must match the root input type.");
+            seeds.Add(cell.Id, value);
+        }
         Need((options.SdkProject || rootInputs.Length == 10) && seeds.Count == rootInputs.Length && rootInputs.All(s => seeds.ContainsKey(s.Id)),
             "InputSelection", "The authored schedule must seed all inputs of the selected root.");
         var events = new List<RuntimeInputEvent>();
-        foreach (var row in oracle.GetProperty("inputSchedule").GetProperty("events").EnumerateArray())
+        RuntimeTime? previous = null;
+        int eventLimit = options.SdkProject ? 262144 : 4096;
+        foreach (var row in schedule.GetProperty("events").EnumerateArray())
+        {
+            token.ThrowIfCancellationRequested();
+            if (options.SdkProject) Closed(row, "time", "assignments");
+            string stamp = row.GetProperty("time").GetString()!;
+            var time = RuntimeTime.Parse(stamp);
+            var assignments = row.GetProperty("assignments");
+            if (options.SdkProject)
+                Need(time.ToString() == stamp && (!previous.HasValue || previous.Value.CompareTo(time) < 0) && assignments.EnumerateObject().Any(),
+                    "ScheduleOrder", "SDK schedules require consecutive ordered timestamp groups with an assignment.");
             foreach (var assignment in row.GetProperty("assignments").EnumerateObject())
             {
-                var cell = Logical(assignment.Name); Need(seeds.ContainsKey(cell.Id), "InputSelector", "Authored event is outside the selected root inputs.");
-                events.Add(new("m25-event-" + events.Count.ToString(CultureInfo.InvariantCulture), RuntimeTime.Parse(row.GetProperty("time").GetString()!), cell.Id, ReadRuntimeValue(assignment.Value)));
+                Need(events.Count < eventLimit, "InputSelection", "The authored schedule exceeds its assignment budget.", TraceOperationResult.ResourceLimit);
+                var cell = Logical(assignment.Name);
+                var value = ReadRuntimeValue(assignment.Value);
+                Need(value.Type.Equals(cell.Type), "InputType", "The event value must match the root input type.");
+                events.Add(new("m25-event-" + events.Count.ToString(CultureInfo.InvariantCulture), time, cell.Id, value));
             }
-        Need(events.Count is > 0 and <= 4096, "InputSelection", "A bounded complete authored event schedule is required.");
+            previous = time;
+        }
+        Need(events.Count > 0, "InputSelection", "A bounded complete authored event schedule is required.");
         string[] captured = options.SdkProject
             ? selectedTests.EnumerateArray().Select(t => t.GetProperty("signalId").GetString()!).Distinct(StringComparer.Ordinal).ToArray()
             : [Cell("top/Core/U", "Tx").Id, Cell("top/Witness", "Tx").Id, Cell("top/Witness", "b").Id,
                 Cell("top/Witness", "d").Id, Cell("top/Witness", "s").Id, Cell("top/Witness", "t").Id, Cell("top", "K").Id];
         Array.Sort(captured, StringComparer.Ordinal);
-        nativeRequest = NativeWire.RunRequest(nativeContextIdentity, events, seeds, captured);
-        inputBindings = JsonSerializer.SerializeToElement(map.Where(s => seeds.ContainsKey(s.GetProperty("storageId").GetString()!)).Select(Binding).ToArray(), Json);
-        captureSignals = JsonSerializer.SerializeToElement(map.Where(s => captured.Contains(s.GetProperty("storageId").GetString()!, StringComparer.Ordinal)).Select(Binding).ToArray(), Json);
+        if (options.SdkProject)
+            sdkSuite = new(plan.Model, seeds, events.ToLookup(e => e.Time), events.Count);
+        if (plan.UsesNativeWire && events.Count <= 4096 && selectedTests.GetArrayLength() <= 64)
+        {
+            try { nativeRequest = NativeWire.RunRequest(nativeContextIdentity, events, seeds, captured); }
+            catch (NativeContractException error) when (options.SdkProject && error.Outcome == TraceOperationResult.ResourceLimit) { }
+        }
+        testScheduleIdentity = nativeRequest?.Identity ?? oracleHash;
+        inputBindings = JsonSerializer.SerializeToElement(map.Where(s => seeds.ContainsKey(s.Key)).Select(s => Binding(s.Value)).ToArray(), Json);
+        captureSignals = JsonSerializer.SerializeToElement(captured.Select(id => Binding(map[id])).ToArray(), Json);
+        var authoredCases = oracle.GetProperty("assertions").EnumerateArray().ToDictionary(a => a.GetProperty("id").GetString()!, StringComparer.Ordinal);
         foreach (var declared in selectedTests.EnumerateArray())
         {
             string id = declared.GetProperty("id").GetString()!;
-            var authored = oracle.GetProperty("assertions").EnumerateArray().Single(a => a.GetProperty("id").GetString() == id);
+            var authored = authoredCases[id];
             Need(authored.GetProperty("kind").GetString() == "ExactState", "CheckKind", "This authored profile requires exact-state comparisons.");
             string signalId = declared.GetProperty("signalId").GetString()!;
-            var signal = map.Single(s => s.GetProperty("storageId").GetString() == signalId);
+            var signal = map[signalId];
             definitions.Add(id, new(id, declared.GetProperty("instanceId").GetString()!, declared.GetProperty("instancePath").GetString()!, signalId,
                 declared.GetProperty("time").GetString()!, declared.GetProperty("phase").GetString()!, ReadRuntimeValue(authored.GetProperty("expected")),
-                TraceSourceSpan.FromJson(declared.GetProperty("definitionSource")), TraceSourceSpan.FromJson(signal.GetProperty("source"), NativeLimits.MaximumSourceFileBytes)));
+                TraceSourceSpan.FromJson(declared.GetProperty("definitionSource"), DefinitionBytes), TraceSourceSpan.FromJson(signal.GetProperty("source"), NativeLimits.MaximumSourceFileBytes)));
         }
     }
     private static bool Terminal(string state) => state is "Completed" or "Canceled" or "Errored" or "Stale" or "Released";
@@ -103,7 +142,7 @@ public sealed partial class ProjectCatalog
     {
         token.ThrowIfCancellationRequested(); var now = ReadState();
         Need(!now.Dirty && now.OwnerId == state.OwnerId && now.Generation == state.Generation, "StaleWorkspace", "Current workspace scope changed.", TraceOperationResult.Stale);
-        Need(CurrentDefinitions(),
+        Need(CurrentDefinitions(token),
             "StaleDefinition", "Authored definitions changed.", TraceOperationResult.Stale);
         currentProject.CheckPhysical(token);
     }
@@ -112,18 +151,31 @@ public sealed partial class ProjectCatalog
         cancellation.ThrowIfCancellationRequested(); Need(!disposed, "DisposedHandle", "Test host is disposed.", TraceOperationResult.Unavailable);
         if (operation == "r1.test.start")
         {
-            Closed(parameters, "caseIds"); var ids = parameters.GetProperty("caseIds");
-            Need(ids.ValueKind == JsonValueKind.Array && ids.GetArrayLength() >= 1 &&
-                ids.GetArrayLength() <= (options.SdkProject ? 64 : 2) && ids.EnumerateArray().All(v => v.ValueKind == JsonValueKind.String),
-                "CaseSelection", "Select a bounded set of authored case IDs.");
-            string[] selected = ids.EnumerateArray().Select(v => v.GetString()!).Order(StringComparer.Ordinal).ToArray();
-            Need(selected.Distinct(StringComparer.Ordinal).Count() == selected.Length && selected.All(definitions.ContainsKey), "CaseSelection", "Select distinct registered case IDs.");
+            bool all = parameters.TryGetProperty("all", out var allValue);
+            string[] selected;
+            if (all)
+            {
+                Closed(parameters, "all");
+                Need(options.SdkProject && allValue.ValueKind == JsonValueKind.True && definitions.Count > 0,
+                    "CaseSelection", "Run All requires a registered SDK test suite.");
+                selected = definitions.Keys.Order(StringComparer.Ordinal).ToArray();
+            }
+            else
+            {
+                Closed(parameters, "caseIds");
+                var ids = parameters.GetProperty("caseIds");
+                Need(ids.ValueKind == JsonValueKind.Array && ids.GetArrayLength() >= 1 &&
+                    ids.GetArrayLength() <= (options.SdkProject ? MaxSdkCases : 2) && ids.EnumerateArray().All(v => v.ValueKind == JsonValueKind.String),
+                    "CaseSelection", "Select a bounded set of authored case IDs.");
+                selected = ids.EnumerateArray().Select(v => v.GetString()!).Order(StringComparer.Ordinal).ToArray();
+                Need(selected.Distinct(StringComparer.Ordinal).Count() == selected.Length && selected.All(definitions.ContainsKey), "CaseSelection", "Select distinct registered case IDs.");
+            }
             lock (jobsGate)
             {
                 Need(jobs.Count < 2 && jobs.Values.All(j => Terminal(j.State)), "JobLimit", "One active job and two total retained jobs are allowed; explicitly release old terminal jobs.", TraceOperationResult.ResourceLimit);
                 Guard(() => { QuickCurrent(cancellation); return true; });
                 string identity = CanonicalJson.Hash(JsonSerializer.SerializeToElement(new { schema = "chdl.services.r1.test-intent.v1", resourceId = ResourceId,
-                    contextId = Context.ContextId, nativeContextIdentity, oracleHash, caseIds = selected, backend = "interpreter", nativeRequestIdentity = nativeRequest.Identity }, Json));
+                    contextId = Context.ContextId, nativeContextIdentity, oracleHash, caseIds = selected, backend = "interpreter", nativeRequestIdentity = testScheduleIdentity }, Json));
                 var stop = CancellationTokenSource.CreateLinkedTokenSource(testsLifetime.Token); stop.CancelAfter(TimeSpan.FromSeconds(60));
                 var job = new TestJob { Id = Guid.NewGuid().ToString("N"), RequestIdentity = identity, CaseIds = selected, Stop = stop };
                 EnsureTestWorker(); jobs.Add(job.Id, job);
@@ -135,13 +187,21 @@ public sealed partial class ProjectCatalog
                 return new { job = JobView(job) };
             }
         }
-        if (operation == "r1.test.artifact") Closed(parameters, "jobId", "kind"); else Closed(parameters, "jobId");
+        if (operation == "r1.test.artifact") Closed(parameters, "jobId", "kind");
+        else if (operation == "r1.test.page") Closed(parameters, "jobId", "offset");
+        else Closed(parameters, "jobId");
         Need(parameters.GetProperty("jobId").ValueKind == JsonValueKind.String, "JobIdentity", "An owned job token is required.");
         string id = parameters.GetProperty("jobId").GetString()!;
         lock (jobsGate)
         {
             Need(jobs.TryGetValue(id, out _), "UnknownJob", "Job does not belong to this host/context.", TraceOperationResult.ForeignContext); var job = jobs[id];
             TouchStale(job);
+            if (operation == "r1.test.page")
+            {
+                Need(job.State == "Completed" && job.CaseResults.HasValue, "TestPageUnavailable",
+                    "A completed owned suite is required.", job.Stale ? TraceOperationResult.Stale : TraceOperationResult.Unavailable);
+                return Page(job.CaseResults!.Value, parameters.GetProperty("offset"), "cases", cancellation);
+            }
             if (operation == "r1.test.cancel" && !Terminal(job.State)) { job.CancelRequested = true; job.Stop.Cancel(); job.State = "Canceling"; }
             if (operation == "r1.test.release")
             {
@@ -215,33 +275,45 @@ public sealed partial class ProjectCatalog
             lock (jobsGate) { if (!job.CancelRequested) job.State = "Running"; }
             CancellationToken token = job.Stop.Token; token.ThrowIfCancellationRequested();
             Guard(() => { QuickCurrent(token); currentProject.CheckCompilerInputs(token); return true; });
-            var runner = new NativeLocalRunner(workspace, new KernelExecutionSelection(backend: "interpreter")); job.Runner = runner;
-            var native = runner.Execute(nativeRequest.Json, token); job.Native = native; token.ThrowIfCancellationRequested();
-            if (native.Primary.Data.GetProperty("operationResult").GetString() != "Succeeded")
-                throw new ServiceContractException(native.Primary.Data.GetProperty("code").GetString() ?? "NativeIncomplete", "The genuine native operation did not complete.",
-                    Enum.Parse<TraceOperationResult>(native.Primary.Data.GetProperty("operationResult").GetString()!));
-            VerifyNative(native); result = Evaluate(job, native, runner, token);
+            if (nativeRequest == null) result = ExecuteSuite(job, token);
+            else result = ExecuteWireTest(job, token);
             Guard(() => { QuickCurrent(token); currentProject.CheckCompilerInputs(token); return true; }); token.ThrowIfCancellationRequested();
         }
         catch (Exception error) when (Known(error)) { failure = Map(error); }
         finally
         {
-            lock (jobsGate)
+            FinishTest(job, result, failure);
+        }
+    }
+
+    private JsonElement ExecuteWireTest(TestJob job, CancellationToken token)
+    {
+        var runner = new NativeLocalRunner(workspace, new KernelExecutionSelection(backend: "interpreter")); job.Runner = runner;
+        var native = runner.Execute(nativeRequest.Json, token); job.Native = native; token.ThrowIfCancellationRequested();
+        if (native.Primary.Data.GetProperty("operationResult").GetString() != "Succeeded")
+            throw new ServiceContractException(native.Primary.Data.GetProperty("code").GetString() ?? "NativeIncomplete", "The genuine native operation did not complete.",
+                Enum.Parse<TraceOperationResult>(native.Primary.Data.GetProperty("operationResult").GetString()!));
+        VerifyNative(native);
+        return Evaluate(job, native, runner, token);
+    }
+
+    private void FinishTest(TestJob job, JsonElement? result, ServiceContractException? failure)
+    {
+        lock (jobsGate)
+        {
+            bool canceled = job.Stop.IsCancellationRequested;
+            if (job.Stale || failure?.Outcome == TraceOperationResult.Stale) { job.Stale = true; job.State = "Stale"; result = null; }
+            else if (canceled && (job.CancelRequested || disposed)) { job.State = "Canceled"; result = null; }
+            else if (failure != null || canceled || result == null) { job.State = "Errored"; result = null; }
+            else job.State = "Completed";
+            if (result == null)
             {
-                bool canceled = job.Stop.IsCancellationRequested;
-                if (job.Stale || failure?.Outcome == TraceOperationResult.Stale) { job.Stale = true; job.State = "Stale"; result = null; }
-                else if (canceled && (job.CancelRequested || disposed)) { job.State = "Canceled"; result = null; }
-                else if (failure != null || canceled || result == null) { job.State = "Errored"; result = null; }
-                else job.State = "Completed";
-                if (result == null)
-                {
-                    try { CleanupNative(job); }
-                    catch (Exception error) when (Known(error)) { failure = Map(error); job.State = "Errored"; }
-                    job.Error ??= new { code = failure?.Code ?? (canceled ? job.CancelRequested || disposed ? "Canceled" : "TestDeadline" : "NativeTestFailed"), message = "Owned native test did not publish evaluated cases." };
-                }
-                else job.Error = null;
-                job.Result = result;
+                try { CleanupNative(job); }
+                catch (Exception error) when (Known(error)) { failure = Map(error); job.State = "Errored"; }
+                job.Error ??= new { code = failure?.Code ?? (canceled ? job.CancelRequested || disposed ? "Canceled" : "TestDeadline" : "NativeTestFailed"), message = "Owned native test did not publish evaluated cases." };
             }
+            else job.Error = null;
+            job.Result = result;
         }
     }
     private void VerifyNative(NativeReply native)
@@ -332,6 +404,7 @@ public sealed partial class ProjectCatalog
             Need(reply.Primary.Data.GetProperty("operationResult").GetString() == "Succeeded", "NativeCleanup", "Owned native receipt could not be released.", TraceOperationResult.Unavailable);
         }
         job.Native = null; job.Runner = null;
+        job.CaseResults = null; job.Capture = null;
     }
     private void DisposeTests()
     {

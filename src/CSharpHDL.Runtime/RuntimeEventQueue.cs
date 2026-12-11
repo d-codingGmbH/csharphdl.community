@@ -4,6 +4,7 @@ namespace CSharpHDL.Runtime;
 internal sealed class RuntimeEventQueue
 {
     private readonly LoadedModel plan;
+    private readonly string? rollingEventPrefix;
     private List<RuntimeInputEvent> pending = [];
     private HashSet<string> reservedIds = new(StringComparer.Ordinal);
     private HashSet<RuntimeTime> reservedTimes = [];
@@ -13,9 +14,11 @@ internal sealed class RuntimeEventQueue
     private bool advanced;
     private bool terminal;
     private RuntimeStimulusIntake? intake;
-    internal RuntimeEventQueue(LoadedModel plan, IEnumerable<RuntimeInputEvent> events, RuntimeWork work, CancellationToken token = default)
+    internal RuntimeEventQueue(LoadedModel plan, IEnumerable<RuntimeInputEvent> events, RuntimeWork work, CancellationToken token = default,
+        string? rollingEventPrefix = null)
     {
         this.plan = plan;
+        this.rollingEventPrefix=rollingEventPrefix;
         try { var stage = Stage(events, false, work, token); Publish(stage); }
         catch (RuntimeException error) { throw Locate(error); }
     }
@@ -172,6 +175,14 @@ internal sealed class RuntimeEventQueue
                 reservedTimes.Clear();
             }
             else m30RisingEdges += risingEdges;
+            if (rollingEventPrefix is not null)
+            {
+                // The owning transport generates monotonically unique bus event IDs.
+                // Keep caller event IDs reserved even after they have been consumed.
+                foreach (var item in batch)
+                    if (item.Id.StartsWith(rollingEventPrefix,StringComparison.Ordinal)) reservedIds.Remove(item.Id);
+                reservedTimes.Remove(time);
+            }
             CurrentTime = time; ActiveBatch = result; advanced = true;
             return result;
         }

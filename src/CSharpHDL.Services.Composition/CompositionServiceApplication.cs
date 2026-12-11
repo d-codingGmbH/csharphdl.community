@@ -14,10 +14,12 @@ public sealed partial class CompositionServiceApplication : IDisposable
     public const string RequestSchema = "chdl.services.m32.request.v1";
     public const string ReplySchema = "chdl.services.m32.reply.v1";
     public static IReadOnlyList<string> Operations { get; } = Array.AsReadOnly(new[] { "m32.describe", "m32.evaluate", "m32.session.open",
-        "m32.session.advance", "m32.session.inspect", "m32.session.window", "m32.source.resolve", "m32.session.status", "m32.session.cancel", "m32.session.close" });
+        "m32.session.advance", "m32.session.inspect", "m32.session.window", "m32.source.resolve", "m32.session.status", "m32.session.cancel", "m32.session.close",
+        "m32.signal.page", "m32.session.pause", "m32.session.renew", "m32.catalog.page" });
     private readonly object gate = new();
     private readonly CompositionProjectOptions options;
     private readonly CompositionCurrentSourceHost host;
+    private readonly TimeProvider clock;
     private readonly string ownerId = Guid.NewGuid().ToString("N");
     private CompositionSourceSnapshot snapshot = null!;
     private IReadOnlyDictionary<string, IReadOnlyList<CompositionDomainBinding>> domainBindings = null!;
@@ -28,20 +30,27 @@ public sealed partial class CompositionServiceApplication : IDisposable
 
     public string ContextId { get { lock (gate) return contextId; } }
     public static CompositionServiceApplication Open(CompositionProjectOptions options, CancellationToken cancellation = default)
+        => Open(options, TimeProvider.System, cancellation);
+
+    public static CompositionServiceApplication Open(CompositionProjectOptions options, TimeProvider clock, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(clock);
         using var admission = CancellationTokenSource.CreateLinkedTokenSource(cancellation); admission.CancelAfter(TimeSpan.FromSeconds(60));
-        try { return new(options, admission.Token); }
+        try { return new(options, clock, admission.Token); }
         catch (Exception error) { if (admission.IsCancellationRequested && !cancellation.IsCancellationRequested) throw ServiceWire.Error("AdmissionDeadline", "The complete current-source admission exceeded sixty seconds.", TraceOperationResult.ResourceLimit); throw Map(error); }
     }
-    private CompositionServiceApplication(CompositionProjectOptions options, CancellationToken token)
-    { this.options = options; host = new(options, token); Evaluate("baseline", token); }
+    private CompositionServiceApplication(CompositionProjectOptions options, TimeProvider clock, CancellationToken token)
+    { this.options = options; this.clock = clock; host = new(options, token); Evaluate("baseline", token); }
 
     private void Evaluate(string requestedVariant, CancellationToken cancellation)
     {
-        Need(evaluations < 16, "EvaluationLimit", "At most sixteen explicit evaluations belong to this owner.", TraceOperationResult.ResourceLimit);
+        Need(options.Sustained || evaluations < 16, "EvaluationLimit", "At most sixteen explicit evaluations belong to this owner.", TraceOperationResult.ResourceLimit);
         Need(requestedVariant is "baseline" or "producer-increment2" or "consumer-increment-plus1", "Variant", "An explicit finite counter variant is required.");
-        EndSession("Replaced"); current = false; evaluations++;
+        Need(!options.Sustained || requestedVariant == "baseline", "Variant", "Evaluate the saved sustained composition sources directly.");
+        EndSession("Replaced"); current = false;
+        if (options.Sustained) session = null;
+        else evaluations++;
         using var admission = CancellationTokenSource.CreateLinkedTokenSource(cancellation); admission.CancelAfter(TimeSpan.FromSeconds(60));
         try
         {
@@ -62,6 +71,7 @@ public sealed partial class CompositionServiceApplication : IDisposable
     {
         Need(current, "RetiredContext", "Current authority was retired; explicitly evaluate saved source again.", TraceOperationResult.Stale);
         try { host.CheckCurrent(snapshot, token); }
+        catch (OperationCanceledException) { throw; }
         catch { current = false; EndSession("Stale"); throw; }
     }
 
@@ -82,6 +92,7 @@ public sealed partial class CompositionServiceApplication : IDisposable
                 cancellation.ThrowIfCancellationRequested(); Need(!disposed, "DisposedOwner", "This service owner is closed.", TraceOperationResult.Unavailable);
                 replyContext = contextId;
                 Need(operation == "m32.describe" && expected is null || expected == contextId, "StaleContext", "The exact owner/evaluation context is required.", TraceOperationResult.Stale);
+                ExpireSession();
                 object data;
                 if (operation == "m32.evaluate")
                 { Closed(parameters, "variant"); Evaluate(Text(parameters, "variant"), cancellation); replyContext = contextId; data = Description(); }
@@ -97,8 +108,12 @@ public sealed partial class CompositionServiceApplication : IDisposable
                 {
                     Current(cancellation);
                     if (operation == "m32.describe") { Closed(parameters); data = Description(); }
+                    else if (operation == "m32.signal.page") data = SignalPage(parameters);
+                    else if (operation == "m32.catalog.page") data = CatalogPage(parameters);
                     else data = SessionOperation(operation, parameters, cancellation);
                     Current(cancellation); cancellation.ThrowIfCancellationRequested();
+                    if (options.Sustained && operation is ("m32.session.advance" or "m32.session.pause" or "m32.session.renew"))
+                        RenewLease(session!);
                 }
                 return Encode(requestId, replyContext, TraceOperationResult.Succeeded, data, null);
             }

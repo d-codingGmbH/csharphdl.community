@@ -35,7 +35,8 @@ namespace CSharpHDL.Compiler
             var configuration = new StructuredConfiguration(design.Instances.Single(i => i.Instance == design.Root).Key.Replace("global::", ""), IrProfile.M17, NativeLimits.CreateScalarLimits(), bindings,
                 closedTypeArguments: bindings.Where(b => b.Kind == StructuredBindingKind.Width || b.Kind == StructuredBindingKind.Type).Select(b => b.Id).Concat((design.MemoryMetadata ?? new MemoryModelMetadata()).DepthBindings.Select(d => d.Id)));
             options.ProductionBudget.Reserve(null, bindings.Sum(b => b.Dependencies.Count + 1));
-            var rows = Rows(design.Storage, banks, null, token, NativeLimits.ForRegisterModel(design.Sources, banks.Count));
+            var rows = Rows(design.Storage, banks, null, token, NativeLimits.ForRegisterModel(design.Sources, banks.Count,
+                banks.Any(b => b.BusProfile == NativeRegisterBank.WideBusVersion)));
             var origins = new List<StructuredElementOrigin>();
             foreach (var row in rows.Elements)
             {
@@ -53,7 +54,8 @@ namespace CSharpHDL.Compiler
             options.ProductionBudget.Reserve(null, scalar.Instances.Count + scalar.Storage.Count + scalar.Metadata.Origins.Elements.Count);
             string root = scalar.Instances.Single(i => i.Instance == scalar.Root).Key;
             var own = plan.Banks.Where(b => b.RootDeclarationKey == root).ToArray();
-            var limits = NativeLimits.ForRegisterModel(scalar.Sources, own.Length);
+            bool wide = own.Any(b => b.BusProfile == NativeRegisterBank.WideBusVersion);
+            var limits = NativeLimits.ForRegisterModel(scalar.Sources, own.Length, wide);
             var rows = Rows(scalar.Storage, own, plan.Sources, token, limits);
             var metadata = scalar.Metadata; var origins = metadata.Origins.Elements.ToList();
             var instanceOrigins = scalar.Instances.ToDictionary(i => i.Instance, i => metadata.Origins.Elements.Single(o => o.ElementId == i.Id), StringComparer.Ordinal);
@@ -71,12 +73,42 @@ namespace CSharpHDL.Compiler
             {
                 token.ThrowIfCancellationRequested(); var generated = plan.Sources.Single(s => s.RelativePath == artifact.RelativePath); var bank = own.Single(b => b.InstancePath == artifact.Instance && b.DeclarationKey == generated.BankDeclarationKey);
                 var spans = new List<NativeGeneratedSpanAssociation>();
+                bool wideBank = bank.BusProfile == NativeRegisterBank.WideBusVersion;
+                var sections = wideBank ? generated.SpanMap.Where(m => m.Start != 0 || m.Length != generated.Text.Length).OrderBy(m => m.Start).ToArray() : null;
+                var whole = wideBank ? generated.SpanMap.Single(m => m.Start == 0 && m.Length == generated.Text.Length) : null;
+                if (wideBank && sections.Zip(sections.Skip(1), (left, right) => (long)left.Start + left.Length > right.Start).Any(overlap => overlap))
+                    throw new InvalidIrException(new[] { new IrFinding("InvalidGeneratedArtifact", "Generated word sections overlap.", artifact.Id, artifact.Source) });
+                var declarations = bank.Words.ToDictionary(w => w.DeclarationKey, w => w.Source, StringComparer.Ordinal);
                 foreach (var element in elements.Where(e => e.Instance == artifact.Instance && e.Source != null && e.Source.Path == artifact.RelativePath))
                 {
-                    token.ThrowIfCancellationRequested(); options.ProductionBudget.Reserve(element.Source, generated.SpanMap.Count + 1);
-                    var map = generated.SpanMap.Where(m => m.Start <= element.Source.Start && (long)m.Start + m.Length >= (long)element.Source.Start + element.Source.Length).OrderBy(m => m.Length).FirstOrDefault();
+                    token.ThrowIfCancellationRequested();
+                    NativeGeneratedSpanMap map;
+                    if (wideBank)
+                    {
+                        // Generated word sections are disjoint. A larger
+                        // executable span spanning sections belongs to the bank.
+                        int first = 0, last = sections.Length;
+                        while (first < last)
+                        {
+                            options.ProductionBudget.Reserve(element.Source);
+                            int middle = first + (last - first) / 2;
+                            if (sections[middle].Start <= element.Source.Start) first = middle + 1;
+                            else last = middle;
+                        }
+                        options.ProductionBudget.Reserve(element.Source);
+                        int index = first - 1;
+                        var section = index < 0 ? null : sections[index];
+                        long end = (long)element.Source.Start + element.Source.Length;
+                        map = section != null && end <= (long)section.Start + section.Length ? section
+                            : end <= whole.Length && element.Source.Start >= whole.Start ? whole : null;
+                    }
+                    else
+                    {
+                        options.ProductionBudget.Reserve(element.Source, generated.SpanMap.Count + 1);
+                        map = generated.SpanMap.Where(m => m.Start <= element.Source.Start && (long)m.Start + m.Length >= (long)element.Source.Start + element.Source.Length).OrderBy(m => m.Length).FirstOrDefault();
+                    }
                     if (map == null) throw new InvalidIrException(new[] { new IrFinding("InvalidGeneratedArtifact", "Generated IR has no actual writer span mapping.", element.Id, element.Source) });
-                    var source = map.OriginalDeclarationKey == bank.DeclarationKey ? bank.Source : bank.Words.Single(w => w.DeclarationKey == map.OriginalDeclarationKey).Source;
+                    var source = map.OriginalDeclarationKey == bank.DeclarationKey ? bank.Source : declarations[map.OriginalDeclarationKey];
                     spans.Add(new NativeGeneratedSpanAssociation(element.Id, map.OriginalDeclarationKey, source, element.Source, map.Role));
                 }
                 artifacts.Add(new NativeGeneratedArtifact(artifact.Instance, artifact.Key, artifact.Source, artifact.Role, artifact.RelativePath, artifact.Utf8Content, artifact.Sha256, artifact.DeclarationKeys, spans, artifact.OriginId, artifact.Id));
@@ -87,7 +119,7 @@ namespace CSharpHDL.Compiler
                 var catalog = options.ProductionBudget.NativeSources;
                 files[generated.RelativePath] = catalog.Read(catalog.Tree(generated.RelativePath), options.SourceRoot, token);
             }
-            rows = new NativeModelMetadata(rows.Banks, rows.Words, artifacts, rows.Contracts, NativeLimits.ForRegisterModel(files.Values.ToArray(), own.Length), token);
+            rows = new NativeModelMetadata(rows.Banks, rows.Words, artifacts, rows.Contracts, NativeLimits.ForRegisterModel(files.Values.ToArray(), own.Length, wide), token);
             var finalMetadata = new StructuredModelMetadata(metadata.Types, metadata.Aggregates, metadata.Configuration,
                 new StructuredOrigins(metadata.Origins.Constructs, metadata.Origins.Contexts, origins, rows.Limits, token), rows.Limits, token);
             var result = new HardwareModel(scalar.Root, files.Values, scalar.Instances, scalar.Storage, scalar.Expressions, scalar.Processes, scalar.Connections, IrProfile.M17, scalar.Id, finalMetadata, scalar.MemoryMetadata, rows);

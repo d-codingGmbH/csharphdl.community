@@ -36,8 +36,9 @@ public static partial class VhdlResolvedLogicWire
     private static bool Same(JsonElement a, JsonElement b) => CanonicalJson.Canonical(a) == CanonicalJson.Canonical(b);
     private static VhdlContractException Error(string code, string message, VhdlStatus status = VhdlStatus.InvalidRequest) => new(code, message, status);
     private static void Fields(JsonElement value, string names) => VhdlStructuredWire.Fields(value, names);
-    private static JsonElement Limits(VhdlExportEnvelope envelope) => Data(VhdlWire.Limits.EnumerateObject().ToDictionary(p=>p.Name,
-        p=>(object)(envelope.Large && p.Name is "maxModelElements" or "maxStorage" or "maxProcesses" or
+    private static JsonElement Limits(VhdlExportEnvelope envelope, bool legacyHierarchy = false) => Data(VhdlWire.Limits.EnumerateObject().ToDictionary(p=>p.Name,
+        p=>(object)(envelope.Large && !legacyHierarchy && p.Name == "maxInstances"
+            ? Data(MultiClockMetadata.MaximumResolvedInstances) : envelope.Large && p.Name is "maxModelElements" or "maxStorage" or "maxProcesses" or
             "maxGeneratedBytes" or "maxLoweringWork" or "maxLoweringMilliseconds" or "maxStoreBytes"
             ? Data(p.Name switch
             {
@@ -49,13 +50,13 @@ public static partial class VhdlResolvedLogicWire
     internal static JsonElement Capability(VhdlExportEnvelope envelope) => Data(new {
         schema=envelope != VhdlExportEnvelope.M31 ? "chdl.vhdl.m32.capability." + envelope.Version : "chdl.vhdl.m31.capability.v1",profile=envelope.Profile,nativeProfile=IrProfile.M31.Id,language="VHDL-2008",projectionOnly=true,
         valueProjection="Logic4Scalar_NewBinary2AndStdLogic9Vectors",widthMinimum=1,widthMaximum=8,unsignedOnly=true,rootClocksMaximum=2,
-        domains=new[]{new {domain="StdLogic9",status="Supported",resolver="IEEE1164FixedPermanentSlots",minimumDrivers=0,maximumDrivers=4},new {domain="Logic4",status="Supported",resolver="Checked01XZ_IEEE1164FixedPermanentSlots",minimumDrivers=0,maximumDrivers=4},new {domain="Binary2",status="SupportedRestricted",resolver="Checked01SinglePermanentSlot",minimumDrivers=1,maximumDrivers=1}},
+        domains=new[]{new {domain="StdLogic9",status="Supported",resolver="IEEE1164FixedPermanentSlots",minimumDrivers=0,maximumDrivers=envelope.Large?ResolvedLogicModelMetadata.LargeSlotsPerNet:ResolvedLogicModelMetadata.ReferenceSlotsPerNet},new {domain="Logic4",status="Supported",resolver="Checked01XZ_IEEE1164FixedPermanentSlots",minimumDrivers=0,maximumDrivers=envelope.Large?ResolvedLogicModelMetadata.LargeSlotsPerNet:ResolvedLogicModelMetadata.ReferenceSlotsPerNet},new {domain="Binary2",status="SupportedRestricted",resolver="Checked01SinglePermanentSlot",minimumDrivers=1,maximumDrivers=1}},
         namedConversions="AllSix_ExplicitStrictOrLossy_ExplicitBinaryXmap",newOperations="NotAndOrXorExactEqualKnownMux",inheritedFourState="SelectedM30Helpers",
         guards="SimulationOnly_ActivePathOrExactEdgeFlags_PostponedAssertOnly",unsupported=new[]{"BinaryRelease","BinaryEmptyOrMultipleDrivers","BinaryOrdinaryNoninputWithoutInitial","StrengthOrPhysicalTiming","ResolvedFeedback","MemoryOrRegisterBankCatalog","SignedOrWidthOutside1To8"},
         synthesisQualified=false,physicalQualified=false,ideQualified=false });
-    private static JsonElement Configuration(bool comments, VhdlExportEnvelope envelope) => Data(new {
+    private static JsonElement Configuration(bool comments, VhdlExportEnvelope envelope, bool legacyHierarchy = false) => Data(new {
         profile = envelope.Profile, dialect = "IEEE1076-2008", clockStrategy = "exact-event-last-value-v1", layout = "ReadableFlattened",
-        sourceComments = comments, initialization = "SourceOrUnknown", documentByteLimit = envelope.MaxDocumentBytes, limits = Limits(envelope) , domainProfile="m31-native-2-4-9-v1", observationProfile="m31-fixed-resolution-semantic-points-v1", libraryPolicy="selected-fresh-work-v1"
+        sourceComments = comments, initialization = "SourceOrUnknown", documentByteLimit = envelope.MaxDocumentBytes, limits = Limits(envelope, legacyHierarchy) , domainProfile="m31-native-2-4-9-v1", observationProfile="m31-fixed-resolution-semantic-points-v1", libraryPolicy="selected-fresh-work-v1"
     });
     public static VhdlDocument Request(HardwareModel model, bool sourceComments = true)
         => Request(model, VhdlExportEnvelope.M31, sourceComments);
@@ -93,7 +94,7 @@ public static partial class VhdlResolvedLogicWire
     {
         var storage = model.Storage.ToDictionary(s => s.Id, StringComparer.Ordinal);
         object Cell(string id) { var s = storage[id]; return new { storageId=s.Id, instance=s.Instance, key=s.Key, kind=s.Kind.ToString(), type=new { width=s.Type.Width, signed=s.Type.Signed, domain=s.Type.Domain.ToString() }, initial=s.Initial, source=new { path=s.Source.Path, hash=s.Source.Hash, start=s.Source.Start, length=s.Source.Length } }; }
-        return Data(new { version=ResolvedLogicModelMetadata.Version,
+        return Data(new { version=model.ResolutionMetadata!.CatalogVersion,
             nets=model.ResolutionMetadata!.Nets.OrderBy(n=>n.StorageId,StringComparer.Ordinal).Select(n=>new { storage=Cell(n.StorageId), driverIds=n.DriverIds.Order(StringComparer.Ordinal) }),
             drivers=model.ResolutionMetadata.Drivers.OrderBy(d=>d.StorageId,StringComparer.Ordinal).Select(d=>new { storage=Cell(d.StorageId), netStorageId=d.NetStorageId, ownerProcessId=d.OwnerProcessId }) });
     }
@@ -112,6 +113,8 @@ public static partial class VhdlResolvedLogicWire
         ArgumentNullException.ThrowIfNull(model); token.ThrowIfCancellationRequested();
         if (!IrProfile.IsM31(model.Profile) || model.ResolutionMetadata is null || model.Metadata is null || model.MemoryMetadata is not null || model.RegisterMetadata is not null)
             throw Error("NativeProfile", "Exact verified M31 resolution profile required; memory/register-bank catalogs are unsupported.", VhdlStatus.UnsupportedModel);
+        if (model.ResolutionMetadata.Large && !envelope.Large)
+            throw Error("ResolutionCatalog", "The v2 resolution catalog requires the large export envelope.", VhdlStatus.ResourceLimit);
         var findings = IrVerifier.Verify(model, cancellationToken:token, limits:new IrVerificationLimits(4096,envelope.Elements,64));
         if (findings.Count != 0)
         {
@@ -202,7 +205,7 @@ public static partial class VhdlResolvedLogicWire
         else if (schema==envelope.MapSchema || schema==envelope.ManifestSchema)
         {
             Fields(value,schema==envelope.MapSchema?"schema identity configuration nativeCanonicalIr originAvailability sources files instances mappings clockDomains processDomains resolutionCatalog boundaries recordIntegrity":"schema identity configuration nativeCanonicalIr originAvailability sources files map clockDomains processDomains resolutionCatalog boundaries artifactSetHash recordIntegrity");
-            Fields(value.GetProperty("recordIntegrity"),"algorithm payloadHash"); CanonicalJson.VerifyIntegrity(value); CatalogFields(value); var identity=value.GetProperty("identity"); Fields(identity,"model exporterImplementationHash configurationHash parametersHash"); CheckModel(identity.GetProperty("model"));
+            Fields(value.GetProperty("recordIntegrity"),"algorithm payloadHash"); CanonicalJson.VerifyIntegrity(value); CatalogFields(value,envelope.Large); var identity=value.GetProperty("identity"); Fields(identity,"model exporterImplementationHash configurationHash parametersHash"); CheckModel(identity.GetProperty("model"));
             if (identity.GetProperty("exporterImplementationHash").GetString()!=ImplementationHash || identity.GetProperty("configurationHash").GetString()!=CanonicalJson.Hash(value.GetProperty("configuration")) || identity.GetProperty("parametersHash").GetString()!=CanonicalJson.Hash(Data(new{}))) throw Error("Identity","M31 exporter/options identity differs.",VhdlStatus.ForeignContext);
             if(value.GetProperty("originAvailability").GetString()!="Available" || identity.GetProperty("model").GetProperty("sourceCatalogHash").GetString()!=CanonicalJson.Hash(value.GetProperty("sources")) || identity.GetProperty("model").GetProperty("clockCatalogHash").GetString()!=CanonicalJson.Hash(value.GetProperty("clockDomains")) || identity.GetProperty("model").GetProperty("processDomainsHash").GetString()!=CanonicalJson.Hash(value.GetProperty("processDomains")) || identity.GetProperty("model").GetProperty("resolutionCatalogHash").GetString()!=CanonicalJson.Hash(value.GetProperty("resolutionCatalog")) || identity.GetProperty("model").GetProperty("boundaryCatalogHash").GetString()!=CanonicalJson.Hash(value.GetProperty("boundaries"))) throw Error("CatalogIdentity","M31 source/domain/resolution/boundary catalog differs.",VhdlStatus.IntegrityMismatch);
             if(schema==envelope.MapSchema)
@@ -233,15 +236,24 @@ public static partial class VhdlResolvedLogicWire
         }
         else throw Error("SchemaVersion","Explicit M31 export schema required.");
         var configuration=value.GetProperty("configuration"); bool comments=configuration.GetProperty("sourceComments").GetBoolean();
-        if(!Same(configuration,Configuration(comments,envelope)))throw Error("Configuration","Exact finite selected M31 options required.");
+        if(!Same(configuration,Configuration(comments,envelope)) &&
+            !(envelope.Large && Same(configuration,Configuration(comments,envelope,legacyHierarchy:true))))throw Error("Configuration","Exact finite selected M31 options required.");
         return new(schema,value);
     }
     private static bool SelectedConfiguration(string? hash, VhdlExportEnvelope envelope)
-        => hash == CanonicalJson.Hash(Configuration(false,envelope)) || hash == CanonicalJson.Hash(Configuration(true,envelope));
-    private static void CatalogFields(JsonElement value)
+        => hash == CanonicalJson.Hash(Configuration(false,envelope)) || hash == CanonicalJson.Hash(Configuration(true,envelope)) ||
+            envelope.Large && (hash == CanonicalJson.Hash(Configuration(false,envelope,legacyHierarchy:true)) ||
+                               hash == CanonicalJson.Hash(Configuration(true,envelope,legacyHierarchy:true)));
+    private static void CatalogFields(JsonElement value, bool admitLarge)
     {
         var sources=value.GetProperty("sources");var domains=value.GetProperty("clockDomains");var mappings=value.GetProperty("processDomains");
-        if(sources.ValueKind!=JsonValueKind.Array || sources.GetArrayLength()>64 || domains.ValueKind!=JsonValueKind.Array || domains.GetArrayLength() is <0 or >64 || mappings.ValueKind!=JsonValueKind.Array || mappings.GetArrayLength() >8192)throw Error("CatalogBudget","M31 finite source/domain/process catalogs required.",VhdlStatus.ResourceLimit);
+        int sourceCap = admitLarge ? MultiClockMetadata.MaximumResolvedSourceFiles : 64;
+        int domainCap = admitLarge ? MultiClockMetadata.MaximumResolvedDomains : 64;
+        int bindingCap = admitLarge ? MultiClockMetadata.MaximumResolvedProcessBindings : 8192;
+        if(sources.ValueKind!=JsonValueKind.Array || sources.GetArrayLength()>sourceCap ||
+            domains.ValueKind!=JsonValueKind.Array || domains.GetArrayLength()>domainCap ||
+            mappings.ValueKind!=JsonValueKind.Array || mappings.GetArrayLength()>bindingCap)
+            throw Error("CatalogBudget","M31 finite source/domain/process catalogs required.",VhdlStatus.ResourceLimit);
         var sourceLengths=new Dictionary<string,int>(StringComparer.Ordinal);string? previous=null;
         foreach(var source in sources.EnumerateArray())
         {
@@ -285,13 +297,19 @@ public static partial class VhdlResolvedLogicWire
             if(kind=="Resolved"?initial.ValueKind!=JsonValueKind.Null:initial.ValueKind!=JsonValueKind.String||!ResolvedLogicTypes.IsLiteral(type,initial.GetString()))throw Error("ResolutionInitial","Resolved values have no Initial; fixed slots require a typed explicit Initial.");
             SourceSpan(cell.GetProperty("source"));return(cell.GetProperty("storageId").GetString()!,type);
         }
-        var resolution=value.GetProperty("resolutionCatalog");Fields(resolution,"version nets drivers");if(resolution.GetProperty("version").GetString()!=ResolvedLogicModelMetadata.Version)throw Error("ResolutionVersion","Closed resolution version required.");
-        var nets=resolution.GetProperty("nets");var drivers=resolution.GetProperty("drivers");if(nets.GetArrayLength()>32||drivers.GetArrayLength()>128)throw Error("ResolutionBudget","Fixed catalog exceeds finite caps.",VhdlStatus.ResourceLimit);
+        var resolution=value.GetProperty("resolutionCatalog");Fields(resolution,"version nets drivers");
+        string version = resolution.GetProperty("version").GetString()!;
+        bool large = admitLarge && version == ResolvedLogicModelMetadata.LargeVersion;
+        if (!large && version != ResolvedLogicModelMetadata.Version) throw Error("ResolutionVersion","Closed resolution version required.");
+        int maxNets = large ? ResolvedLogicModelMetadata.LargeNets : ResolvedLogicModelMetadata.ReferenceNets;
+        int maxDrivers = large ? ResolvedLogicModelMetadata.LargeDrivers : ResolvedLogicModelMetadata.ReferenceDrivers;
+        int maxSlots = large ? ResolvedLogicModelMetadata.LargeSlotsPerNet : ResolvedLogicModelMetadata.ReferenceSlotsPerNet;
+        var nets=resolution.GetProperty("nets");var drivers=resolution.GetProperty("drivers");if(nets.GetArrayLength()>maxNets||drivers.GetArrayLength()>maxDrivers)throw Error("ResolutionBudget","Fixed catalog exceeds finite caps.",VhdlStatus.ResourceLimit);
         var netTypes=new Dictionary<string,IrType>(StringComparer.Ordinal);var membership=new Dictionary<string,string>(StringComparer.Ordinal);
         foreach(var net in nets.EnumerateArray())
         {
             Fields(net,"storage driverIds");var c=Cell(net.GetProperty("storage"),"Resolved");if(!netTypes.TryAdd(c.Id,c.Type))throw Error("ResolutionIdentity","Duplicate net.");
-            var members=net.GetProperty("driverIds");if(members.GetArrayLength()>4)throw Error("DriverCount","At most4 permanent slots per net.");
+            var members=net.GetProperty("driverIds");if(members.GetArrayLength()>maxSlots)throw Error("DriverCount","Fixed membership exceeds the selected slot limit.");
             foreach(var slot in members.EnumerateArray()){string id=slot.GetString()!;if(!VhdlWire.IsHash(id)||!membership.TryAdd(id,c.Id))throw Error("FixedMembership","Distinct complete permanent slot membership required.");}
         }
         var driverIds=new HashSet<string>(StringComparer.Ordinal);
@@ -301,7 +319,7 @@ public static partial class VhdlResolvedLogicWire
             if(!driverIds.Add(c.Id)||!membership.TryGetValue(c.Id,out var expected)||net!=expected||!netTypes.TryGetValue(net,out var type)||!type.Equals(c.Type))throw Error("FixedMembership","Slot owner/net/type/membership disagree.");
         }
         if(driverIds.Count!=membership.Count)throw Error("FixedMembership","Every permanent slot must be present.");
-        var boundaries=value.GetProperty("boundaries");if(boundaries.GetArrayLength()>128)throw Error("BoundaryBudget","At most128 source boundaries.",VhdlStatus.ResourceLimit);
+        var boundaries=value.GetProperty("boundaries");if(boundaries.GetArrayLength()>(large?ResolvedLogicModelMetadata.LargeBoundaries:ResolvedLogicModelMetadata.ReferenceBoundaries))throw Error("BoundaryBudget","Checked boundaries exceed the selected catalog limit.",VhdlStatus.ResourceLimit);
         var names=new HashSet<string>(StringComparer.Ordinal);var expressions=new HashSet<string>(StringComparer.Ordinal);
         foreach(var boundary in boundaries.EnumerateArray())
         {

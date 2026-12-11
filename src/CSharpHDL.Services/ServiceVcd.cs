@@ -46,6 +46,7 @@ public static partial class ServiceVcd
         string origin, bool acknowledgeLoss) => Guard(() =>
     {
         Need(acknowledgeLoss, "LossAcknowledgement", "Projection requires explicit loss acknowledgement.");
+        Need(!index.Header.IsWide, "TraceProjectionVersion", "This VCD sidecar requires a v1 recording.", TraceOperationResult.Unsupported);
         Need(request.Cursor == null && !request.CarryIn && request.Phase == null, "ProjectionSelection", "Export requires a complete unpaged window without phase filtering or carry-in.");
         var result = index.Query(request);
         Need(result.SelectionComplete && !result.HasMore && result.Cursor == null && result.Records.Count > 0,

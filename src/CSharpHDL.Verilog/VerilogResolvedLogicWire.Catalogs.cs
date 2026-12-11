@@ -8,10 +8,12 @@ public static partial class VerilogResolvedLogicWire
     internal static VerilogDocument CreatePlan(JsonElement identity, JsonElement structure, int storageCount, int processCount, VerilogExportEnvelope envelope)
         => ReadSealed(SealM31(Data(new { schema = envelope.PlanSchema, identity,
             structureHash = CSharpHDL.Protocol.CanonicalJson.Hash(structure), structure, storageCount, processCount }), envelope), envelope);
-    internal static JsonElement CapabilitiesFor(VerilogExportEnvelope envelope)
+    private const string LargeLogic4Capability = "PlainEqualDefaultStrengthTri_ZeroThroughThirtyTwoFixedSlots";
+    internal static JsonElement CapabilitiesFor(VerilogExportEnvelope envelope, bool largeResolution = false)
     {
         var fields = Capabilities.EnumerateObject().ToDictionary(p => p.Name, p => (object)p.Value.Clone(), StringComparer.Ordinal);
         fields["profile"] = envelope.Profile;
+        if (largeResolution) fields["logic4Resolution"] = LargeLogic4Capability;
         return Data(fields);
     }
     public static JsonElement Capabilities => Data(new {
@@ -47,7 +49,7 @@ public static partial class VerilogResolvedLogicWire
     private static object SourceData(IrSource source) => new { path = source.Path, hash = source.Hash, start = source.Start, length = source.Length, declaration = source.Declaration };
     internal static JsonElement Instances(HardwareModel model) => Data(model.Instances.OrderBy(i => i.Instance, StringComparer.Ordinal).Select(i => new { instanceId = i.Id, path = i.Instance, declaration = i.Key }));
     internal static JsonElement ResolutionCatalog(HardwareModel model) => Data(new {
-        version = ResolvedLogicModelMetadata.Version,
+        version = model.ResolutionMetadata!.CatalogVersion,
         nets = model.ResolutionMetadata!.Nets.OrderBy(n => n.StorageId, StringComparer.Ordinal).Select(n => new { storageId = n.StorageId, driverIds = n.DriverIds.Order(StringComparer.Ordinal) }),
         drivers = model.ResolutionMetadata.Drivers.OrderBy(d => d.StorageId, StringComparer.Ordinal).Select(d => new { storageId = d.StorageId, netStorageId = d.NetStorageId, ownerProcessId = d.OwnerProcessId }),
         storage = model.Storage.Where(s => s.Kind is IrStorageKind.Resolved or IrStorageKind.Driver).OrderBy(s => s.Id, StringComparer.Ordinal).Select(s => new { id = s.Id, instance = s.Instance, key = s.Key, kind = s.Kind.ToString(), type = TypeData(s.Type), initial = s.Initial, source = SourceData(s.Source) })
@@ -55,7 +57,7 @@ public static partial class VerilogResolvedLogicWire
     internal static JsonElement Boundaries(HardwareModel model)
     {
         var expressions = model.Expressions.ToDictionary(e => e.Id, StringComparer.Ordinal);
-        return Data(new { version = ResolvedLogicModelMetadata.BoundariesVersion,
+        return Data(new { version = model.ResolutionMetadata!.BoundaryCatalogVersion,
             records = model.ResolutionMetadata!.Boundaries.OrderBy(b => b.ExpressionId, StringComparer.Ordinal).Select(b => {
                 var e = expressions[b.ExpressionId]; return new { name = b.Name, expressionId = b.ExpressionId, mode = b.Mode.ToString(), xmap = b.Xmap,
                     processId = e.Process, instance = e.Instance, source = SourceData(e.Source), sourceType = TypeData(expressions[e.Arguments[0]].Type), targetType = TypeData(e.Type) };
@@ -73,10 +75,17 @@ public static partial class VerilogResolvedLogicWire
     }
     private static void Ordered(ref string? previous,string id)
     {if(previous is not null&&StringComparer.Ordinal.Compare(previous,id)>=0)throw Error("CatalogOrder","Distinct canonical catalog order required.");previous=id;}
-    private static void ResolutionFields(JsonElement value)
+    private static bool ResolutionFields(JsonElement value, bool admitLarge)
     {
         Fields(value,"version nets drivers storage");
-        if(value.GetProperty("version").GetString()!=ResolvedLogicModelMetadata.Version||value.GetProperty("nets").GetArrayLength()>32||value.GetProperty("drivers").GetArrayLength()>128||value.GetProperty("storage").GetArrayLength()>160)throw Error("ResolutionCatalog","Bounded exact fixed resolution catalog required.");
+        string version = value.GetProperty("version").GetString()!;
+        bool large = admitLarge && version == ResolvedLogicModelMetadata.LargeVersion;
+        int maxNets = large ? ResolvedLogicModelMetadata.LargeNets : ResolvedLogicModelMetadata.ReferenceNets;
+        int maxDrivers = large ? ResolvedLogicModelMetadata.LargeDrivers : ResolvedLogicModelMetadata.ReferenceDrivers;
+        int maxSlots = large ? ResolvedLogicModelMetadata.LargeSlotsPerNet : ResolvedLogicModelMetadata.ReferenceSlotsPerNet;
+        if ((!large && version != ResolvedLogicModelMetadata.Version) || value.GetProperty("nets").GetArrayLength() > maxNets ||
+            value.GetProperty("drivers").GetArrayLength() > maxDrivers || value.GetProperty("storage").GetArrayLength() > maxNets + maxDrivers)
+            throw Error("ResolutionCatalog","Bounded exact fixed resolution catalog required.");
         var storage=new Dictionary<string,(JsonElement Data,IrType Type)>(StringComparer.Ordinal);string? previous=null;
         foreach(var row in value.GetProperty("storage").EnumerateArray())
         {
@@ -87,7 +96,7 @@ public static partial class VerilogResolvedLogicWire
         var nets=new Dictionary<string,HashSet<string>>(StringComparer.Ordinal);var memberships=new HashSet<string>(StringComparer.Ordinal);previous=null;
         foreach(var row in value.GetProperty("nets").EnumerateArray())
         {
-            Fields(row,"storageId driverIds");VerilogStructuredWire.Hash(row,"storageId");string id=row.GetProperty("storageId").GetString()!;Ordered(ref previous,id);var ids=row.GetProperty("driverIds");if(ids.GetArrayLength()>4||!storage.TryGetValue(id,out var cell)||cell.Data.GetProperty("kind").GetString()!="Resolved"||cell.Type.Domain==IrDomain.Binary2&&ids.GetArrayLength()!=1)throw Error("DriverCount","Exact selected fixed-net membership required.");
+            Fields(row,"storageId driverIds");VerilogStructuredWire.Hash(row,"storageId");string id=row.GetProperty("storageId").GetString()!;Ordered(ref previous,id);var ids=row.GetProperty("driverIds");if(ids.GetArrayLength()>maxSlots||!storage.TryGetValue(id,out var cell)||cell.Data.GetProperty("kind").GetString()!="Resolved"||cell.Type.Domain==IrDomain.Binary2&&ids.GetArrayLength()!=1)throw Error("DriverCount","Exact selected fixed-net membership required.");
             var local=new HashSet<string>(StringComparer.Ordinal);string? prior=null;foreach(var reference in ids.EnumerateArray()){string driver=reference.GetString()!;if(!VerilogWire.IsHash(driver)||!local.Add(driver)||!memberships.Add(driver))throw Error("DriverIdentity","Each permanent slot belongs exactly once to one net.");Ordered(ref prior,driver);}nets.Add(id,local);
         }
         var drivers=new HashSet<string>(StringComparer.Ordinal);previous=null;
@@ -97,10 +106,15 @@ public static partial class VerilogResolvedLogicWire
             if(!drivers.Add(id)||!storage.TryGetValue(id,out var cell)||cell.Data.GetProperty("kind").GetString()!="Driver"||!nets.TryGetValue(net,out var members)||!members.Contains(id)||!cell.Type.Equals(storage[net].Type)||cell.Data.GetProperty("instance").GetString()!=storage[net].Data.GetProperty("instance").GetString())throw Error("DriverBinding","Fixed slot target/type/instance must agree.");
         }
         if(!drivers.SetEquals(memberships)||storage.Any(s=>s.Value.Data.GetProperty("kind").GetString()=="Resolved"?!nets.ContainsKey(s.Key):!drivers.Contains(s.Key)))throw Error("ResolutionCatalog","Every actual net/driver has one complete row.");
+        return large;
     }
-    private static void BoundaryFields(JsonElement value)
+    private static void BoundaryFields(JsonElement value, bool large)
     {
-        Fields(value,"version records");if(value.GetProperty("version").GetString()!=ResolvedLogicModelMetadata.BoundariesVersion||value.GetProperty("records").GetArrayLength()>128)throw Error("BoundaryCatalog","Complete bounded versioned policy catalog required.");
+        Fields(value,"version records");
+        string version = large ? ResolvedLogicModelMetadata.LargeBoundariesVersion : ResolvedLogicModelMetadata.BoundariesVersion;
+        int maxCount = large ? ResolvedLogicModelMetadata.LargeBoundaries : ResolvedLogicModelMetadata.ReferenceBoundaries;
+        if (value.GetProperty("version").GetString() != version || value.GetProperty("records").GetArrayLength() > maxCount)
+            throw Error("BoundaryCatalog","Complete bounded versioned policy catalog required.");
         var names=new HashSet<string>(StringComparer.Ordinal);string? previous=null;
         foreach(var row in value.GetProperty("records").EnumerateArray())
         {

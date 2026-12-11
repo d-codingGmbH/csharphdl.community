@@ -1,7 +1,7 @@
 # C# HDL hardware application
 
 This solution contains an editable hardware design, a runnable .NET simulation
-host, and xUnit tests. It uses .NET SDK 10.0.403, C# 14, and C# HDL 1.0.2.
+host, and xUnit tests. It uses .NET SDK 10.0.403, C# 14, and C# HDL 1.0.3.
 Restore using a NuGet configuration that resolves the Community and upstream
 packages.
 

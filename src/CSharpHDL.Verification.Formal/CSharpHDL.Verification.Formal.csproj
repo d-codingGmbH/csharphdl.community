@@ -8,5 +8,7 @@
     <ProjectReference Include="../CSharpHDL.Verification/CSharpHDL.Verification.csproj" />
     <ProjectReference Include="../CSharpHDL.Verilog/CSharpHDL.Verilog.csproj" />
     <EmbeddedResource Include="../../specs/verification/m22/formal/monitor.sv" LogicalName="CSharpHDL.Verification.Formal.Monitor" />
+    <EmbeddedResource Include="../../specs/verification/fifo/formal/geometry-monitor.sv" LogicalName="CSharpHDL.Verification.Formal.GeometryMonitor" />
+    <EmbeddedResource Include="../../specs/verification/fifo/formal/tracked-word-monitor.sv" LogicalName="CSharpHDL.Verification.Formal.TrackedWordMonitor" />
   </ItemGroup>
 </Project>

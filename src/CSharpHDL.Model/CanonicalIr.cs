@@ -126,7 +126,7 @@ namespace CSharpHDL.Model
                 var registerMetadata = m17 ? NativeCanonical.Read(root, cancellationToken) : null;
                 if (catalog && text.Length > metadata.Configuration.Limits.MaxCanonicalCharacters)
                     throw new InvalidIrException(new[] { new IrFinding("ResourceLimit", m16 ? "Canonical input exceeds the effective M16 character budget." : "Canonical input exceeds the effective M15 character budget.", S(root, "id"), null) });
-                var model = new HardwareModel(S(root, "root"), files, instances, storage, expressions, processes, connections, profile, S(root, "id"), metadata, memoryMetadata, registerMetadata, m30 || m31 ? ClockedCanonical.Read(root) : null, m31 ? ResolvedLogicCanonical.Read(root) : null, asyncResets ? ReadAsyncResets(root) : null);
+                var model = new HardwareModel(S(root, "root"), files, instances, storage, expressions, processes, connections, profile, S(root, "id"), metadata, memoryMetadata, registerMetadata, m30 || m31 ? ClockedCanonical.Read(root, m31) : null, m31 ? ResolvedLogicCanonical.Read(root, cancellationToken) : null, asyncResets ? ReadAsyncResets(root) : null);
                 var findings = IrVerifier.Verify(model, cancellationToken: cancellationToken);
                 if (findings.Count != 0) throw new InvalidIrException(findings);
                 return model;

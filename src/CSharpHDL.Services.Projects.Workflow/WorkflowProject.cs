@@ -115,6 +115,10 @@ public sealed class WorkflowProject
 
     public Task<BoardBuildResult> BuildAsync(string plan, string expectedPlanHash, string trustedTools,
         string newOutputRoot, CancellationToken token = default)
+        => BuildAsync(plan, expectedPlanHash, trustedTools, newOutputRoot, CSharpHDL.Eda.BoardEdaPlan.DefaultRouteProcessMilliseconds, token);
+
+    public Task<BoardBuildResult> BuildAsync(string plan, string expectedPlanHash, string trustedTools,
+        string newOutputRoot, int routeProcessMilliseconds, CancellationToken token)
     {
         // Independent goals are authenticated from originals before opening the
         // new build's native models. A changed program cannot borrow this goal.
@@ -136,7 +140,7 @@ public sealed class WorkflowProject
         }
         INativeCurrentModel Board217(CancellationToken cancellation)
         { _ = ReadCurrent(cancellation); return new WorkflowProject(options, cancellation).Workspace; }
-        return BoardWorkflow.BuildAsync(goals, Board4, Board217, plan, expectedPlanHash, trustedTools, newOutputRoot, token);
+        return BoardWorkflow.BuildAsync(goals, Board4, Board217, plan, expectedPlanHash, trustedTools, newOutputRoot, routeProcessMilliseconds, token);
     }
 
     private Dictionary<string, string> ReadSources(string root, CancellationToken token)

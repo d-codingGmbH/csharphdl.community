@@ -23,6 +23,8 @@ namespace CSharpHDL.Compiler
         public static ElaborationOptions ForProject(string sourceRoot, string profile)
             => profile == IrProfile.M17.Id
                 ? new ElaborationOptions(sourceRoot, StructuredLimits.M17MaximumStructuralElements, StructuredLimits.M17MaximumHierarchyDepth, profile)
+                : profile == IrProfile.M31.Id
+                    ? new ElaborationOptions(sourceRoot, MultiClockMetadata.MaximumResolvedInstances, profile: profile)
                 : new ElaborationOptions(sourceRoot, profile: profile);
 
         internal int AggregateArrayLimit => IsM17 ? StructuredLimits.M17MaximumStructuralElements : 256;

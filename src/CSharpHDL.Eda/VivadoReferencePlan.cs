@@ -11,6 +11,10 @@ namespace CSharpHDL.Eda;
 public sealed class VivadoReferencePlan
 {
     public const string Profile = "arty-a7-100-reve-xc7a100tcsg324-1";
+    internal const string ReferenceSchema = "chdl.eda.vivado-arty-reference-plan.v1";
+    internal const string LargeSourceSchema = "chdl.eda.vivado-arty-reference-plan.v2";
+    internal const int ReferencePlanBytes = 32_768;
+    internal const int LargePlanBytes = 1_048_576;
     internal const string BoardHash = "9662c82887478df61308256784f36f7bcd4ad0a956099b242fc23a57aa9c954e";
     internal const string BitstreamPath = "build/reference.bit";
     private const string ArtySourcePath = "specs/eda/m33/arty-reference/CounterUart.cs";
@@ -53,9 +57,15 @@ public sealed class VivadoReferencePlan
             provenance.SourceIdentities is not [{ Path: ArtySourcePath, RawSha256: ArtySourceHash }]))
             throw Error("VivadoArtyReferenceSource");
 
-        string[] declarations = rtl.Split('\n').Where(line => line.StartsWith("input wire ", StringComparison.Ordinal) ||
-            line.StartsWith("output wire ", StringComparison.Ordinal)).ToArray();
-        if (export.TopModuleName != "chdl_reference" || !declarations.SequenceEqual(PortDeclarations, StringComparer.Ordinal))
+        int port = 0;
+        foreach (var line in rtl.AsSpan().EnumerateLines())
+        {
+            if (!line.StartsWith("input wire ", StringComparison.Ordinal) &&
+                !line.StartsWith("output wire ", StringComparison.Ordinal)) continue;
+            if (port == PortDeclarations.Length || !line.SequenceEqual(PortDeclarations[port++]))
+                throw Error("VivadoReferenceInterface");
+        }
+        if (export.TopModuleName != "chdl_reference" || port != PortDeclarations.Length)
             throw Error("VivadoReferenceInterface");
         var material = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -76,9 +86,10 @@ public sealed class VivadoReferencePlan
             material.Add("scripts/pack.tcl", Pack);
             stages.Add(Stage("pack", "scripts/pack.tcl", ["build/routed.dcp"], ["reports/bitstream-drc.rpt", BitstreamPath]));
         }
+        bool largeSource = export.ProfileId == PhysicalVerilogProfile.LargeId;
         var plan = CanonicalJson.Seal(CanonicalJson.Parse(JsonSerializer.Serialize(new
         {
-            schema = "chdl.eda.vivado-arty-reference-plan.v1",
+            schema = largeSource ? LargeSourceSchema : ReferenceSchema,
             profile = Profile,
             boardSha256 = BoardHash,
             part = "xc7a100tcsg324-1",
@@ -100,7 +111,7 @@ public sealed class VivadoReferencePlan
             requiresVerifiedLocalInstallation = true,
             physicalQualified = false,
             programmingAuthority = false
-        })));
+        }), largeSource ? LargePlanBytes - 256 : LargePlanBytes));
         return new(plan, material);
     }
 

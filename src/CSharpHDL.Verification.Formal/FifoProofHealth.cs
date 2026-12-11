@@ -20,6 +20,7 @@ public sealed class FifoProofHealthContext
     public string Identity { get; }
     public int WitnessBound=>Definition.GetProperty("witnessBound").GetInt32();
     public int InductionMaximum=>Definition.GetProperty("inductionMaximum").GetInt32();
+    public bool UsesSelectedGeometry => Definition.GetProperty("schema").GetString() == FifoProofHealth.GeometryContextSchema;
 }
 
 public sealed record FifoProofHealthEvidence(string ContextId,FifoProofEvidenceKind Kind,string Id,FifoProofEvidenceOutcome Outcome,
@@ -36,9 +37,11 @@ public sealed class FifoProofHealthResult
         ContextId=context.Identity;SafetyOutcome=safety;Consistency=consistency;Health=health;Availability=availability;
         Applicability=FifoProofApplicability.Applicable;RequiredCoverBins=Array.AsReadOnly(bins);Diagnostics=Array.AsReadOnly(diagnostics);Evidence=Array.AsReadOnly(evidence);
         IsQualified=health==FifoProofHealthStatus.Healthy&&safety==FifoProofSafetyOutcome.Proved&&consistency==FifoProofConsistency.Sat&&availability==FifoProofAvailability.Available&&
-            context.Definition.GetProperty("proofMode").GetString()=="base+inductionmax8"&&context.InductionMaximum==8;
+            (context.UsesSelectedGeometry ? context.Definition.GetProperty("proofMode").GetString()=="base+induction-v1" :
+                context.Definition.GetProperty("proofMode").GetString()=="base+inductionmax8"&&context.InductionMaximum==8);
+        Schema = context.UsesSelectedGeometry ? "chdl.verification.fifo.proof-health-result.v2" : "chdl.verification.m22.proof-health-result.v1";
     }
-    public string Schema=>"chdl.verification.m22.proof-health-result.v1";
+    public string Schema { get; }
     public string ContextId { get; }
     public FifoProofSafetyOutcome SafetyOutcome { get; }
     public FifoProofConsistency Consistency { get; }
@@ -61,23 +64,42 @@ public static class FifoProofHealth
     public static IReadOnlyList<string> RequiredCoverIds=>Array.AsReadOnly(Covers);
     public static IReadOnlyList<string> RequiredAssumptionIds=>Array.AsReadOnly(Assumptions);
     public static string DenominatorHash { get; }=CanonicalJson.Hash(JsonSerializer.SerializeToElement(new{contractHash=FifoVerification.ContractHash,requiredCoverIds=Covers}));
+    public const string GeometryContextSchema = "chdl.verification.fifo.proof-health-context.v2";
+    public static string GeometryDenominatorHash(FifoVerificationGeometry geometry) =>
+        CanonicalJson.Hash(JsonSerializer.SerializeToElement(new { contractHash = FifoFormalAdapter.GeometryContractHash(geometry), requiredCoverIds = Covers }));
     private const string Fields="schema profileId contractHash modelId contentHash sourceIdentity adapterIdentity originalRtlHash formalRtlHash propertyBodyHash assumptionBodyHash observerHash fairnessHash clockHash abstractionHash toolClosureHash toolVersion proofMode witnessMode witnessBound inductionMaximum denominatorHash propertyIds assumptionIds requiredCoverIds";
     private static void Require(bool condition,string code,string message) { if(!condition)throw new FifoProofHealthException(code,message); }
     private static bool Hash(string? text)=>text is{Length:64}&&text.All(c=>c is >= '0' and <= '9' or >= 'a' and <= 'f');
     public static FifoProofHealthContext Context(JsonElement definition)
     {
         Require(definition.ValueKind==JsonValueKind.Object,"ContextShape","A frozen complete expected context is required.");
-        var names=definition.EnumerateObject().Select(p=>p.Name).ToArray();var fields=Fields.Split(' ');
+        bool scaled = definition.TryGetProperty("schema", out var schema) && schema.ValueKind == JsonValueKind.String && schema.GetString() == GeometryContextSchema;
+        var names=definition.EnumerateObject().Select(p=>p.Name).ToArray();var fields=(scaled ? Fields + " width depth" : Fields).Split(' ');
         Require(names.Length==fields.Length&&names.Distinct(StringComparer.Ordinal).Count()==names.Length&&names.All(n=>fields.Contains(n,StringComparer.Ordinal)),"ContextShape","Context fields differ from the closed profile.");
         string Text(string key)=>definition.GetProperty(key).ValueKind==JsonValueKind.String?definition.GetProperty(key).GetString()!:"";
-        Require(Text("schema")=="chdl.verification.m22.proof-health-context.v1"&&Text("profileId")==FifoVerification.ProfileId&&Text("contractHash")==FifoVerification.ContractHash&&Text("denominatorHash")==DenominatorHash,
+        if (scaled)
+        {
+            Require(definition.GetProperty("width").TryGetInt32(out int width) && width is >= 1 and <= 256 &&
+                definition.GetProperty("depth").TryGetInt32(out int depth) && depth is >= 2 and <= 64,
+                "ContextGeometry", "Select an explicit supported formal geometry.");
+            var geometry = new FifoVerificationGeometry(definition.GetProperty("width").GetInt32(), definition.GetProperty("depth").GetInt32());
+            Require(Text("profileId") == FifoFormalAdapter.GeometryProfileId && Text("contractHash") == FifoFormalAdapter.GeometryContractHash(geometry) &&
+                Text("denominatorHash") == GeometryDenominatorHash(geometry),
+                "ContextDefinition", "The current geometry and required checks must match their identity.");
+            Require(Text("proofMode") is "bounded-base-v1" or "base+induction-v1" && Text("witnessMode") == "bounded-sat-witness-v1",
+                "ContextDefinition", "Select an exact finite safety and witness mode.");
+        }
+        else Require(Text("schema")=="chdl.verification.m22.proof-health-context.v1"&&Text("profileId")==FifoVerification.ProfileId&&Text("contractHash")==FifoVerification.ContractHash&&Text("denominatorHash")==DenominatorHash,
             "ContextDefinition","Profile/contract/required-denominator definitions are stale or weakened.");
         foreach(string key in "contractHash modelId contentHash sourceIdentity adapterIdentity originalRtlHash formalRtlHash propertyBodyHash assumptionBodyHash observerHash fairnessHash clockHash abstractionHash toolClosureHash denominatorHash".Split(' '))
             Require(Hash(Text(key)),"ContextIdentity","Every source/model/body/tool/abstraction identity must be an exact SHA256.");
         foreach(string key in "toolVersion proofMode witnessMode".Split(' '))Require(Text(key).Length is >0 and <=256,"ContextShape","A bounded explicit tool/mode label is required.");
         foreach(var pair in new[]{("propertyIds",FifoVerification.PropertyIds.ToArray()),("assumptionIds",Assumptions),("requiredCoverIds",Covers)})
         {var array=definition.GetProperty(pair.Item1);Require(array.ValueKind==JsonValueKind.Array&&array.GetArrayLength()==pair.Item2.Length&&array.EnumerateArray().All(v=>v.ValueKind==JsonValueKind.String)&&array.EnumerateArray().Select(v=>v.GetString()).SequenceEqual(pair.Item2),"ContextDefinition","Required checks/assumptions/covers cannot be removed, reordered or weakened.");}
-        Require(definition.GetProperty("witnessBound").TryGetInt32(out int bound)&&bound is >0 and <=8&&definition.GetProperty("inductionMaximum").TryGetInt32(out int induction)&&induction is >0 and <=8,"ContextBound","Only explicit finite bounds within the frozen caps are admitted.");
+        Require(definition.GetProperty("witnessBound").TryGetInt32(out int bound) && bound > 0 && bound <= (scaled ? 128 : 8) &&
+            definition.GetProperty("inductionMaximum").TryGetInt32(out int induction) &&
+            (scaled ? Text("proofMode") == "bounded-base-v1" ? induction == 0 : induction is >0 and <=64 : induction is >0 and <=8),
+            "ContextBound","Explicit finite safety, induction and witness bounds are required.");
         return new(definition);
     }
     public static FifoProofHealthResult Evaluate(FifoProofHealthContext context,IEnumerable<FifoProofHealthEvidence> evidence)
@@ -93,7 +115,8 @@ public static class FifoProofHealth
             Require(row.Applicability!=FifoProofApplicability.Inactive||!string.IsNullOrWhiteSpace(row.Rationale)&&row.Rationale.Length<=1024,"InactiveRationale","Inactive evidence needs an explicit rationale; this fixed profile still requires every bin.");
             Require(row.Kind==FifoProofEvidenceKind.Safety?row.Outcome is FifoProofEvidenceOutcome.Proved or FifoProofEvidenceOutcome.BoundedPass or FifoProofEvidenceOutcome.Failed or FifoProofEvidenceOutcome.Unknown or FifoProofEvidenceOutcome.Timeout or FifoProofEvidenceOutcome.Unavailable:
                 row.Outcome is FifoProofEvidenceOutcome.Sat or FifoProofEvidenceOutcome.Unsat or FifoProofEvidenceOutcome.Unknown or FifoProofEvidenceOutcome.Timeout or FifoProofEvidenceOutcome.Unavailable,"EvidenceShape","Safety and satisfiability outcomes have distinct meanings.");
-            if(row.Outcome==FifoProofEvidenceOutcome.Proved)Require(context.Definition.GetProperty("proofMode").GetString()=="base+inductionmax8","ProofModeMismatch","Only the actual unbounded base-plus-induction mode may report Proved.");
+            if(row.Outcome==FifoProofEvidenceOutcome.Proved)Require(context.Definition.GetProperty("proofMode").GetString()==
+                (context.UsesSelectedGeometry ? "base+induction-v1" : "base+inductionmax8"),"ProofModeMismatch","Only the actual unbounded base-plus-induction mode may report Proved.");
             if(row.Availability==FifoProofAvailability.Available)
                 Require(row.RunId.Length is >0 and <=128&&Hash(row.ScriptHash)&&Hash(row.RawEvidenceHash)&&row.Outcome!=FifoProofEvidenceOutcome.Unavailable,"EvidenceIdentity","Available evidence needs its exact actual run/script/raw identity.");
             else Require(row.Outcome==FifoProofEvidenceOutcome.Unavailable,"EvidenceAvailability","Unavailable bytes cannot certify an available outcome.");
@@ -107,9 +130,10 @@ public static class FifoProofHealth
         var bins=Covers.Select(id=>{var row=Find(id);return new FifoProofHealthBin(id,row?.Outcome??FifoProofEvidenceOutcome.Unknown,row?.Availability??FifoProofAvailability.Unavailable,row?.Applicability??FifoProofApplicability.Applicable,row?.WitnessHash,row?.WitnessSteps,row?.RunId,row?.Rationale);}).ToArray();
         var reasons=new List<string>();bool missing=rows.Count!=10;if(missing)reasons.Add("MissingRequiredEvidence");
         bool inactive=rows.Any(r=>r.Applicability!=FifoProofApplicability.Applicable);if(inactive)reasons.Add("MandatoryApplicableEvidenceCannotBeInactive");
-        bool bound=context.WitnessBound==8;if(!bound)reasons.Add("FrozenWitnessBoundNotMet");
+        bool bound=context.UsesSelectedGeometry||context.WitnessBound==8;if(!bound)reasons.Add("FrozenWitnessBoundNotMet");
         bool mode=context.Definition.GetProperty("witnessMode").GetString()=="bounded-sat-witness-v1";if(!mode)reasons.Add("FrozenWitnessModeNotMet");
-        if(context.Definition.GetProperty("proofMode").GetString()!="base+inductionmax8"||context.InductionMaximum!=8)reasons.Add("UnboundedProofModeOrInductionMaximumNotMet");
+        if(context.UsesSelectedGeometry ? context.Definition.GetProperty("proofMode").GetString()!="base+induction-v1" :
+            context.Definition.GetProperty("proofMode").GetString()!="base+inductionmax8"||context.InductionMaximum!=8)reasons.Add("UnboundedProofModeOrInductionMaximumNotMet");
         bool unsat=consistencyOutcome==FifoProofConsistency.Unsat||bins.Any(b=>b.Outcome==FifoProofEvidenceOutcome.Unsat);if(unsat)reasons.Add("RequiredConsistencyOrAntecedentNotWitnessed");
         if(safetyOutcome==FifoProofSafetyOutcome.Failed)reasons.Add("ActualSafetyFailed");
         if(safetyOutcome==FifoProofSafetyOutcome.BoundedPass)reasons.Add("BoundedPassIsNotProved");

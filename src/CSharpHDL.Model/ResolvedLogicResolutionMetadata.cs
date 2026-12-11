@@ -8,7 +8,13 @@ namespace CSharpHDL.Model
     public sealed class ResolvedLogicResolvedNet
     {
         public ResolvedLogicResolvedNet(string storageId, IEnumerable<string> driverIds = null)
-        { ResolvedLogicTypes.RequireId(storageId); StorageId = storageId; DriverIds = Copy(driverIds, 4); foreach (var id in DriverIds) ResolvedLogicTypes.RequireId(id); }
+            : this(storageId, driverIds, false) { }
+        public ResolvedLogicResolvedNet(string storageId, IEnumerable<string> driverIds, bool large)
+        {
+            ResolvedLogicTypes.RequireId(storageId); StorageId = storageId;
+            DriverIds = Copy(driverIds, large ? ResolvedLogicModelMetadata.LargeSlotsPerNet : ResolvedLogicModelMetadata.ReferenceSlotsPerNet);
+            foreach (var id in DriverIds) ResolvedLogicTypes.RequireId(id);
+        }
         public string StorageId { get; }
         public IReadOnlyList<string> DriverIds { get; }
         private static IReadOnlyList<string> Copy(IEnumerable<string> values, int cap)
@@ -29,11 +35,28 @@ namespace CSharpHDL.Model
     public sealed class ResolvedLogicModelMetadata
     {
         public const string Version = "chdl.native.resolution.v1";
+        public const string LargeVersion = "chdl.native.resolution.v2";
         public const string BoundariesVersion = "chdl.native.boundaries.v1";
+        public const string LargeBoundariesVersion = "chdl.native.boundaries.v2";
+        public const int ReferenceNets = 32, ReferenceDrivers = 128, ReferenceSlotsPerNet = 4, ReferenceBoundaries = 128;
+        public const int LargeNets = 1024, LargeDrivers = 4096, LargeSlotsPerNet = 32, LargeBoundaries = 4096;
         public ResolvedLogicModelMetadata(IEnumerable<ResolvedLogicResolvedNet> nets = null, IEnumerable<ResolvedLogicDriver> drivers = null)
             : this(nets, drivers, null) { }
         public ResolvedLogicModelMetadata(IEnumerable<ResolvedLogicResolvedNet> nets, IEnumerable<ResolvedLogicDriver> drivers, IEnumerable<ResolvedLogicBoundary> boundaries)
-        { Nets = Copy(nets, 32); Drivers = Copy(drivers, 128); Boundaries = Copy(boundaries, 128); }
+            : this(nets, drivers, boundaries, false) { }
+        public ResolvedLogicModelMetadata(IEnumerable<ResolvedLogicResolvedNet> nets, IEnumerable<ResolvedLogicDriver> drivers,
+            IEnumerable<ResolvedLogicBoundary> boundaries, bool large)
+        {
+            Large = large;
+            Nets = Copy(nets, large ? LargeNets : ReferenceNets);
+            Drivers = Copy(drivers, large ? LargeDrivers : ReferenceDrivers);
+            Boundaries = Copy(boundaries, large ? LargeBoundaries : ReferenceBoundaries);
+            if (Nets.Any(n => n.DriverIds.Count > (large ? LargeSlotsPerNet : ReferenceSlotsPerNet)))
+                throw new ArgumentException("Fixed membership exceeds the selected resolution catalog bounds.");
+        }
+        public bool Large { get; }
+        public string CatalogVersion => Large ? LargeVersion : Version;
+        public string BoundaryCatalogVersion => Large ? LargeBoundariesVersion : BoundariesVersion;
         public IReadOnlyList<ResolvedLogicResolvedNet> Nets { get; }
         public IReadOnlyList<ResolvedLogicDriver> Drivers { get; }
         public IReadOnlyList<ResolvedLogicBoundary> Boundaries { get; }

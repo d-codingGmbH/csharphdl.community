@@ -83,9 +83,10 @@ namespace CSharpHDL.Compiler
         internal NativeBankPlan(string declarationKey, string closedTypeKey, string instancePath,
             string namespaceName, string typeDeclaration, IrSource source, IReadOnlyDictionary<string, string> names,
             string dataWidthTypeName, string addressWidthTypeName, string strobesWidthTypeName,
-            IEnumerable<NativeWordPlan> words)
+            IEnumerable<NativeWordPlan> words, string busProfile)
         {
             DeclarationKey = declarationKey; DefinitionTypeKey = declarationKey; ClosedTypeKey = closedTypeKey;
+            BusProfile = busProfile;
             InstancePath = instancePath; NamespaceName = namespaceName; TypeDeclaration = typeDeclaration; Source = source;
             ClockName = names["Clock"]; ResetName = names["Reset"]; RequestValidName = names["RequestValid"];
             RequestReadyName = names["RequestReady"]; RequestWriteName = names["RequestWrite"]; AddressName = names["Address"];
@@ -98,7 +99,7 @@ namespace CSharpHDL.Compiler
         }
         public string DeclarationKey { get; } public string DefinitionTypeKey { get; } public string ClosedTypeKey { get; }
         public string InstancePath { get; } public string NamespaceName { get; } public string TypeDeclaration { get; }
-        public string BusProfile => NativeRegisterBank.BusVersion;
+        public string BusProfile { get; }
         public IrSource Source { get; } public IReadOnlyList<NativeWordPlan> Words { get; }
         public string ClockName { get; } public string ResetName { get; } public string RequestValidName { get; }
         public string RequestReadyName { get; } public string RequestWriteName { get; } public string AddressName { get; }

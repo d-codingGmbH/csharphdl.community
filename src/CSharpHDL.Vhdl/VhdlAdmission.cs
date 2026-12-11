@@ -51,7 +51,7 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
     public VerifiedVhdlModel AdmitM17(HardwareModel model, IReadOnlyDictionary<string, IrSourceFile> currentSources, VhdlDocument request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(currentSources); ArgumentNullException.ThrowIfNull(request);
-        if (request.Schema != "chdl.vhdl.request.v4") throw new VhdlContractException("RequestSchema", "An explicit closed M17 VHDL request is required.");
+        if (!VhdlNativeWire.IsRequest(request.Schema)) throw new VhdlContractException("RequestSchema", "An explicit closed M17 VHDL request is required.");
         if (!IrProfile.IsM17(model.Profile)) throw new VhdlContractException("NativeProfile", "The exact M17 native tuple is required.", VhdlStatus.UnsupportedModel);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         int milliseconds = request.Data.GetProperty("configuration").GetProperty("limits").GetProperty("maxLoweringMilliseconds").GetInt32();
@@ -243,14 +243,14 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
             if (extended) canonicalEstimate += model.Metadata!.WorkCount * 6 + model.Metadata.ItemCount * 1024L;
             if (memoryMode) canonicalEstimate += model.MemoryMetadata.WorkCount * 6 + model.MemoryMetadata.ItemCount * 128L;
             if (m17) canonicalEstimate += model.RegisterMetadata.WorkCount * 6 + model.RegisterMetadata.ItemCount * 128L;
-            if (!(m17 && model.RegisterMetadata?.Limits.MaxBanks > 4) && canonicalEstimate > (m17 ? 67108864 : 16777216)) throw Failure("CanonicalBudget", "Conservative native codec allocation exceeds its cap.", VhdlStatus.ResourceLimit);
+            if (request.Schema != VhdlNativeWire.LargeRequestSchema && !(m17 && model.RegisterMetadata?.Limits.MaxBanks > 4) && canonicalEstimate > (m17 ? 67108864 : 16777216)) throw Failure("CanonicalBudget", "Conservative native codec allocation exceeds its cap.", VhdlStatus.ResourceLimit);
             string encoded = CanonicalIr.Serialize(model, token);
             if (Encoding.UTF8.GetByteCount(encoded) > Cap("maxModelBytes")) throw Failure("CanonicalBudget", "Actual canonical model exceeds its byte cap.", VhdlStatus.ResourceLimit);
             var expected = request.Data.GetProperty("model");
             var sources = CanonicalJson.Parse(JsonSerializer.Serialize(model.Sources.OrderBy(s => s.Path, StringComparer.Ordinal).Select(s => new { path = s.Path, hash = s.Hash, utf16Length = s.Utf16Length })));
             if (expected.GetProperty("modelId").GetString() != model.Id || expected.GetProperty("contentHash").GetString() != IrIdentity.Hash(encoded) || expected.GetProperty("sourceCatalogHash").GetString() != CanonicalJson.Hash(sources))
                 throw Failure("ModelIdentity", "Actual verified model/catalog differs from the fixed request.", VhdlStatus.ForeignContext);
-            if (extended && CanonicalJson.Canonical(expected) != CanonicalJson.Canonical(m30 ? VhdlClockedWire.ModelIdentity(model, token) : m17 ? VhdlNativeWire.ModelIdentity(model, token) : memoryMode ? VhdlMemoryWire.ModelIdentity(model, token) : VhdlStructuredWire.ModelIdentity(model, token)))
+            if (extended && CanonicalJson.Canonical(expected) != CanonicalJson.Canonical(m30 ? VhdlClockedWire.ModelIdentity(model, token) : m17 ? VhdlNativeWire.ModelIdentity(model, token, request.Schema == VhdlNativeWire.LargeRequestSchema) : memoryMode ? VhdlMemoryWire.ModelIdentity(model, token) : VhdlStructuredWire.ModelIdentity(model, token)))
                 throw Failure("ModelIdentity", "The actual complete native tuple, configuration and catalog identities differ from the request.", VhdlStatus.ForeignContext);
             expressions = model.Expressions.ToDictionary(e => e.Id, StringComparer.Ordinal);
             if (extended) foreach (var expression in model.Expressions)
@@ -379,7 +379,7 @@ public sealed partial class VhdlAdmission : IVhdlModelAdmission
             }
             var identity = m30 ? VhdlClockedWire.Identity(request.Data) : m17 ? VhdlNativeWire.Identity(request.Data) : memoryMode ? VhdlMemoryWire.Identity(request.Data) : extended ? VhdlStructuredWire.Identity(request.Data) : CanonicalJson.Parse(JsonSerializer.Serialize(new { model = expected, exporterImplementationHash = VhdlWire.ImplementationHash, configurationHash = CanonicalJson.Hash(request.Data.GetProperty("configuration")), parametersHash = CanonicalJson.Hash(request.Data.GetProperty("parameters")) }));
             Charge(0);
-            var plan = new VhdlExportPlan(entity, file, bindings, symbols, model.Processes.OrderBy(p => p.Id, StringComparer.Ordinal), order, regions, clock, shape, identity, work, estimated, extended, memoryMode, memoryPlans, m17, m30, asyncReset: asyncReset, fixedPoint: fixedPoint);
+            var plan = new VhdlExportPlan(entity, file, bindings, symbols, model.Processes.OrderBy(p => p.Id, StringComparer.Ordinal), order, regions, clock, shape, identity, work, estimated, extended, memoryMode, memoryPlans, m17, m30, asyncReset: asyncReset, fixedPoint: fixedPoint, largeM17: request.Schema == VhdlNativeWire.LargeRequestSchema, token: token);
             Charge(0); return new(model, identity, plan, request.Data.GetProperty("configuration"));
         }
 

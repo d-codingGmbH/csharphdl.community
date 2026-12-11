@@ -76,7 +76,8 @@ namespace CSharpHDL.Model
                 { Error("MissingMetadata", "M15 requires atomic type, aggregate, configuration and origin catalogs."); return findings; }
                 limits = metadata.Configuration.Limits;
                 bool resolved = IrProfile.IsM31(model.Profile);
-                if (!ValidLimits(limits, M17 || IrProfile.IsM30(model.Profile) || resolved, M17, resolved)) { Error("InvalidConfiguration", "Effective limits must be in the selected profile bounds."); return findings; }
+                bool largeMemory = M17 && model.MemoryMetadata != null && model.MemoryMetadata.Limits.UsesLargeNativeAggregate;
+                if (!ValidLimits(limits, M17 || IrProfile.IsM30(model.Profile) || resolved, M17, resolved, largeMemory)) { Error("InvalidConfiguration", "Effective limits must be in the selected profile bounds."); return findings; }
                 decodedWork = metadata.WorkCount; work = M17 ? 0 : decodedWork;
                 if (!M17 && decodedWork > limits.MaxExpansionWork)
                 {
@@ -170,10 +171,10 @@ namespace CSharpHDL.Model
                 if ((metadata.Aggregates.Any(a => a.ArrayLength == 0) || evaluations.Values.Any(e => e.Count == 0)) && !model.Storage.Any(s => s.Kind == IrStorageKind.Output)) Error("InvalidAggregate", "Zero elaboration requires an otherwise observable driven parent.");
                 return findings;
             }
-            private static bool ValidLimits(StructuredLimits l, bool extended, bool nativeHierarchy, bool resolved)
+            private static bool ValidLimits(StructuredLimits l, bool extended, bool nativeHierarchy, bool resolved, bool largeMemory)
                 => l.MaxWidth > 0 && l.MaxWidth <= 1048576 &&
                     (nativeHierarchy ? l.HasM17HierarchyBounds :
-                    l.MaxInstances > 0 && l.MaxInstances <= 256 && l.MaxHierarchyDepth > 0 && l.MaxHierarchyDepth <= 32 && l.MaxArrayLength >= 0 && l.MaxArrayLength <= 256) && l.MaxExpansionWork > 0 && l.MaxExpansionWork <= (resolved ? 67108864 : extended ? 1000000 : 100000) && l.MaxElements > 0 && l.MaxElements <= 100000 && l.MaxDepth > 0 && l.MaxDepth <= 128 && l.MaxCanonicalCharacters > 0 && l.MaxCanonicalCharacters <= (extended ? 67108864 : 16777216) && l.MaxRuntimeWork > 0 && l.MaxRuntimeWork <= (extended ? 1000000000 : 10000000) && l.MaxStoredBits > 0 && l.MaxStoredBits <= 4194304;
+                    l.MaxInstances > 0 && l.MaxInstances <= (resolved ? MultiClockMetadata.MaximumResolvedInstances : 256) && l.MaxHierarchyDepth > 0 && l.MaxHierarchyDepth <= 32 && l.MaxArrayLength >= 0 && l.MaxArrayLength <= 256) && l.MaxExpansionWork > 0 && l.MaxExpansionWork <= (resolved ? 67108864 : extended ? 1000000 : 100000) && l.MaxElements > 0 && l.MaxElements <= 100000 && l.MaxDepth > 0 && l.MaxDepth <= 128 && l.MaxCanonicalCharacters > 0 && l.MaxCanonicalCharacters <= (extended ? 67108864 : 16777216) && l.MaxRuntimeWork > 0 && l.MaxRuntimeWork <= (extended ? 1000000000 : 10000000) && l.MaxStoredBits > 0 && l.MaxStoredBits <= (largeMemory ? MemoryLimits.MaximumNativeStoredBits : 4194304);
             private void Type(StructuredTypeDefinition t)
             {
                 Check(); if (!Text(t.DeclarationKey) || t.Id != StructuredIdentity.Type(t.DeclarationKey, t.ClosedTypeArguments) || t.ClosedTypeArguments.Any(a => !Text(a))) Error("InvalidMetadataIdentity", "Type identity must bind its declaration and ordered closed arguments.", t.Id, t.Source);
@@ -336,6 +337,11 @@ namespace CSharpHDL.Model
             {
                 Check(); StructuredConstruct c; if (!constructs.TryGetValue(e.ConstructId ?? "", out c)) { Error("DanglingMetadataReference", "Evaluation construct is absent.", e.ConstructId); return; }
                 References(e.BindingIds, bindingReferences, "construct binding", c.Id);
+                if (e.Compact)
+                {
+                    CompactRange(c, e);
+                    return;
+                }
                 if (c.Kind == StructuredConstructKind.Select)
                 { if (!e.Condition.HasValue || e.Start.HasValue || e.Count.HasValue || e.Step.HasValue || e.End.HasValue || e.Indices.Count != 0 || e.SelectedBranch != (e.Condition == true ? c.Label : null)) Error("InvalidConfiguration", "Selection must retain its exact condition and selected branch.", c.Id, c.Source); return; }
                 bool inactive = inactiveRepeats.Contains(c.Id);
@@ -363,6 +369,21 @@ namespace CSharpHDL.Model
                 }
                 catch (OverflowException) { Error("InvalidConfiguration", "Range arithmetic overflows Int32.", c.Id, c.Source); }
             }
+            private void CompactRange(StructuredConstruct construct, StructuredConstructEvaluation evaluation)
+            {
+                if (!M17 || construct.Kind != StructuredConstructKind.ProcessLoop || !evaluation.Start.HasValue || !evaluation.End.HasValue ||
+                    !evaluation.Step.HasValue || evaluation.Step == 0 || !evaluation.Count.HasValue || evaluation.Count <= 0 ||
+                    evaluation.Count > StructuredConstructEvaluation.MaximumCompactIterations || evaluation.Indices.Count != 0 ||
+                    evaluation.Condition.HasValue || evaluation.SelectedBranch != null)
+                { Error("InvalidConfiguration", "Compact process loops require complete finite range bounds.", construct.Id, construct.Source); return; }
+                long start = evaluation.Start.Value, end = evaluation.End.Value, step = evaluation.Step.Value;
+                long distance = step > 0 ? end - start : start - end;
+                long magnitude = Math.Abs(step);
+                long count = distance > 0 ? (distance + magnitude - 1) / magnitude : 0;
+                long after = start + count * step;
+                if (count != evaluation.Count.Value || after < int.MinValue || after > int.MaxValue)
+                    Error("InvalidConfiguration", "Compact process loop count or final Int32 update differs from its bounds.", construct.Id, construct.Source);
+            }
             private void Context(StructuredOriginContext c)
             {
                 Check(); StructuredConstruct definition; StructuredConstructEvaluation evaluation;
@@ -371,10 +392,25 @@ namespace CSharpHDL.Model
                 References(c.BindingIds, bindingReferences, "context binding", c.Id);
                 if (definition.Kind == StructuredConstructKind.Select)
                 { if (evaluation.Condition != true || c.Index.HasValue || c.SelectedBranch != evaluation.SelectedBranch) Error("InvalidOrigin", "An inactive selection cannot own a live context.", c.Id); }
+                else if (evaluation.Compact)
+                { if (c.Index.HasValue || c.SelectedBranch != StructuredConstructEvaluation.CompactContextBranch) Error("InvalidOrigin", "Compact origin must describe the entire range.", c.Id); }
                 else if (inactiveRepeats.Contains(definition.Id) || !c.Index.HasValue || !evaluation.Indices.Contains(c.Index.Value) || c.SelectedBranch != null) Error("InvalidOrigin", "Context index is not an actual evaluated iteration.", c.Id);
                 var current = c; var seen = new HashSet<string>(StringComparer.Ordinal);
+                long logicalIterations = 1;
                 while (current != null)
-                { Check(); if (!seen.Add(current.Id)) { Error("InvalidOrigin", "Context parent cycle.", c.Id); break; } if (seen.Count > limits.MaxDepth) { Error("ResourceLimit", "Origin contexts exceed the depth cap.", c.Id); break; } if (current.ParentContextId == null) break; if (!contexts.TryGetValue(current.ParentContextId, out current)) { Error("DanglingMetadataReference", "Context parent is absent.", c.Id); break; } }
+                {
+                    Check();
+                    if (!seen.Add(current.Id)) { Error("InvalidOrigin", "Context parent cycle.", c.Id); break; }
+                    if (seen.Count > limits.MaxDepth) { Error("ResourceLimit", "Origin contexts exceed the depth cap.", c.Id); break; }
+                    if (evaluation.Compact && evaluations.TryGetValue(current.ConstructId, out var ancestor) && ancestor.Compact && ancestor.Count > 0)
+                    {
+                        logicalIterations *= ancestor.Count.Value;
+                        if (logicalIterations > StructuredConstructEvaluation.MaximumCompactIterations)
+                        { Error("ResourceLimit", "Nested compact loop product exceeds its finite range.", c.Id); break; }
+                    }
+                    if (current.ParentContextId == null) break;
+                    if (!contexts.TryGetValue(current.ParentContextId, out current)) { Error("DanglingMetadataReference", "Context parent is absent.", c.Id); break; }
+                }
             }
             private void Origin(StructuredElementOrigin o, IReadOnlyDictionary<string, string> instanceIds = null)
             {

@@ -7,6 +7,11 @@ public sealed class RuntimeLimits
     public static RuntimeLimits ForM17() => new(maxCanonicalChars: 67_108_864,
         maxEvents: 262_144, maxTimestamps: 65_536, maxObservations: 262_144,
         maxObservationBits: 268_435_456, maxWork: 1_000_000_000);
+    /// <summary>Finite M17 resource request for a verified large memory aggregate.</summary>
+    public static RuntimeLimits ForM17LargeMemory() => new(maxCanonicalChars: 67_108_864,
+        maxStoredBits: CSharpHDL.Model.MemoryLimits.MaximumNativeStoredBits,
+        maxEvents: 262_144, maxTimestamps: 65_536, maxObservations: 262_144,
+        maxObservationBits: 268_435_456, maxWork: 1_000_000_000);
     /// <summary>Explicit scalar schema5 domain profile; legacy defaults remain unchanged.</summary>
     public static RuntimeLimits ForM30() => new(maxCanonicalChars: 67_108_864,
         maxEvents: 8192, maxTimestamps: 4096, maxObservations: 262_144,

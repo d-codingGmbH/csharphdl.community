@@ -205,9 +205,7 @@ namespace CSharpHDL.Compiler
                     var bound = BigInteger.One << (type.Signed ? type.Width - 1 : type.Width);
                     if (number.Value < (type.Signed ? -bound : BigInteger.Zero) || number.Value >= bound) return Fail("InvalidLiteral", "Integer is not representable at the declared width/sign.", args[0].Syntax, "M01-VAL-LITERAL");
                     var residue = number.Value < 0 ? number.Value + (BigInteger.One << type.Width) : number.Value;
-                    var bytes = residue.ToByteArray(); var states = new char[type.Width];
-                    for (int i = 0; i < states.Length; i++) states[states.Length - 1 - i] = i / 8 < bytes.Length && (bytes[i / 8] & (1 << (i % 8))) != 0 ? '1' : '0';
-                    bits = new string(states);
+                    bits = IntegerImage(residue, type.Width);
                 }
                 return Emit(operation, IrOp.Literal, type, bits: bits);
             }

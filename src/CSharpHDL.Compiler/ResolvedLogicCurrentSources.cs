@@ -40,12 +40,12 @@ namespace CSharpHDL.Compiler
             if (originals == null) throw new ArgumentNullException(nameof(originals));
             if (descriptor == null) throw new ArgumentNullException(nameof(descriptor));
             token.ThrowIfCancellationRequested();
-            if (descriptor.CanonicalIr.Length > 16777216)
+            if (descriptor.CanonicalIr.Length > 33554432)
                 throw Failure("ResourceLimit", "M31 current-source descriptor exceeds its finite canonical bound.");
             if (descriptor.Name.Length < 1 || descriptor.Name.Length > 4096 ||
                 descriptor.FrontendVersion != "m31-frontend-v1" || !Hash(descriptor.ContentHash))
                 throw Failure("StaleSource", "The descriptor envelope is not the exact current M31 source profile.");
-            var selected = options ?? new ElaborationOptions(profile: IrProfile.M31.Id);
+            var selected = options ?? ElaborationOptions.ForProject(null, IrProfile.M31.Id);
             if (!selected.IsM31)
                 throw Failure("UnsupportedProfile", "Current M31 source revalidation requires the exact M31 selection.");
             var result = CompilationFrontend.Analyze(originals, selected, token);

@@ -5,11 +5,15 @@ using CSharpHDL.Protocol;
 namespace CSharpHDL.Vhdl.Tools;
 
 /// <summary>Trusted local qualification selection; never selected by a VHDL wire request.</summary>
-public enum VhdlHostProfile { Legacy=0, M23Clang2100411Sdk272=1, Clang2100411Sdk272=2 }
+public enum VhdlHostProfile { Legacy=0, M23Clang2100411Sdk272=1, Clang2100411Sdk272=2, ComparisonMacos2721=3 }
 
 /// <summary>Passive compiled metadata; no installation, discovery, source access or process launch.</summary>
 public static class VhdlToolProfile
 {
+    internal const string ComparisonCcHash="ed6f5284033aa2aae6a58427c25ba3ab119947b40365627b24e5d51a4b70a1cd";
+    internal const string ComparisonXcrunHash="687fe96553cdb08386f4ab9771066d71807d53a4460dc87749a590d69253161e";
+    internal const string Sdk272ClangHash="fc5e3cbba6ad54059295cad716aacb05ace8235f5f7a6031f1d8c15d24bd6d66";
+    internal const string Sdk272SettingsHash="82165b15ee21419d4cffaba8895797391b908ac9499ba70f561f3e1bd16758d6";
     public static VhdlDocument Document {get;}=Load();
     public static string Identity=>Document.Identity;
     public static string HostProfileIdentity(VhdlHostProfile profile)
@@ -20,8 +24,23 @@ public static class VhdlToolProfile
             VhdlHostProfile.Legacy => "LegacyM09",
             VhdlHostProfile.M23Clang2100411Sdk272 => "M23Clang2100411Sdk272",
             VhdlHostProfile.Clang2100411Sdk272 => "M29R1Clang2100411Sdk272",
+            VhdlHostProfile.ComparisonMacos2721 => "ComparisonMacos2721",
             _ => throw new ArgumentOutOfRangeException(nameof(profile))
         };
+        if(profile==VhdlHostProfile.ComparisonMacos2721)
+            return CanonicalJson.Hash(JsonSerializer.SerializeToElement(new
+            {
+                schema="chdl.vhdl.comparison-host-profile.v1",id=identityToken,toolProfileHash=Identity,
+                compilerPrefix="Apple clang version 21.0.0 (clang-2100.4.1.1)\n",sdkVersion="27.2",
+                installedDirectory="/Library/Developer/CommandLineTools/usr/bin",
+                files=new[]
+                {
+                    new{path="/usr/bin/cc",bytes=200560,sha256=ComparisonCcHash},
+                    new{path="/usr/bin/xcrun",bytes=199024,sha256=ComparisonXcrunHash},
+                    new{path="/Library/Developer/CommandLineTools/usr/bin/clang",bytes=124520368,sha256=Sdk272ClangHash},
+                    new{path="/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/SDKSettings.json",bytes=8018,sha256=Sdk272SettingsHash}
+                }
+            }));
         if(profile==VhdlHostProfile.Clang2100411Sdk272)
             return CanonicalJson.Hash(JsonSerializer.SerializeToElement(new
             {
@@ -93,6 +112,14 @@ internal sealed class PinnedTools
             throw new ToolFailure("ToolHost","This selected profile is qualified only on macOS arm64.",VhdlStatus.ToolMismatch);
         foreach(var row in VhdlToolProfile.Document.Data.GetProperty("files").EnumerateArray())
             VerifyFile(Path.Combine(root,row.GetProperty("path").GetString()!),row.GetProperty("sha256").GetString()!,row.GetProperty("byteLength").GetInt32(),token);
+        if(HostProfile==VhdlHostProfile.ComparisonMacos2721)
+        {
+            VerifyFile("/usr/bin/cc",VhdlToolProfile.ComparisonCcHash,200560,token);
+            VerifyFile("/usr/bin/xcrun",VhdlToolProfile.ComparisonXcrunHash,199024,token);
+            VerifyFile("/Library/Developer/CommandLineTools/usr/bin/clang",VhdlToolProfile.Sdk272ClangHash,124520368,token,134217728);
+            VerifyFile("/Library/Developer/CommandLineTools/SDKs/MacOSX27.2.sdk/SDKSettings.json",VhdlToolProfile.Sdk272SettingsHash,8018,token);
+            return;
+        }
         VerifyFile("/usr/bin/cc",VhdlToolProfile.Document.Data.GetProperty("hostCompilerHash").GetString()!,null,token);
         if(HostProfile is VhdlHostProfile.M23Clang2100411Sdk272 or VhdlHostProfile.Clang2100411Sdk272)
         {

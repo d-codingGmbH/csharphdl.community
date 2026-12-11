@@ -104,11 +104,23 @@ internal static partial class VhdlResolvedLogicBackend
         { if(token.IsCancellationRequested)throw Fail("Canceled","M31 admission canceled.",root,VhdlStatus.Canceled); if(amount > (envelope.Large ? 100000000L : 2000000L)-work || timer.ElapsedMilliseconds > (envelope.Large ? 120000 : 5000))throw Fail("AdmissionBudget","Complete admission exceeds its finite work/time cap.",root,VhdlStatus.ResourceLimit);work+=amount; }
         if(!IrProfile.IsM31(model.Profile)||model.Metadata is null||model.ResolutionMetadata is null||model.MemoryMetadata is not null||model.RegisterMetadata is not null)
             throw Fail("NativeProfile","Exact M31 native resolution metadata required.",root);
-        if(current.Count>64||model.Sources.Count>64||model.Instances.Count>64||model.Storage.Count < 1 || model.Storage.Count > envelope.Storage || model.Processes.Count > envelope.Processes || model.Expressions.Count > envelope.Elements)
+        int instanceCap=request.Data.GetProperty("configuration").GetProperty("limits").GetProperty("maxInstances").GetInt32();
+        bool expanded=envelope.Large && instanceCap>64;
+        int sourceCap=expanded ? MultiClockMetadata.MaximumResolvedSourceFiles : 64;
+        int sourceTextCap=expanded ? MultiClockMetadata.MaximumResolvedSourceCharacters : 1048576;
+        if(current.Count>sourceCap||model.Sources.Count>sourceCap)
+            throw Fail("SourceCount",$"Current source closure has {current.Count} files and admits at most {sourceCap}.",root,VhdlStatus.ResourceLimit);
+        if(model.Instances.Count>instanceCap||model.Storage.Count < 1 || model.Storage.Count > envelope.Storage || model.Processes.Count > envelope.Processes || model.Expressions.Count > envelope.Elements)
             throw Fail("ModelBudget","Complete selected M31 model exceeds finite counts.",root,VhdlStatus.ResourceLimit);
         var sourceEntries=new Dictionary<string,IrSourceFile>(StringComparer.Ordinal); long sourceChars=0;
         foreach(var p in current)
-        { Check();if(p.Value is null||p.Key!=p.Value.Path||!sourceEntries.TryAdd(p.Key,p.Value))throw Fail("CurrentSource","Distinct actual current-source catalog required.",root,VhdlStatus.RejectedModel);sourceChars+=p.Value.Utf16Length;if(sourceChars>1048576)throw Fail("SourceBudget","Current source closure exceeds 1 MiB UTF16 units.",root,VhdlStatus.ResourceLimit); }
+        {
+            Check();
+            if(p.Value is null||p.Key!=p.Value.Path||!sourceEntries.TryAdd(p.Key,p.Value))throw Fail("CurrentSource","Distinct actual current-source catalog required.",root,VhdlStatus.RejectedModel);
+            sourceChars+=p.Value.Utf16Length;
+            if(p.Value.Utf16Length>1048576||sourceChars>sourceTextCap)
+                throw Fail("SourceBudget",$"Current source closure uses {sourceChars} UTF-16 units with a {sourceTextCap}-unit total limit and a 1048576-unit per-file limit.",root,VhdlStatus.ResourceLimit);
+        }
         var findings=IrVerifier.Verify(model,sourceEntries,token,new IrVerificationLimits(4096,envelope.Elements,64));
         if(findings.Count!=0)
         {
@@ -146,11 +158,13 @@ internal static partial class VhdlResolvedLogicBackend
         foreach(var n in model.ResolutionMetadata.Nets)
             if(cells[n.StorageId].Type.Domain==IrDomain.Binary2&&n.DriverIds.Count!=1)throw Fail(n.DriverIds.Count==0?"EmptyBinaryDriverSet":"MultipleBinaryDrivers","Direct Binary2 HDL projection requires exactly one permanent driver.",cells[n.StorageId]);
         var clocks=model.Processes.Where(p=>p.Kind==IrProcessKind.Clocked).Select(p=>canonical[p.Clock!]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        if(clocks.Length>2)throw Fail("ClockDomain","At most two actual root clocks are admitted.",root);
+        int clockCap=expanded ? MultiClockMetadata.MaximumResolvedRoots : 2;
+        if(clocks.Length>clockCap)throw Fail("ClockDomain",$"The selected VHDL projection admits at most {clockCap} actual roots.",root);
         VhdlResolvedLogicWire.VerifyClockRoots(model,clocks,canonical);
         foreach(string clock in clocks)if(cells[clock].Kind!=IrStorageKind.Input||cells[clock].Instance!=model.Root||!cells[clock].Type.Equals(IrType.Logic))throw Fail("ClockRoot","Known Logic4 root input required.",cells[clock]);
+        var processes=model.Processes.ToDictionary(p=>p.Id,StringComparer.Ordinal);
         foreach(var e in model.Expressions.Where(e=>e.Op is IrOp.Read or IrOp.Q))
-        {var p=model.Processes.Single(p=>p.Id==e.Process);string id=canonical[e.Target!];if(clocks.Contains(id,StringComparer.Ordinal)&&(p.Kind!=IrProcessKind.Clocked||canonical[p.Clock!]!=id))throw Fail("ClockAsData","This selected HDL observation profile excludes unrelated root-clock data dependencies.",e,VhdlStatus.UnsupportedComparison);}
+        { Check();var p=processes[e.Process];string id=canonical[e.Target!];if(clocks.Contains(id,StringComparer.Ordinal)&&(p.Kind!=IrProcessKind.Clocked||canonical[p.Clock!]!=id))throw Fail("ClockAsData","This selected HDL observation profile excludes unrelated root-clock data dependencies.",e,VhdlStatus.UnsupportedComparison);}
         var order=CombinationalOrder(model,canonical,amount=>Check(amount));
         var expected=VhdlResolvedLogicWire.ModelIdentity(model,envelope,token);
         if(CanonicalJson.Canonical(expected)!=CanonicalJson.Canonical(request.Data.GetProperty("model")))throw Fail("ForeignContext","Request differs from actual complete native/source context.",root,VhdlStatus.ForeignContext);

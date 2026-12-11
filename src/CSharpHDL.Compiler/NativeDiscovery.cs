@@ -44,8 +44,11 @@ namespace CSharpHDL.Compiler
                         attribute.ConstructorArguments.Length != 3 || attribute.ConstructorArguments.Any(a => !(a.Value is string)))
                     { Error("InvalidRegisterDeclaration", "RegisterBank requires a partial source Module and three constant string arguments.", at, key); continue; }
                     string profile = attribute.ConstructorArguments[0].Value as string;
-                    if (profile != "R1Reg32" && profile != NativeRegisterBank.BusVersion)
-                    { Error("UnsupportedRegisterProfile", "Only the R1Reg32 register source profile is admitted.", at, key); continue; }
+                    if (profile == "R1Reg32") profile = NativeRegisterBank.BusVersion;
+                    int addressBits = NativeRegisterBank.AddressWidth(profile);
+                    if (addressBits == 0)
+                    { Error("UnsupportedRegisterProfile", "Select R1Reg32 or reg32-addr16-v1 explicitly.", at, key); continue; }
+                    int maxOffset = (1 << addressBits) - 4;
                     if (scope.Type.GetMembers().Any(m => !m.IsImplicitlyDeclared && (m.Name.StartsWith("__chdl_", StringComparison.Ordinal) || m.Name == "RegisterAccessors")))
                     { Error("InvalidRegisterDeclaration", "The __chdl_ member prefix is reserved for verified register generation.", at, key); continue; }
                     var names = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -61,7 +64,7 @@ namespace CSharpHDL.Compiler
                             !scope.Fields.TryGetValue((IFieldSymbol)field.OriginalDefinition, out endpoint))
                         { Error("RegisterEndpointMismatch", "Bus role " + role + " must name an actual scalar field of this bank.", at, key); invalid = true; continue; }
                         bool output = role == "RequestReady" || role == "ResponseValid" || role == "ReadData" || role == "Error";
-                        int width = role == "Address" ? 8 : role == "WriteStrobes" ? 4 : role == "WriteData" || role == "ReadData" ? 32 : 1;
+                        int width = role == "Address" ? addressBits : role == "WriteStrobes" ? 4 : role == "WriteData" || role == "ReadData" ? 32 : 1;
                         bool logic = width == 1;
                         if (endpoint.Kind != (output ? IrStorageKind.Output : IrStorageKind.Input) || endpoint.Type.Width != width || endpoint.Type.Signed || endpoint.Type.Domain != (logic ? IrDomain.Logic4 : IrDomain.Bits4))
                         { Error("RegisterEndpointMismatch", "Bus role " + role + " has the wrong genuine type or direction.", at, key); invalid = true; }
@@ -80,7 +83,7 @@ namespace CSharpHDL.Compiler
                         var marker = ((INamedTypeSymbol)field.Type).TypeArguments[0];
                         if (Width(marker, scope, syntax, true) != 32 || !SymbolEqualityComparer.Default.Equals(marker, RegisterMarker(fields["WriteData"])))
                         { Error("RegisterEndpointMismatch", "RegisterWord must preserve the actual nominal unsigned32 bus marker.", syntax, wk); continue; }
-                        if (offset < 32 || offset > 252 || offset % 4 != 0 || !offsets.Add(offset))
+                        if (offset < 4 * NativeRegisterBank.ContractWords || offset > maxOffset || offset % 4 != 0 || !offsets.Add(offset))
                         { Error("RegisterOverlap", "Word offset must be aligned, unique and outside the eight ID words.", syntax, wk); continue; }
                         var args = wa.NamedArguments.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
                         uint Number(string n, uint fallback) => args.TryGetValue(n, out var v) && v.Value is uint u ? u : fallback;
@@ -117,13 +120,15 @@ namespace CSharpHDL.Compiler
                         if (args.Keys.Any(n => n != "Reset" && n != "WriteMask" && n != "Maximum" && !allowed.Contains(n, StringComparer.Ordinal))) Error("InvalidRegisterDeclaration", "Register access carries an unrelated endpoint role.", syntax, wk);
                         Reserve(Source(syntax, wk)); words.Add(new NativeWordPlan(wk, RegisterName(field.Name), Source(syntax, wk), offset, kindAccess, reset, mask, maximum, value, hw, rd, rv, rp, wr, wp, wd, fifoWidth));
                     }
-                    if (words.Count > 24) { Error("ResourceLimit", "Register bank exceeds32 words including its eight ID words.", at, key); continue; }
+                    int capacity = NativeRegisterBank.WordCapacity(profile);
+                    if (words.Count > capacity - NativeRegisterBank.ContractWords)
+                    { Error("ResourceLimit", "Register bank exceeds" + capacity.ToString(CultureInfo.InvariantCulture) + " words including its eight ID words.", at, key); continue; }
                     var original = (ClassDeclarationSyntax)scope.Type.OriginalDefinition.DeclaringSyntaxReferences.First().GetSyntax(token);
                     string header = (scope.Type.DeclaredAccessibility == Accessibility.Public ? "public" : "internal") + " partial class " + RegisterName(scope.Type.Name) +
                         (original.TypeParameterList == null ? "" : original.TypeParameterList.ToString()) + " " + string.Join(" ", scope.Type.OriginalDefinition.TypeParameters.Select(p => "where " + RegisterName(p.Name) + " : struct, " + string.Join(", ", p.ConstraintTypes.Select(ApiSymbols.TypeKey))));
                     Reserve(Source(declaration, key));
                     RegisterBanks.Add(new NativeBankPlan(key, ApiSymbols.TypeKey(scope.Type), scope.Path, scope.Type.ContainingNamespace.IsGlobalNamespace ? "" : scope.Type.ContainingNamespace.ToDisplayString(), header,
-                        Source(declaration, key), names.ToDictionary(p => p.Key, p => RegisterName(p.Value), StringComparer.Ordinal), RegisterMarkerSyntax(fields["WriteData"]), RegisterMarkerSyntax(fields["Address"]), RegisterMarkerSyntax(fields["WriteStrobes"]), words));
+                        Source(declaration, key), names.ToDictionary(p => p.Key, p => RegisterName(p.Value), StringComparer.Ordinal), RegisterMarkerSyntax(fields["WriteData"]), RegisterMarkerSyntax(fields["Address"]), RegisterMarkerSyntax(fields["WriteStrobes"]), words, profile));
                 }
             }
             private static ITypeSymbol RegisterMarker(IFieldSymbol field) => ((INamedTypeSymbol)((INamedTypeSymbol)field.Type).TypeArguments[0]).TypeArguments[0];

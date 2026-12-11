@@ -12,8 +12,8 @@ namespace CSharpHDL.Compiler
         {
             string name, xmap; int mode;
             if (!TryBoundaryPolicy(call, arguments, resultType, out name, out mode, out xmap)) return null;
-            if (boundaries.Count >= 128)
-                return Fail("ResourceLimit", "M31 permits at most128 actual checked boundary calls.", call.Syntax, "M31-BOUNDARY");
+            if (boundaries.Count >= ResolvedLogicModelMetadata.LargeBoundaries)
+                return Fail("ResourceLimit", "M31 permits at most 4096 actual checked boundary calls.", call.Syntax, "M31-BOUNDARY");
             var operand = Lower(arguments[0], depth + 1); if (operand == null) return null;
             IrOp op;
             if (!Enum.TryParse(call.TargetMethod.Name, out op))

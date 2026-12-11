@@ -193,10 +193,12 @@ public static class VivadoReferenceJob
         root = FullPath(root);
         using var file = Open("status.json", 32768);
         var result = JsonSerializer.Deserialize<VivadoReferenceStatus>(file, Json) ?? throw Error("VivadoStatusShape");
-        using var plan = Open("plan.json", 32768);
+        using var plan = Open("plan.json", VivadoReferencePlan.LargePlanBytes);
         using var document = JsonDocument.Parse(plan);
         CanonicalJson.VerifyIntegrity(document.RootElement);
-        if (document.RootElement.GetProperty("schema").GetString() != "chdl.eda.vivado-arty-reference-plan.v1" ||
+        string? schema = document.RootElement.GetProperty("schema").GetString();
+        if (schema is not (VivadoReferencePlan.ReferenceSchema or VivadoReferencePlan.LargeSourceSchema) ||
+            (schema == VivadoReferencePlan.ReferenceSchema && plan.Length > VivadoReferencePlan.ReferencePlanBytes) ||
             result.PlanHash != CanonicalJson.Hash(document.RootElement) || result.Attempt == Guid.Empty ||
             result.State is not ("Running" or "Completed" or "Cancelled" or "Failed")) throw Error("VivadoStatusShape");
         return result.State != "Running" || OwnerIsLive(root) ? result : result with { State = "Interrupted", Code = "VivadoOwnerLost" };

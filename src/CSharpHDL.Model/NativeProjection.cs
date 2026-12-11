@@ -189,7 +189,7 @@ namespace CSharpHDL.Model
                     budget.Check();
                     if (candidate.BankId == bank.Id && !candidate.ContractWordIndex.HasValue) { budget.Check(); words.Add(candidate); }
                 }
-                Need(words.Count <= 32);
+                Need(words.Count <= NativeRegisterBank.WordCapacity(bank.BusProfile) - NativeRegisterBank.ContractWords);
                 budget.Check(words.Count);
                 words = words.OrderBy(w => w.ByteOffset).ThenBy(w => w.Key, StringComparer.Ordinal).ToList();
                 var projectedWords = new List<object>();
@@ -214,12 +214,14 @@ namespace CSharpHDL.Model
                         "writeMask", (long)word.WriteMask, "maximum", (long)word.Maximum, "endpoints", endpoints));
                 }
                 budget.Check(sourceRows.Count + parameters.Count);
-                var projection = Object("schema", "chdl.native.register-contract-projection.v1", "nativeProfile", "m17-v1",
+                bool wide = bank.BusProfile == NativeRegisterBank.WideBusVersion;
+                var projection = Object("schema", wide ? "chdl.native.register-contract-projection.v2" : "chdl.native.register-contract-projection.v1", "nativeProfile", "m17-v1",
                     "profileContractHash", IrProfile.M17ContractDigest, "busProfile", bank.BusProfile,
                     "closedBankDeclarationKey", bank.Key, "instancePath", bank.Instance,
                     "originalSourceDeclarations", sourceRows.OrderBy(s => (string)((SortedDictionary<string, object>)s)["declarationKey"], StringComparer.Ordinal).ToList(),
                     "resolvedParameters", parameters.Values.ToList(), "words", projectedWords,
                     "contractIdPlacement", Object("firstOffset", 0L, "words", 8L, "wordBits", 32L, "encoding", NativeRegisterContract.WordEncoding));
+                if (wide) projection.Add("addressBits", (long)bank.AddressBits);
                 var text = new StringBuilder(); Write(projection, text, 0); budget.Text(text.Length); return text.ToString();
             }
             private void Append(StringBuilder output, string text) { budget.Text(text.Length); output.Append(text); }

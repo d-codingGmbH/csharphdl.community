@@ -57,14 +57,14 @@ namespace CSharpHDL.Model
     {
         internal static string Kind(IrElement row)
         { if (row is NativeRegisterBank) return NativeRegisterBank.ElementKind; if (row is NativeRegisterWord) return NativeRegisterWord.ElementKind; if (row is NativeGeneratedArtifact) return NativeGeneratedArtifact.ElementKind; if (row is NativeRegisterContract) return NativeRegisterContract.ElementKind; return "unsupported-register-row"; }
-        internal static bool ValidLimits(NativeLimits l) => l != null && l.MaxCatalogItems > 0 && l.MaxCatalogItems <= 1000000 && l.MaxProducerWork > 0 && l.MaxProducerWork <= 1000000 && l.MaxDecodedWork > 0 && l.MaxDecodedWork <= 67108864 && l.MaxTextCharacters > 0 && l.MaxTextCharacters <= 67108864 && l.MaxBanks >= 0 && l.MaxBanks <= NativeLimits.MaximumBanks && l.MaxWordsPerBank > 0 && l.MaxWordsPerBank <= 32 && l.MaxArtifacts >= 0 && l.MaxArtifacts <= NativeLimits.MaximumRegisterArtifacts && l.MaxGeneratedFileBytes > 0 && l.MaxGeneratedFileBytes <= 1048576 && l.MaxGeneratedTotalBytes > 0 && l.MaxGeneratedTotalBytes <= NativeLimits.MaximumGeneratedRegisterBytes && l.MaxSourceFiles > 0 && l.MaxSourceFiles <= NativeLimits.MaximumSourceFiles && l.MaxSourceFileBytes > 0 && l.MaxSourceFileBytes <= NativeLimits.MaximumSourceFileBytes && l.MaxSourceCatalogCharacters > 0 && l.MaxSourceCatalogCharacters <= NativeLimits.MaximumSourceCatalogCharacters;
+        internal static bool ValidLimits(NativeLimits l, bool wideRegisterMap = false) => l != null && l.MaxCatalogItems > 0 && l.MaxCatalogItems <= 1000000 && l.MaxProducerWork > 0 && l.MaxProducerWork <= 1000000 && l.MaxDecodedWork > 0 && l.MaxDecodedWork <= 67108864 && l.MaxTextCharacters > 0 && l.MaxTextCharacters <= 67108864 && l.MaxBanks >= 0 && l.MaxBanks <= NativeLimits.MaximumBanks && l.MaxWordsPerBank > 0 && l.MaxWordsPerBank <= (wideRegisterMap ? NativeRegisterBank.WideWords : NativeRegisterBank.LegacyWords) && l.MaxArtifacts >= 0 && l.MaxArtifacts <= NativeLimits.MaximumRegisterArtifacts && l.MaxGeneratedFileBytes > 0 && l.MaxGeneratedFileBytes <= 1048576 && l.MaxGeneratedTotalBytes > 0 && l.MaxGeneratedTotalBytes <= NativeLimits.MaximumGeneratedRegisterBytes && l.MaxSourceFiles > 0 && l.MaxSourceFiles <= NativeLimits.MaximumSourceFiles && l.MaxSourceFileBytes > 0 && l.MaxSourceFileBytes <= NativeLimits.MaximumSourceFileBytes && l.MaxSourceCatalogCharacters > 0 && l.MaxSourceCatalogCharacters <= NativeLimits.MaximumSourceCatalogCharacters;
         internal static IReadOnlyList<IrFinding> Preflight(HardwareModel model, CancellationToken token, IrVerificationLimits requested)
         {
             token.ThrowIfCancellationRequested(); var r = model.RegisterMetadata; var source = model.Instances.FirstOrDefault()?.Source;
             IReadOnlyList<IrFinding> Fail(string code, string message) => new[] { new IrFinding(code, message, model.Id, source) };
             if (r == null || model.Metadata == null || model.MemoryMetadata == null) return Fail("MissingMetadata", "M17 requires complete scalar, memory and register catalogs, including explicit empty groups.");
             var l = r.Limits;
-            if (!ValidLimits(l)) return Fail("InvalidConfiguration", "M17 limits must be positive, finite and may only reduce the frozen caps.");
+            if (!ValidLimits(l, r.Banks.Any(b => b.BusProfile == NativeRegisterBank.WideBusVersion))) return Fail("InvalidConfiguration", "M17 limits must be positive, finite and may only reduce the frozen caps.");
             long items = model.Metadata.ItemCount + model.MemoryMetadata.ItemCount + r.ItemCount;
             long decoded = model.Metadata.WorkCount + model.MemoryMetadata.WorkCount + r.WorkCount;
             long producer = model.Metadata.ItemCount + model.MemoryMetadata.ProducerWork + r.ProducerWork;
@@ -81,7 +81,7 @@ namespace CSharpHDL.Model
             foreach (var a in r.Artifacts) { token.ThrowIfCancellationRequested(); generated += a.Utf8ByteLength; if (a.Utf8ByteLength > l.MaxGeneratedFileBytes || generated > l.MaxGeneratedTotalBytes) return Fail("ResourceLimit", "Generated source bytes exceed selected limits."); }
             foreach (var f in model.Sources) { token.ThrowIfCancellationRequested(); sourceChars += f.Utf16Length; if (f.Utf16Length > l.MaxSourceFileBytes || sourceChars > l.MaxSourceCatalogCharacters) return Fail("ResourceLimit", "Source catalog characters exceed the selected cap; actual byte bounds additionally belong to the source producer."); }
             if (model.Sources.Count > l.MaxSourceFiles) return Fail("ResourceLimit", "Source file count exceeds the selected cap.");
-            foreach (var bank in r.Banks) if (bank.WordIds.Count > l.MaxWordsPerBank) return Fail("ResourceLimit", "Bank word count exceeds the selected cap.");
+            foreach (var bank in r.Banks) if (bank.WordIds.Count > Math.Min(l.MaxWordsPerBank, NativeRegisterBank.WordCapacity(bank.BusProfile))) return Fail("ResourceLimit", "Bank word count exceeds the selected cap.");
             long executable = (long)model.Sources.Count + model.Instances.Count + model.Storage.Count + model.Expressions.Count + model.Processes.Count + model.Connections.Count;
             int cap = Math.Min(requested.MaxElements, model.Metadata.Configuration?.Limits?.MaxElements ?? 100000);
             int depth = Math.Min(requested.MaxDepth, model.Metadata.Configuration?.Limits?.MaxDepth ?? 128);
@@ -128,6 +128,8 @@ namespace CSharpHDL.Model
             private readonly Dictionary<string, StructuredElementOrigin> origins = new Dictionary<string, StructuredElementOrigin>(StringComparer.Ordinal);
             private readonly Dictionary<string, NativeGeneratedSpanAssociation> associations = new Dictionary<string, NativeGeneratedSpanAssociation>(StringComparer.Ordinal);
             private readonly Dictionary<string, string> endpointOwners = new Dictionary<string, string>(StringComparer.Ordinal);
+            private ILookup<(string Bank, string Declaration), NativeRegisterWord> wordDeclarations;
+            private ILookup<string, IrStatement> combinationalDrives;
             internal Audit(HardwareModel m, CancellationToken t, NativeAuditBudget b) { model = m; metadata = m.RegisterMetadata; token = t; budget = b; }
             private void Error(string code, string message, IrElement at) => findings.Add(new IrFinding(code, message, at?.Id ?? model.Id, at?.Source ?? model.Instances.FirstOrDefault()?.Source));
             private static bool Hash(string s) => s != null && s.Length == 64 && s.All(c => c >= '0' && c <= '9' || c >= 'a' && c <= 'f');
@@ -142,6 +144,23 @@ namespace CSharpHDL.Model
                 foreach (var o in model.Metadata.Origins.Elements) { budget.Check(); origins.Add(o.ElementId, o); }
                 foreach (var b in metadata.Banks) { budget.Check(); banks.Add(b.Id, b); }
                 foreach (var w in metadata.Words) { budget.Check(); words.Add(w.Id, w); }
+                if (metadata.Banks.Any(b => b.BusProfile == NativeRegisterBank.WideBusVersion))
+                {
+                    budget.Check(metadata.Words.Count);
+                    wordDeclarations = metadata.Words.Where(w => !w.ContractWordIndex.HasValue).ToLookup(w => (w.BankId, w.Key));
+                    IEnumerable<IrStatement> Drives(IEnumerable<IrStatement> statements)
+                    {
+                        foreach (var statement in statements)
+                        {
+                            budget.Check();
+                            if (statement.Kind == IrStatementKind.Drive) yield return statement;
+                            foreach (var child in Drives(statement.WhenTrue)) yield return child;
+                            foreach (var child in Drives(statement.WhenFalse)) yield return child;
+                        }
+                    }
+                    combinationalDrives = model.Processes.Where(p => p.Kind == IrProcessKind.Combinational)
+                        .SelectMany(p => Drives(p.Body)).ToLookup(statement => statement.Target, StringComparer.Ordinal);
+                }
                 foreach (var a in metadata.Artifacts)
                 {
                     budget.Check(); artifacts.Add(a.Id, a);
@@ -187,10 +206,12 @@ namespace CSharpHDL.Model
             { budget.Check(); var seen = new HashSet<string>(StringComparer.Ordinal); foreach (var id in refs) { budget.Check(); if (id == null || !seen.Add(id)) Error("InvalidRegisterDeclaration", "Duplicate or absent reference.", row); } if (!seen.SetEquals(expected)) Error("InvalidRegisterDeclaration", message, row); }
             private void Bank(NativeRegisterBank b)
             {
-                budget.Check(); if (b.BusProfile != NativeRegisterBank.BusVersion || b.Bus == null) { Error("UnsupportedRegisterProfile", "Only the complete R1Reg32 profile is admitted.", b); return; }
+                budget.Check();
+                if (b.AddressBits == 0 || b.Bus == null)
+                { Error("UnsupportedRegisterProfile", "An exact supported 32-bit register bus profile is required.", b); return; }
                 Endpoint(b.ClockId, IrStorageKind.Input, 1, true, b); Endpoint(b.ResetId, IrStorageKind.Input, 1, true, b);
                 Endpoint(b.RequestValidId, IrStorageKind.Input, 1, true, b); Endpoint(b.RequestReadyId, IrStorageKind.Output, 1, true, b);
-                Endpoint(b.RequestWriteId, IrStorageKind.Input, 1, true, b); Endpoint(b.AddressId, IrStorageKind.Input, 8, false, b);
+                Endpoint(b.RequestWriteId, IrStorageKind.Input, 1, true, b); Endpoint(b.AddressId, IrStorageKind.Input, b.AddressBits, false, b);
                 var wd = Endpoint(b.WriteDataId, IrStorageKind.Input, 32, false, b); Endpoint(b.WriteStrobesId, IrStorageKind.Input, 4, false, b);
                 Endpoint(b.ResponseValidId, IrStorageKind.Output, 1, true, b); Endpoint(b.ResponseReadyId, IrStorageKind.Input, 1, true, b);
                 var rd = Endpoint(b.ReadDataId, IrStorageKind.Output, 32, false, b); Endpoint(b.ErrorId, IrStorageKind.Output, 1, true, b);
@@ -214,6 +235,18 @@ namespace CSharpHDL.Model
             private bool GeneratedDrive(IrStorage output, NativeRegisterWord word)
             {
                 if (output == null) return false; int count = 0;
+                bool Matches(IrStatement statement)
+                    => associations.TryGetValue(statement.Id, out var association) && association.DeclarationKey == word.Key &&
+                        Same(association.DeclarationSource, word.Source);
+                if (combinationalDrives != null)
+                {
+                    foreach (var drive in combinationalDrives[output.Id])
+                    {
+                        budget.Check(); count++;
+                        if (!Matches(drive)) return false;
+                    }
+                    return count > 0;
+                }
                 bool Inspect(IEnumerable<IrStatement> body, int depth)
                 {
                     if (depth > 128) return false;
@@ -222,8 +255,8 @@ namespace CSharpHDL.Model
                         budget.Check();
                         if (statement.Kind == IrStatementKind.Drive && statement.Target == output.Id)
                         {
-                            count++; NativeGeneratedSpanAssociation association;
-                            if (!associations.TryGetValue(statement.Id, out association) || association.DeclarationKey != word.Key || !Same(association.DeclarationSource, word.Source)) return false;
+                            count++;
+                            if (!Matches(statement)) return false;
                         }
                         if (!Inspect(statement.WhenTrue, depth + 1) || !Inspect(statement.WhenFalse, depth + 1)) return false;
                     }
@@ -236,7 +269,7 @@ namespace CSharpHDL.Model
             {
                 budget.Check(); NativeRegisterBank b;
                 if (!banks.TryGetValue(w.BankId ?? "", out b) || b.Instance != w.Instance) { Error("InvalidRegisterDeclaration", "Word bank/instance is absent or foreign.", w); return; }
-                if (w.ByteOffset < 0 || w.ByteOffset > 252 || w.ByteOffset % 4 != 0 || w.Width != 32 || !Enum.IsDefined(typeof(NativeRegisterAccess), w.Access) || w.ResetBits == null || w.ResetBits.Length != 32 || w.ResetBits.Any(c => c != '0' && c != '1')) { Error("InvalidRegisterDeclaration", "Word geometry, access or reset is invalid.", w); return; }
+                if (w.ByteOffset < 0 || w.ByteOffset > (1 << b.AddressBits) - 4 || w.ByteOffset % 4 != 0 || w.Width != 32 || !Enum.IsDefined(typeof(NativeRegisterAccess), w.Access) || w.ResetBits == null || w.ResetBits.Length != 32 || w.ResetBits.Any(c => c != '0' && c != '1')) { Error("InvalidRegisterDeclaration", "Word geometry, access or reset is invalid.", w); return; }
                 if (w.ContractWordIndex.HasValue)
                 { if (w.ContractWordIndex < 0 || w.ContractWordIndex > 7 || w.ByteOffset != w.ContractWordIndex.Value * 4 || w.Access != NativeRegisterAccess.ReadOnly || w.WriteMask != 0 || !Same(w.Source, b.Source)) Error("InvalidRegisterProjection", "Generated ID word must bind its exact bank/index/address.", w); }
                 else if (w.ByteOffset < 32) Error("RegisterOverlap", "User words cannot overlap the eight generated ID words.", w);
@@ -292,6 +325,7 @@ namespace CSharpHDL.Model
                 IrElement Declaration(string key)
                 {
                     budget.Check(); if (key == owner.Key) return owner;
+                    if (wordDeclarations != null) return wordDeclarations[(owner.Id, key)].FirstOrDefault();
                     foreach (var w in metadata.Words)
                     { budget.Check(); if (w.BankId == owner.Id && !w.ContractWordIndex.HasValue && w.Key == key) return w; }
                     return null;

@@ -59,6 +59,33 @@ namespace CSharpHDL.Compiler
         private const string Fault = "__chdl_m17_error_now";
         private static string Candidate(NativeWordPlan word) => word.BackingName + "_next";
         private static string Address(NativeBankPlan bank, int offset) => Op("Equal", Read(bank.AddressName), U(bank.AddressWidthTypeName, (uint)offset));
+        private static void DecodeAddresses(SourceText text, NativeBankPlan bank, List<(int Offset, Action<string> Write)> entries)
+        {
+            if (bank.BusProfile != NativeRegisterBank.WideBusVersion)
+            {
+                for (int i = 0; i < entries.Count; i++) entries[i].Write(i == 0 ? "if (" : "else if (");
+                return;
+            }
+
+            void Emit(int first, int last)
+            {
+                if (first == last) { entries[first].Write("if ("); return; }
+                int differing = entries[first].Offset ^ entries[last].Offset;
+                uint bit = 1U << 15;
+                while ((differing & bit) == 0) bit >>= 1;
+                int split = first + 1;
+                while ((entries[split].Offset & bit) == 0) split++;
+                var zero = U(bank.AddressWidthTypeName, 0);
+                var selected = Op("And", Read(bank.AddressName), U(bank.AddressWidthTypeName, bit));
+                text.Line("if (" + Is1(Op("Equal", selected, zero)) + ") {");
+                Emit(first, split - 1);
+                text.Line("} else {");
+                Emit(split, last);
+                text.Line("}");
+            }
+
+            if (entries.Count > 0) Emit(0, entries.Count - 1);
+        }
         private static string Lane(NativeBankPlan bank, int lane)
             => Op("Equal", Op("And", Read(bank.WriteStrobesName), U(bank.StrobesWidthTypeName, 1U << lane)), U(bank.StrobesWidthTypeName, 1U << lane));
         private static string SelectedMask(NativeBankPlan bank, NativeWordPlan word)
@@ -180,14 +207,18 @@ namespace CSharpHDL.Compiler
                         : Op("Or", Op("And", Q(word.BackingName), Op("Not", Op("And", Read(bank.WriteDataName), selected))), Read(word.HardwareSetName));
                     Drive(text, Candidate(word), candidate);
                 });
+            var requests = new List<(int Offset, Action<string> Write)>();
             for (int i = 0; i < 8; i++)
             {
-                text.Line((i == 0 ? "if (" : "else if (") + Is1(Address(bank, 4 * i)) + ") { if (" + Is0(Read(bank.RequestWriteName)) + ") {");
-                Drive(text, NextData, Read("__chdl_id_" + i.ToString(CultureInfo.InvariantCulture))); Drive(text, NextError, Zero); text.Line("} }");
+                int index = i;
+                requests.Add((4 * index, prefix => {
+                    text.Line(prefix + Is1(Address(bank, 4 * index)) + ") { if (" + Is0(Read(bank.RequestWriteName)) + ") {");
+                    Drive(text, NextData, Read("__chdl_id_" + index.ToString(CultureInfo.InvariantCulture))); Drive(text, NextError, Zero); text.Line("} }");
+                }));
             }
             foreach (var word in bank.Words)
-                text.Part(word.DeclarationKey, () => {
-                    text.Line("else if (" + Is1(Address(bank, word.ByteOffset)) + ") {");
+                requests.Add((word.ByteOffset, prefix => text.Part(word.DeclarationKey, () => {
+                    text.Line(prefix + Is1(Address(bank, word.ByteOffset)) + ") {");
                     text.Line("if (" + Is0(Read(bank.RequestWriteName)) + ") {");
                     if (word.Access == NativeRegisterAccess.FifoData)
                     {
@@ -203,7 +234,8 @@ namespace CSharpHDL.Compiler
                     else if (word.Access == NativeRegisterAccess.FifoData)
                     { text.Line("if (" + Is0(Lane(bank, 0)) + ") {"); Drive(text, NextError, Zero); text.Line("} else { if (" + Is1(Read(word.WriteReadyName)) + ") {"); Drive(text, NextError, Zero); Pulse(text, bank, word.WritePushName); text.Line("} }"); }
                     text.Line("} }");
-                });
+                })));
+            DecodeAddresses(text, bank, requests);
             text.Line("} } }"); text.Line("}");
             text.Line("[global::CSharpHDL.Clocked(nameof(" + bank.ClockName + "))] private void __chdl_m17_seq() {");
             text.Line("if (" + Is1(Read(bank.ResetName)) + ") {");
@@ -217,12 +249,14 @@ namespace CSharpHDL.Compiler
             Next(text, Pending, Zero); text.Line("} } else { if (" + Is1(Read(bank.RequestValidName)) + ") {");
             Next(text, Pending, One); Next(text, Reply, Read(NextData)); Next(text, ReplyError, Read(NextError));
             text.Line("if (" + Is1(Read(bank.RequestWriteName)) + ") { if (" + Is0(Read(NextError)) + ") {");
-            bool firstWrite = true;
+            var writes = new List<(int Offset, Action<string> Write)>();
             foreach (var word in bank.Words.Where(w => w.Access == NativeRegisterAccess.ReadWrite || w.Access == NativeRegisterAccess.WriteOneToClear))
-            {
-                bool first = firstWrite; firstWrite = false;
-                text.Part(word.DeclarationKey, () => { text.Line((first ? "if (" : "else if (") + Is1(Address(bank, word.ByteOffset)) + ") {"); Next(text, word.BackingName, Read(Candidate(word))); text.Line("}"); });
-            }
+                writes.Add((word.ByteOffset, prefix => text.Part(word.DeclarationKey, () => {
+                    text.Line(prefix + Is1(Address(bank, word.ByteOffset)) + ") {");
+                    Next(text, word.BackingName, Read(Candidate(word)));
+                    text.Line("}");
+                })));
+            DecodeAddresses(text, bank, writes);
             text.Line("} } } } }"); text.Line("}"); Close(text, bank);
             text.Line("#pragma warning restore CS0649");
             return text.Complete(bank, "Decoder", bank.DecoderPath);

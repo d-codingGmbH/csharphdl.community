@@ -55,13 +55,15 @@ public sealed record VhdlValue
 /// <summary>Immutable schema-validated data. Its checksum alone grants no model, tool or publication authority.</summary>
 public sealed class VhdlDocument
 {
-    internal VhdlDocument(string schema, JsonElement data) { Schema = schema; Data = data.Clone(); Identity = CanonicalJson.Hash(Data); }
+    internal VhdlDocument(string schema, JsonElement data, CancellationToken token = default)
+    { Schema = schema; Data = data.Clone(); Identity = CanonicalJson.Hash(Data, null, token); }
     public string Schema { get; }
     public JsonElement Data { get; }
     public string Identity { get; }
     public string Json => CanonicalJson.Canonical(Data);
-    public void WriteTo(Stream output) => CanonicalJson.WriteCanonicalUtf8(Data, output);
-    public string GenerateOriginAvailability => Schema is "chdl.vhdl.map.v2" or "chdl.vhdl.map.v3" or "chdl.vhdl.map.v4" or "chdl.vhdl.m30.map.v1" or "chdl.vhdl.m31.map.v1" or "chdl.vhdl.m32.map.v1" or VhdlCompositionWire.LargeMapSchema ? "Available" : "Unavailable";
+    public void WriteTo(Stream output) => WriteTo(output, default);
+    public void WriteTo(Stream output, CancellationToken token) => CanonicalJson.WriteCanonicalUtf8(Data, output, null, token);
+    public string GenerateOriginAvailability => Schema is "chdl.vhdl.map.v2" or "chdl.vhdl.map.v3" or "chdl.vhdl.map.v4" or "chdl.vhdl.m30.map.v1" or "chdl.vhdl.m31.map.v1" or "chdl.vhdl.m32.map.v1" or VhdlCompositionWire.LargeMapSchema or VhdlNativeWire.LargeMapSchema ? "Available" : "Unavailable";
 }
 
 /// <summary>Pure emitted bytes; no filesystem path resolution, process launch or publication.</summary>
@@ -70,6 +72,21 @@ public sealed class GeneratedVhdlFile
     private readonly byte[] bytes;
     public GeneratedVhdlFile(string path, ReadOnlySpan<byte> content) : this(path, content, 1048576) { }
     public static GeneratedVhdlFile ForM17(string path, ReadOnlySpan<byte> content) => new(path, content, 4194304);
+    public static GeneratedVhdlFile ForLargeM17(string path, ReadOnlySpan<byte> content)
+        => new(path, content, VhdlNativeWire.LargeGeneratedBytes);
+
+    internal static GeneratedVhdlFile ForLargeM17(string path, StringBuilder content, int byteLength, CancellationToken token)
+        => new(path, GeneratedUtf8Text.Encode(content, byteLength, VhdlNativeWire.LargeGeneratedBytes, token));
+
+    private GeneratedVhdlFile(string path, (byte[] Bytes, string Sha256) content)
+    {
+        VhdlWire.CheckPath(path);
+        if (!path.EndsWith(".vhd", StringComparison.Ordinal))
+            throw new VhdlContractException("GeneratedFile", "The generated filename has the wrong extension.");
+        Path = path;
+        (bytes, Hash) = content;
+    }
+
     internal static GeneratedVhdlFile ForLargeComposition(string path, ReadOnlySpan<byte> content) => new(path, content, 50331648);
     private GeneratedVhdlFile(string path, ReadOnlySpan<byte> content, int maximumBytes)
     {
@@ -85,6 +102,8 @@ public sealed class GeneratedVhdlFile
     public string Hash { get; }
     public int ByteLength => bytes.Length;
     public byte[] GetBytes() => (byte[])bytes.Clone();
+    internal ReadOnlySpan<byte> Content => bytes;
+    public void WriteTo(Stream output) => output.Write(bytes);
 }
 
 /// <summary>Only the neutral admission implementation may construct this; it is never deserialized from a request.</summary>
@@ -114,13 +133,18 @@ public sealed class VhdlEmission
     public VhdlEmission(IEnumerable<GeneratedVhdlFile> files, VhdlDocument map, VhdlDocument manifest)
     {
         // V4 reconstructs only a finite complete closure, before copying payload inventories.
-        var copy = map.Schema == "chdl.vhdl.map.v4" ? M17Files(files) : files.ToArray();
+        bool m17 = VhdlNativeWire.IsMap(map.Schema);
+        bool large = map.Schema == VhdlNativeWire.LargeMapSchema;
+        int maximumBytes = large ? VhdlNativeWire.LargeGeneratedBytes : m17 ? 4194304 :
+            map.Schema == VhdlCompositionWire.LargeMapSchema ? 50331648 : 1048576;
+        var copy = m17 ? M17Files(files, maximumBytes) : files.ToArray();
         if (copy.Length is < 1 or > 64 || copy.Any(f => f is null) || copy.Select(f => f.Path).Distinct(StringComparer.Ordinal).Count() != copy.Length ||
-            copy.Sum(f => (long)f.ByteLength) > (map.Schema == VhdlCompositionWire.LargeMapSchema ? 50331648 : map.Schema == "chdl.vhdl.map.v4" ? 4194304 : 1048576) ||
+            copy.Sum(f => (long)f.ByteLength) > maximumBytes ||
             !(map.Schema == "chdl.vhdl.map.v1" && manifest.Schema == "chdl.vhdl.manifest.v1" ||
               map.Schema == "chdl.vhdl.map.v2" && manifest.Schema == "chdl.vhdl.manifest.v2" ||
               map.Schema == "chdl.vhdl.map.v3" && manifest.Schema == "chdl.vhdl.manifest.v3" ||
               map.Schema == "chdl.vhdl.map.v4" && manifest.Schema == "chdl.vhdl.manifest.v4" ||
+              large && manifest.Schema == VhdlNativeWire.LargeManifestSchema ||
               map.Schema == "chdl.vhdl.m30.map.v1" && manifest.Schema == "chdl.vhdl.m30.manifest.v1" ||
               map.Schema == "chdl.vhdl.m31.map.v1" && manifest.Schema == "chdl.vhdl.m31.manifest.v1" ||
               map.Schema == VhdlWire.AsyncResetSchema("map") && manifest.Schema == VhdlWire.AsyncResetSchema("manifest") ||
@@ -134,14 +158,14 @@ public sealed class VhdlEmission
             CanonicalJson.Canonical(actualFiles) != CanonicalJson.Canonical(manifest.Data.GetProperty("files")) ||
             map.Identity != manifest.Data.GetProperty("map").GetProperty("sha256").GetString() ||
             map.Identity != manifest.Data.GetProperty("map").GetProperty("id").GetString() ||
-            (map.Schema == VhdlWire.AsyncResetSchema("map") || map.Schema == VhdlWire.SpecializedSchema("map", true) || map.Schema is "chdl.vhdl.map.v2" or "chdl.vhdl.map.v3" or "chdl.vhdl.map.v4" or "chdl.vhdl.m30.map.v1" or "chdl.vhdl.m31.map.v1" or "chdl.vhdl.m32.map.v1" or VhdlCompositionWire.LargeMapSchema ? CanonicalJson.CountCanonicalUtf8(map.Data) : map.Json.Length) != manifest.Data.GetProperty("map").GetProperty("byteLength").GetInt32() ||
+            (map.Schema == VhdlWire.AsyncResetSchema("map") || map.Schema == VhdlWire.SpecializedSchema("map", true) || map.Schema is "chdl.vhdl.map.v2" or "chdl.vhdl.map.v3" or "chdl.vhdl.map.v4" or "chdl.vhdl.m30.map.v1" or "chdl.vhdl.m31.map.v1" or "chdl.vhdl.m32.map.v1" or VhdlCompositionWire.LargeMapSchema or VhdlNativeWire.LargeMapSchema ? CanonicalJson.CountCanonicalUtf8(map.Data) : map.Json.Length) != manifest.Data.GetProperty("map").GetProperty("byteLength").GetInt32() ||
             CanonicalJson.Canonical(map.Data.GetProperty("identity")) != CanonicalJson.Canonical(manifest.Data.GetProperty("identity")))
             throw new VhdlContractException("EmissionIdentity", "Map/manifest do not bind the exact emitted payloads.");
-        var payloads = copy.ToDictionary(f => f.Path, f => f.GetBytes(), StringComparer.Ordinal);
-        var lineStarts = payloads.ToDictionary(pair => pair.Key, pair =>
+        var lineStarts = copy.ToDictionary(file => file.Path, file =>
         {
             var starts = new List<int> { 0 };
-            for (int i = 0; i < pair.Value.Length; i++) if (pair.Value[i] == (byte)'\n') starts.Add(i + 1);
+            var payload = file.Content;
+            for (int i = 0; i < payload.Length; i++) if (payload[i] == (byte)'\n') starts.Add(i + 1);
             return starts.ToArray();
         }, StringComparer.Ordinal);
         foreach (var row in map.Data.GetProperty("mappings").EnumerateArray())
@@ -155,12 +179,12 @@ public sealed class VhdlEmission
                 throw new VhdlContractException("GeneratedCoordinate", "Generated byte and line/byte-column coordinates differ.");
         }
     }
-    private static GeneratedVhdlFile[] M17Files(IEnumerable<GeneratedVhdlFile> files)
+    private static GeneratedVhdlFile[] M17Files(IEnumerable<GeneratedVhdlFile> files, int maximumBytes)
     {
         ArgumentNullException.ThrowIfNull(files); var result = new List<GeneratedVhdlFile>(); long bytes = 0;
         foreach (var file in files)
         {
-            if (file is null || result.Count >= 64 || file.ByteLength > 4194304 - bytes)
+            if (file is null || result.Count >= 64 || file.ByteLength > maximumBytes - bytes)
                 throw new VhdlContractException("Emission", "V4 complete file closure exceeds its finite count/byte cap.", VhdlStatus.ResourceLimit);
             bytes += file.ByteLength; result.Add(file);
         }

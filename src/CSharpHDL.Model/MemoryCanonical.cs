@@ -30,20 +30,32 @@ namespace CSharpHDL.Model
         {
             token.ThrowIfCancellationRequested();
             var l = metadata.Limits;
-            yield return new XElement("memories", A("version", MemoryModelMetadata.MemoriesVersion),
+            yield return new XElement("memories", A("version", l.UsesLargeNativeAggregate ? MemoryModelMetadata.LargeMemoriesVersion : MemoryModelMetadata.MemoriesVersion),
                 new XElement("limits", A("maxWordWidth", l.MaxWordWidth), A("maxMemoryDepth", l.MaxMemoryDepth), A("maxFifoDepth", l.MaxFifoDepth), A("maxMemories", l.MaxMemories), A("maxPorts", l.MaxPorts), A("maxWordSlots", l.MaxWordSlots), A("maxMemoryBits", l.MaxMemoryBits), A("maxImageWords", l.MaxImageWords), A("maxImageBits", l.MaxImageBits), A("maxCatalogItems", l.MaxCatalogItems), A("maxProducerWork", l.MaxProducerWork), A("maxDecodedWork", l.MaxDecodedWork), A("maxTextCharacters", l.MaxTextCharacters)),
                 new XElement("depthBindings", Each(metadata.DepthBindings, token).OrderBy(b => b.Id, StringComparer.Ordinal).Select(b => Row("depthBinding", b, b.OriginId, A("depth", b.Depth), A("argument", b.ArgumentDeclaration), Refs("dependencies", Each(b.Dependencies, token))))),
                 new XElement("declarations", Each(metadata.Memories, token).OrderBy(m => m.Id, StringComparer.Ordinal).Select(m => Row("memory", m, m.OriginId, A("kind", m.Kind), A("wordTypeId", m.WordTypeId), A("depth", m.Depth), A("depthBinding", m.DepthBindingId), A("image", m.ImageId), A("readPort", m.ReadPortId), A("writePort", m.WritePortId)))),
                 new XElement("readPorts", Each(metadata.ReadPorts, token).OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => Row("readPort", p, p.OriginId, A("memory", p.MemoryId), A("clock", p.ClockId), A("reset", p.ResetId), A("enable", p.EnableId), A("address", p.AddressId), A("resultRegister", p.ResultRegisterId), A("latency", p.LatencyCycles), A("collision", p.CollisionMode)))),
                 new XElement("writePorts", Each(metadata.WritePorts, token).OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => Row("writePort", p, p.OriginId, A("memory", p.MemoryId), A("clock", p.ClockId), A("reset", p.ResetId), A("enable", p.EnableId), A("address", p.AddressId), A("data", p.DataId)))),
-                new XElement("images", Each(metadata.Images, token).OrderBy(i => i.Id, StringComparer.Ordinal).Select(i => Row("image", i, i.OriginId, A("memory", i.MemoryId), A("policy", i.Policy), A("encoding", i.Encoding),
-                    new XElement("words", Each(i.ImageWords, token).Select(w => new XElement("word", A("bits", w)))), new XElement("wordUses", Each(i.WordUseSources, token).Select(Source)), Refs("bindings", Each(i.ConstantBindingIds, token))))));
+                new XElement("images", Each(metadata.Images, token).OrderBy(i => i.Id, StringComparer.Ordinal).Select(i => Row("image", i, i.OriginId,
+                    A("memory", i.MemoryId), A("policy", i.Policy), A("encoding", i.Encoding), WriteImage(i, token)))));
             yield return new XElement("fifoContracts", A("version", MemoryModelMetadata.FifoContractsVersion), Each(metadata.FifoContracts, token).OrderBy(f => f.Id, StringComparer.Ordinal).Select(f => Row("fifo", f, f.OriginId,
                 A("owner", f.InstanceId), A("memory", f.MemoryId), A("inputStream", f.InputStreamId), A("outputStream", f.OutputStreamId), A("reset", f.ResetId), A("flush", f.FlushId), A("abort", f.AbortId), A("capacity", f.Capacity), A("latency", f.LatencyCycles), A("ii", f.InitiationInterval), A("domainGuard", f.DomainGuard))));
         }
 
         private static IEnumerable<T> Each<T>(IEnumerable<T> values, CancellationToken token)
         { foreach (var value in values) { token.ThrowIfCancellationRequested(); yield return value; } }
+
+        private static IEnumerable<XElement> WriteImage(MemoryImage image, CancellationToken token)
+        {
+            if (image.Pages.Count != 0)
+            {
+                yield return new XElement("pages", Each(image.Pages, token).Select(page => new XElement("page", A("text", page.Text), Source(page.Source))));
+                yield break;
+            }
+            yield return new XElement("words", Each(image.ImageWords, token).Select(w => new XElement("word", A("bits", w))));
+            yield return new XElement("wordUses", Each(image.WordUseSources, token).Select(Source));
+            yield return Refs("bindings", Each(image.ConstantBindingIds, token));
+        }
 
         // Run before XDocument allocation. Old profile decoding is untouched;
         // only an exact M16 header selects the additional scan and limits.
@@ -95,10 +107,14 @@ namespace CSharpHDL.Model
             => Read(root, scalar, token, null);
         internal static MemoryModelMetadata Read(XElement root, StructuredModelMetadata scalar, CancellationToken token, NativeLimits m17Limits)
         {
-            var memories = root.Element("memories"); Shape(memories, "memories", "version", "limits depthBindings declarations readPorts writePorts images"); Version(memories, MemoryModelMetadata.MemoriesVersion);
+            var memories = root.Element("memories"); Shape(memories, "memories", "version", "limits depthBindings declarations readPorts writePorts images");
+            bool large = m17Limits != null && S(memories, "version") == MemoryModelMetadata.LargeMemoriesVersion;
+            Version(memories, large ? MemoryModelMetadata.LargeMemoriesVersion : MemoryModelMetadata.MemoriesVersion);
             var fifos = root.Element("fifoContracts"); Shape(fifos, "fifoContracts", "version", "fifo*"); Version(fifos, MemoryModelMetadata.FifoContractsVersion);
             var limits = ReadLimits(memories.Element("limits"));
-            Scan(root, scalar, limits, token, m17Limits);
+            if (large != limits.UsesLargeNativeAggregate)
+                throw new InvalidIrException(new[] { new IrFinding("InvalidConfiguration", "Memory catalog version does not match the aggregate limits.", "", null) });
+            Scan(root, scalar, limits, token, m17Limits, large);
             IEnumerable<XElement> Rows(XElement parent, string group, string item) { foreach (var e in Group(parent, group, item)) { token.ThrowIfCancellationRequested(); yield return e; } }
             IEnumerable<string> ReadRefs(XElement parent, string group) { foreach (var e in Rows(parent, group, "binding")) { Shape(e, "binding", "ref", ""); yield return S(e, "ref"); } }
             IEnumerable<string> Words(XElement image) { foreach (var e in Rows(image, "words", "word")) { Shape(e, "word", "bits", ""); yield return S(e, "bits"); } }
@@ -125,8 +141,21 @@ namespace CSharpHDL.Model
             });
             var images = Rows(memories, "images", "image").Select(i =>
             {
+                if (large && O(i, "encoding") == MemoryImagePage.Encoding)
+                {
+                    Common(i, "image", "memory policy encoding", "pages");
+                    if (EnumValue<MemoryImagePolicy>(i, "policy") != MemoryImagePolicy.ExplicitWords)
+                        throw new FormatException("Paged memory requires an explicit image.");
+                    var pages = Rows(i, "pages", "page").Select(page =>
+                    {
+                        Shape(page, "page", "text", "source");
+                        return MemoryImagePage.Parse(S(page, "text"), ReadSource(page));
+                    });
+                    return MemoryImage.FromPages(S(i, "instance"), S(i, "key"), ReadSource(i),
+                        S(i, "memory"), pages, S(i, "originId"), S(i, "id"), m17Limits, token);
+                }
                 Common(i, "image", "memory policy encoding", "words wordUses bindings");
-                if (S(i, "encoding") != "AddressAscendingMsb01xz") throw new FormatException("Unsupported memory word encoding.");
+                if (S(i, "encoding") != MemoryImage.ImageEncoding) throw new FormatException("Unsupported memory word encoding.");
                 return m17Limits == null ? new MemoryImage(S(i, "instance"), S(i, "key"), ReadSource(i), S(i, "memory"), EnumValue<MemoryImagePolicy>(i, "policy"), Words(i), Uses(i), ReadRefs(i, "bindings"), S(i, "originId"), S(i, "id")) : new MemoryImage(S(i, "instance"), S(i, "key"), ReadSource(i), S(i, "memory"), EnumValue<MemoryImagePolicy>(i, "policy"), Words(i), Uses(i), ReadRefs(i, "bindings"), S(i, "originId"), S(i, "id"), m17Limits, token);
             });
             var contracts = fifos.Elements("fifo").Select(f =>
@@ -144,9 +173,10 @@ namespace CSharpHDL.Model
             return new MemoryLimits(Number(e, "maxWordWidth"), Number(e, "maxMemoryDepth"), Number(e, "maxFifoDepth"), Number(e, "maxMemories"), Number(e, "maxPorts"), Number(e, "maxWordSlots"), Long(e, "maxMemoryBits"), Number(e, "maxImageWords"), Long(e, "maxImageBits"), Number(e, "maxCatalogItems"), Number(e, "maxProducerWork"), Long(e, "maxDecodedWork"), Long(e, "maxTextCharacters"));
         }
 
-        private static void Scan(XElement root, StructuredModelMetadata scalar, MemoryLimits limits, CancellationToken token, NativeLimits m17Limits = null)
+        private static void Scan(XElement root, StructuredModelMetadata scalar, MemoryLimits limits, CancellationToken token, NativeLimits m17Limits, bool large)
         {
             var budget = new DecodeBudget(limits, token, m17Limits); var group = root.Element("memories");
+            var aggregateCap = large ? MemoryLimits.LargeNativeAggregate : HardLimits;
             foreach (var catalog in new[] { group, root.Element("fifoContracts") }) foreach (var node in catalog.DescendantsAndSelf())
             {
                 budget.Item(); foreach (var a in node.Attributes()) budget.Text(a.Value);
@@ -154,9 +184,11 @@ namespace CSharpHDL.Model
             }
             int Cap(int selected, int hard) => Math.Min(Math.Max(0, selected), hard);
             long LongCap(long selected, long hard) => Math.Min(Math.Max(0, selected), hard);
+            int memoryCap = Cap(limits.MaxMemories, m17Limits != null ? MemoryLimits.MaximumNativeMemories : MemoryLimits.MaximumLegacyMemories);
+            int portCap = Cap(limits.MaxPorts, m17Limits != null ? MemoryLimits.MaximumNativePorts : MemoryLimits.MaximumLegacyPorts);
             var declarations = Group(group, "declarations", "memory");
-            if (declarations.Take(Cap(limits.MaxMemories, HardLimits.MaxMemories) + 1).Count() > Cap(limits.MaxMemories, HardLimits.MaxMemories)) Limit("Memory declaration count exceeds the effective decode budget.");
-            if (Group(group, "readPorts", "readPort").Concat(Group(group, "writePorts", "writePort")).Take(Cap(limits.MaxPorts, HardLimits.MaxPorts) + 1).Count() > Cap(limits.MaxPorts, HardLimits.MaxPorts)) Limit("Memory port count exceeds the effective decode budget.");
+            if (declarations.Take(memoryCap + 1).Count() > memoryCap) Limit("Memory declaration count exceeds the effective decode budget.");
+            if (Group(group, "readPorts", "readPort").Concat(Group(group, "writePorts", "writePort")).Take(portCap + 1).Count() > portCap) Limit("Memory port count exceeds the effective decode budget.");
             long slots = 0, stored = 0;
             foreach (var m in declarations)
             {
@@ -169,13 +201,17 @@ namespace CSharpHDL.Model
                     if (type.Type.Width > Cap(limits.MaxWordWidth, HardLimits.MaxWordWidth)) Limit("Memory word width exceeds the effective decode budget.");
                     stored += checked((long)depth * type.Type.Width);
                 }
-                if (slots > LongCap(limits.MaxWordSlots, HardLimits.MaxWordSlots) || stored > LongCap(limits.MaxMemoryBits, HardLimits.MaxMemoryBits)) Limit("Memory depth/width products exceed the effective decode budget.");
+                if (slots > LongCap(limits.MaxWordSlots, aggregateCap.MaxWordSlots) || stored > LongCap(limits.MaxMemoryBits, aggregateCap.MaxMemoryBits)) Limit("Memory depth/width products exceed the effective decode budget.");
             }
             long words = 0, bits = 0;
-            foreach (var image in Group(group, "images", "image")) foreach (var word in Group(image, "words", "word"))
+            foreach (var image in Group(group, "images", "image"))
             {
-                token.ThrowIfCancellationRequested(); var value = S(word, "bits");
-                if (value.Length > Cap(limits.MaxWordWidth, HardLimits.MaxWordWidth) || ++words > LongCap(limits.MaxImageWords, HardLimits.MaxImageWords) || (bits += value.Length) > LongCap(limits.MaxImageBits, HardLimits.MaxImageBits)) Limit("Image words exceed the effective decode budget.");
+                if (large && O(image, "encoding") == MemoryImagePage.Encoding) continue;
+                foreach (var word in Group(image, "words", "word"))
+                {
+                    token.ThrowIfCancellationRequested(); var value = S(word, "bits");
+                    if (value.Length > Cap(limits.MaxWordWidth, HardLimits.MaxWordWidth) || ++words > LongCap(limits.MaxImageWords, HardLimits.MaxImageWords) || (bits += value.Length) > LongCap(limits.MaxImageBits, HardLimits.MaxImageBits)) Limit("Image words exceed the effective decode budget.");
+                }
             }
         }
 

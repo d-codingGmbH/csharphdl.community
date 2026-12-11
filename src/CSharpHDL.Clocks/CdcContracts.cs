@@ -140,7 +140,7 @@ public sealed class CdcReport
         IReadOnlyDictionary<string, string> canonicalStorageIds, IReadOnlyDictionary<string, string> registerDomains,
         IReadOnlyDictionary<string, CdcDomain> domains, IEnumerable<CdcFinding> findings,
         IEnumerable<CdcCrossing> crossings, IEnumerable<CdcPatternFact> facts,
-        IEnumerable<CdcInputDomainAssumption> assumptions, string assumptionsHash, string reviewedBindingsHash, string analysisIdentity)
+        IEnumerable<CdcInputDomainAssumption> assumptions, string assumptionsHash, string reviewedBindingsHash, string analysisIdentity, bool large)
     {
         Model = model; ContentHash = contentHash; SourceCatalogHash = sourceCatalogHash;
         CanonicalStorageIds = new ReadOnlyDictionary<string, string>(canonicalStorageIds.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal));
@@ -149,8 +149,10 @@ public sealed class CdcReport
         Crossings = Array.AsReadOnly(crossings.ToArray()); PatternFacts = Array.AsReadOnly(facts.ToArray());
         StructuralStatus = Findings.Any(f => f.Disposition == "Unsupported") ? "Unsupported" : Findings.Count != 0 ? "Failed" : "Passed";
         InputDomainAssumptions = Array.AsReadOnly(assumptions.ToArray()); AssumptionsHash = assumptionsHash; ReviewedBindingsHash = reviewedBindingsHash; AnalysisIdentity = analysisIdentity;
+        LargeLogicalAnalysis = large;
     }
-    public string Schema => "chdl.clocks.m30.cdc-report.v1";
+    internal bool LargeLogicalAnalysis { get; }
+    public string Schema => LargeLogicalAnalysis ? "chdl.clocks.logical-cdc-report.v2" : "chdl.clocks.m30.cdc-report.v1";
     public HardwareModel Model { get; }
     public string ContentHash { get; }
     public string SourceCatalogHash { get; }

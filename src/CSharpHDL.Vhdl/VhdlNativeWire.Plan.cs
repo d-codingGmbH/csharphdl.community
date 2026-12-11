@@ -41,7 +41,7 @@ public static partial class VhdlNativeWire
             if (Text(cell, "elementId") == Text(cell, "canonicalCellId") && expectedValue != Text(cell, "name") && !names.Add(expectedValue))
                 throw Error("PlanBinding", "Initialized output-cell names must be distinct from all native symbols.");
         }
-        var memoryOwners = Memories(shape, byId, names);
+        var memoryOwners = Memories(shape, byId, names, Text(value, "schema") == LargePlanSchema);
         foreach (var cell in byId.Values)
         {
             bool owner = cell.GetProperty("ownerId").ValueKind != JsonValueKind.Null;
@@ -57,9 +57,9 @@ public static partial class VhdlNativeWire
 
     // A plan is bounded shape data, never a native-model admission surface.
     // Map validation separately rederives every fact from the complete schema4 IR.
-    private static HashSet<string> Memories(JsonElement shape, IReadOnlyDictionary<string, JsonElement> storage, HashSet<string> names)
+    private static HashSet<string> Memories(JsonElement shape, IReadOnlyDictionary<string, JsonElement> storage, HashSet<string> names, bool large)
     {
-        var rows = Rows(shape, "memories", 16); var owners = new HashSet<string>(StringComparer.Ordinal);
+        var rows = Rows(shape, "memories", MemoryLimits.MaximumNativeMemories); var owners = new HashSet<string>(StringComparer.Ordinal);
         var ids = new HashSet<string>(StringComparer.Ordinal); var images = new HashSet<string>(StringComparer.Ordinal);
         var writes = new HashSet<string>(StringComparer.Ordinal); var results = new HashSet<string>(StringComparer.Ordinal);
         long slots = 0, bits = 0;
@@ -90,7 +90,9 @@ public static partial class VhdlNativeWire
             int width = Number(type, "width", 1, MemoryLimits.MaximumWordWidth), depth = Number(row, "depth", 1, MemoryLimits.MaximumDepth);
             if (Bool(type, "signed") || Text(type, "domain") != "Bits4") throw Error("PlanMemoryType", "M16 memory words are unsigned Bits only.");
             slots += depth; bits += (long)depth * width;
-            if (slots > MemoryLimits.MaximumWordSlots || bits > MemoryLimits.MaximumBits) throw Error("PlanMemoryBudget", "Combined memory geometry exceeds finite word/bit caps.", VhdlStatus.ResourceLimit);
+            if (slots > (large ? MemoryLimits.MaximumNativeWordSlots : MemoryLimits.MaximumWordSlots) ||
+                bits > (large ? MemoryLimits.MaximumNativeMemoryBits : MemoryLimits.MaximumBits))
+                throw Error("PlanMemoryBudget", "Combined memory geometry exceeds finite word/bit caps.", VhdlStatus.ResourceLimit);
             int addressWidth = 1; while ((1 << addressWidth) < depth) addressWidth++;
             string policy = Text(row, "imagePolicy"); if (policy is not ("ExplicitWords" or "ProfileDefaultX")) throw Error("PlanMemoryImage", "Unknown memory image policy.");
             var clock = Cell(row, "clockId", logic: true); Driven(clock);

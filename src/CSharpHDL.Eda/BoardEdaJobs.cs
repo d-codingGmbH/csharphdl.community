@@ -65,7 +65,7 @@ public static class BoardEdaJobs
             token.ThrowIfCancellationRequested();string path=Path.Combine(work,relative);EdaJobFiles.Regular(path);long size=new FileInfo(path).Length;
             Require(size<=max&&(precharged||checked(size*4)<=Available()),"R1ArtifactReadLimit");return Utf8.GetString(EdaJobFiles.Read(path,max));
         }
-        async Task<EdaJobProcessExit> Run(string id,string tool,string[] args,int milliseconds,string[] outputs,int logLimit=16_777_216)
+        async Task<EdaJobProcessExit> Run(string id,string tool,string[] args,int milliseconds,string[] outputs,int logLimit=16_777_216,int? processCap=null)
         {
             var watch=Stopwatch.StartNew();using var stageDeadline=CancellationTokenSource.CreateLinkedTokenSource(token);stageDeadline.CancelAfter(milliseconds);var activeToken=stageDeadline.Token;
             activeToken.ThrowIfCancellationRequested();plan.Revalidate(activeToken);VerifyFrozen();Check();
@@ -73,6 +73,7 @@ public static class BoardEdaJobs
             string control=Path.Combine(root,"control-"+id);Directory.CreateDirectory(control);
             var worker=new EdaLocalWorker(id,binding.Path,binding.Hash,args,"r1-board");var options=new EdaJobOptions(root,Guid.NewGuid(),registration.Python,registration.PythonHash,[worker],new());
             int processMilliseconds=milliseconds-checked((int)watch.ElapsedMilliseconds);Require(processMilliseconds>0,"R1StageDeadline");
+            if(processCap.HasValue)processMilliseconds=Math.Min(processMilliseconds,processCap.Value);
             var limits=Parse(Json(new{wallTimeMs=processMilliseconds,terminateMs=5000,stdoutBytes=logLimit,stderrBytes=logLimit,storageBytes=134_217_728,memoryBytes=2_147_483_648L,processCount=16}));
             long baseline=retained;
             using var stdout=new FileStream(Path.Combine(logs,id+".stdout.bin"),FileMode.CreateNew,FileAccess.Write,FileShare.Read);
@@ -98,7 +99,7 @@ public static class BoardEdaJobs
         try
         {
             foreach(var file in plan.Material){token.ThrowIfCancellationRequested();Write(file.Key,file.Value.Span);}
-            WriteText("planning/eda-plan.json",Json(new{schema="chdl.r1.eda.execution.v1",planHash=plan.Identity,input=plan.InputIdentity,registration=registration.Identity,attemptId=attempt,seed=1,candidates=1,attempts=1,deviceActions=0}));
+            WriteText("planning/eda-plan.json",Json(new{schema="chdl.r1.eda.execution.v1",planHash=plan.Identity,input=plan.InputIdentity,registration=registration.Identity,attemptId=attempt,seed=1,candidates=1,attempts=1,routeProcessMilliseconds=plan.RouteProcessMilliseconds,deviceActions=0}));
             WriteText("planning/registration.json",registration.Descriptor.GetRawText());WriteText("planning/functional.json",plan.Functional.ReportJson);
             WriteText("planning/padding-policy.json",BoardEdaPlan.Resource("Board.IdentityPadding.v1.json",65_536));
             WriteText("board/route.sdc","create_clock -name root -period 40.000 [get_ports clk]\n");
@@ -119,26 +120,32 @@ public static class BoardEdaJobs
             _=await Run("padded-check","yosys",["-Q","-T","-s","scripts/check.ys"],remaining,["build/padded.v","build/padded-statistics.json"],16_777_216-synthesis.Output.Length-synthesis.Error.Length);
             Require(synthClock.ElapsedMilliseconds<=120_000,"R1SynthesisDeadline");
             mapping=BoardEdaMapping.Verify(plan,padded.MappedJson,ReadText("build/padded-statistics.json",16_777_216),token,Available());WriteText("reports/final-mapping.json",mapping.ReportJson);Require(synthClock.ElapsedMilliseconds<=120_000,"R1SynthesisDeadline");
-            _=await Run("place-route","nextpnr",["--45k","--package","CABGA381","--speed","6","--placer","heap","--router","router1","--seed","1","--json","build/padded.json","--lpf","board/pins.lpf","--sdc","board/route.sdc","--textcfg","build/routed.config","--write","build/routed.json","--report","build/nextpnr.json","--detailed-timing-report","--sdf","build/routed.sdf"],180_000,["build/routed.config","build/routed.json","build/nextpnr.json","build/routed.sdf"]);
+            _=await Run("place-route","nextpnr",["--45k","--package","CABGA381","--speed","6","--placer","heap","--router","router1","--seed","1","--json","build/padded.json","--lpf","board/pins.lpf","--sdc","board/route.sdc","--textcfg","build/routed.config","--write","build/routed.json","--report","build/nextpnr.json","--detailed-timing-report","--sdf","build/routed.sdf"],180_000,["build/routed.config","build/routed.json","build/nextpnr.json","build/routed.sdf"],processCap:plan.RouteProcessMilliseconds);
             var timingClock=Stopwatch.StartNew();using var timingDeadline=CancellationTokenSource.CreateLinkedTokenSource(token);timingDeadline.CancelAfter(120_000);
-            long preparationAvailable=Available();long timingReserve=checked(268_435_456L+67_108_864L+4L*Utf8.GetByteCount(padded.MappedJson));
+            long preparationAvailable=Available();
+            long nativeTimingBytes=new[]{"build/routed.json","build/routed.sdf","build/nextpnr.json"}
+                .Sum(path=>new FileInfo(Path.Combine(work,path)).Length)+new FileInfo(registration.TimingDatabase).Length;
+            long timingReserve=checked(268_435_456L+Math.Max(67_108_864L,2L*nativeTimingBytes)+4L*Utf8.GetByteCount(padded.MappedJson));
             Require(timingReserve<=preparationAvailable,"R1TimingPreparationWorkLimit");retained=checked(retained+timingReserve);
             try
             {
-                timing=BoardEdaTiming.Prepare(plan,ReadText("build/routed.json",4_194_304,true),ReadText("build/routed.sdf",4_194_304,true),
-                    Utf8.GetString(EdaJobFiles.Read(registration.TimingDatabase,4_194_304)),ReadText("build/nextpnr.json",4_194_304,true),padded.MappedJson,padded,mapping,timingDeadline.Token,preparationAvailable);
+                timing=BoardEdaTiming.Prepare(plan,ReadText("build/routed.json",BoardFullTimingWire.LargeNativeBytes,true),
+                    ReadText("build/routed.sdf",BoardFullTimingWire.LargeNativeBytes,true),
+                    Utf8.GetString(EdaJobFiles.Read(registration.TimingDatabase,BoardFullTimingWire.MaxNativeBytes)),
+                    ReadText("build/nextpnr.json",16_777_216,true),padded.MappedJson,padded,mapping,timingDeadline.Token,preparationAvailable);
             }
             finally{retained-=timingReserve;}
             retained=checked(retained+timing.RetainedBytes);Check();
             foreach(var file in timing.Files)WriteText(file.Key,file.Value);
             int timingRemaining=120_000-checked((int)timingClock.ElapsedMilliseconds);Require(timingRemaining>0,"R1TimingDeadline");
-            var sta=await Run("timing","opensta",["-no_init","-no_splash","-exit","scripts/timing.tcl"],timingRemaining,[]);
+            int timingLogLimit=timing.Input.Version==BoardFullTimingWire.LargeInputVersion?67_108_864:16_777_216;
+            var sta=await Run("timing","opensta",["-no_init","-no_splash","-exit","scripts/timing.tcl"],timingRemaining,[],timingLogLimit);
             Require(Available()>=268_435_456L,"R1TimingVerificationWorkLimit");retained=checked(retained+268_435_456L);
             string timingReport;
             try{timingReport=BoardEdaTiming.Verify(timing,Utf8.GetString(sta.Output),Utf8.GetString(sta.Error),sta.Code,sta.ExitCode,allConfirmed,timingDeadline.Token);}
             finally{retained-=268_435_456L;}
             timingDeadline.Token.ThrowIfCancellationRequested();Require(timingClock.ElapsedMilliseconds<=120_000,"R1TimingDeadline");WriteText("reports/timing.json",timingReport);
-            Require(Parse(timingReport).GetProperty("code").GetString()=="R1TimingPassed","R1TimingFailed");
+            Require(Parse(timingReport,BoardFullTimingWire.ForInput(timing.Input.Version).CoverageBytes).GetProperty("code").GetString()=="R1TimingPassed","R1TimingFailed");
             plan.Revalidate(token);VerifyFrozen();
             _=await Run("bitstream","ecppack",["build/routed.config","build/design.bit"],60_000,["build/design.bit"]);
             Require(new FileInfo(Path.Combine(work,"build/design.bit")).Length>0,"R1EmptyBitstream");
@@ -165,7 +172,7 @@ public static class BoardEdaJobs
         }
         if(!allConfirmed)code="TerminationUnconfirmed";
         string report=Json(new{schema="chdl.r1.eda.result.v1",code,planHash=plan.Identity,inputIdentity=plan.InputIdentity,registration=registration.Identity,functional=plan.Functional.Identity,
-            attemptId=attempt,seed=1,candidates=1,attempts=1,elapsedMilliseconds=clock.ElapsedMilliseconds,terminationConfirmed=allConfirmed,toolsAfterValidated=afterValidated,
+            attemptId=attempt,seed=1,candidates=1,attempts=1,routeProcessMilliseconds=plan.RouteProcessMilliseconds,elapsedMilliseconds=clock.ElapsedMilliseconds,terminationConfirmed=allConfirmed,toolsAfterValidated=afterValidated,
             stages,sourceNetRetentionSha256,synthesisScriptSha256,mappingIdentity=mapping?.Identity,paddingIdentity=padded?.Identity,timingModel=timing?.Model.Identity,
             physicalClockCalibration="NotEvaluated",physicalOperatingMargin="NotEvaluated",carrier="Unverified",deviceActions=0,programmingAuthority=false});
         string resultPath=Path.Combine(root,"result.json");EdaJobFiles.Atomic(resultPath,Utf8.GetBytes(report),16_777_216);

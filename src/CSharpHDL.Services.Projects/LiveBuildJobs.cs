@@ -20,6 +20,8 @@ public sealed class LiveBuildOptions
     public required string ToolProfileId { get; init; }
     public required string ToolVersion { get; init; }
     public string Platform { get; init; } = "osx-arm64";
+    public int MaximumRequestReceipts { get; init; } = 4096;
+    public long MaximumRetainedBytes { get; init; } = 134217728;
     public IReadOnlyDictionary<string, string> ToolFiles { get; init; } = new Dictionary<string, string>();
     public required IReadOnlyList<LiveBuildTarget> Targets { get; init; }
 }
@@ -55,6 +57,9 @@ public sealed partial class ProjectCatalog
     private const string ReferenceHash = "5ce286cd8d6828030533d3af701d77ea981cf559311ff4328ff2c389433f158a";
     private const string CancelRtl = "specs/services/m26/build/cancel-control.v";
     private const string CancelHash = "86a09cb5e1614934c5348dfe230bc74f52b003b36c7950be318d7e37a1228f4e";
+    private const long BuildOutputBytes = 67108864;
+    private const long BuildAttemptReserve = BuildOutputBytes + 1048576;
+    private const long BuildStoreBytes = 134217728;
     private static readonly string[] BuildWrites = ["input.v", "script.ys", "netlist.json", "stat.json", "stdout.log", "stderr.log", "receipt.json"];
     private static readonly string[] BuildPrivateWrites = ["request.json", "cancel", "guardian-stdout.log", "guardian-stderr.log"];
     private readonly string buildOwner = Guid.NewGuid().ToString("N");
@@ -65,11 +70,11 @@ public sealed partial class ProjectCatalog
     private string? buildProfileIdentity;
 
     private static object BuildLimits() => new { wallMilliseconds = 60000, terminateMilliseconds = 2000, memoryBytes = 1073741824L,
-        cohortMemoryBytes = 2147483648L, outputBytes = 67108864L, stdoutBytes = 4194304, stderrBytes = 4194304, processes = 128 };
-    private static object BuildPolicyLimits() => new { wallMilliseconds = 60000, terminateMilliseconds = 2000, memoryBytes = 1073741824L,
-        cohortMemoryBytes = 2147483648L, outputBytes = 67108864L, stdoutBytes = 4194304, stderrBytes = 4194304, processes = 128,
-        retainedStoreBytes = 134217728L, maxArtifacts = 16, activeJobs = 1, retainedJobs = 2, idempotencyKeys = 64 };
-    private static bool IsBuildOperation(string operation) => operation is "m26.build.plan" or "m26.build.start" or "m26.build.status" or
+        cohortMemoryBytes = 2147483648L, outputBytes = BuildOutputBytes, stdoutBytes = 4194304, stderrBytes = 4194304, processes = 128 };
+    private static object BuildPolicyLimits(LiveBuildOptions options) => new { wallMilliseconds = 60000, terminateMilliseconds = 2000, memoryBytes = 1073741824L,
+        cohortMemoryBytes = 2147483648L, outputBytes = BuildOutputBytes, stdoutBytes = 4194304, stderrBytes = 4194304, processes = 128,
+        retainedStoreBytes = options.MaximumRetainedBytes, maxArtifacts = 16, activeJobs = 1, retainedJobs = 2, idempotencyKeys = options.MaximumRequestReceipts };
+    private static bool IsBuildOperation(string operation) => operation is "m26.build.plan" or "m26.build.capacity" or "m26.build.start" or "m26.build.status" or
         "m26.build.cancel" or "m26.build.artifacts" or "m26.build.release";
     private static bool BuildTerminal(string state) => state is "Completed" or "Canceled" or "TimedOut" or "ResourceLimit" or "Failed" or "Stale" or "StopUnconfirmed" or "Released";
     private void InitializeBuildRegistration()
@@ -78,6 +83,8 @@ public sealed partial class ProjectCatalog
         ArgumentNullException.ThrowIfNull(selected.ToolFiles); ArgumentNullException.ThrowIfNull(selected.Targets);
         Need(Path.IsPathFullyQualified(selected.WorkRoot) && selected.ToolFiles.Count <= 512 && selected.Targets.Count is >= 1 and <= 2,
             "BuildRegistration", "Bounded absolute operator registration required.");
+        Need(selected.MaximumRequestReceipts is >= 1 and <= 16384 && selected.MaximumRetainedBytes is >= BuildAttemptReserve and <= BuildStoreBytes,
+            "BuildRegistration", "Owner receipt and retained byte limits must fit the registered synthesis envelope.");
         TraceFileBoundary.RejectLinks(Path.GetFullPath(selected.WorkRoot));
         Need(selected.ToolProfileId is { Length: > 0 and <= 192 } && selected.ToolVersion is { Length: > 0 and <= 512 },
             "BuildRegistration", "Named actual tool profile required.");
@@ -127,7 +134,7 @@ public sealed partial class ProjectCatalog
             constraints = new { }, constraintsHash = CanonicalJson.Hash(JsonSerializer.SerializeToElement(new { })),
             toolProfile = new { profileId = selected.ToolProfileId, version = selected.ToolVersion, platform = selected.Platform, toolHash = selected.ToolHash,
                 closureHash = buildProfileIdentity, pythonHash = selected.PythonHash, guardianHash = selected.GuardianHash },
-            writeSet = BuildWrites.Concat(["running.json", "running.pending"]).Select(p => "output/" + p).Concat(BuildPrivateWrites).Append("scratch/**").ToArray(), limits = BuildPolicyLimits() }, Json);
+            writeSet = BuildWrites.Concat(["running.json", "running.pending"]).Select(p => "output/" + p).Concat(BuildPrivateWrites).Append("scratch/**").ToArray(), limits = BuildPolicyLimits(selected) }, Json);
         string commonIdentity = CanonicalJson.Hash(common);
         var binding = JsonSerializer.SerializeToElement(new { schema = "chdl.services.m26.build-plan-binding.v1", ownerId = buildOwner,
             contextId = liveContextId, commonManifestIdentity = commonIdentity }, Json);
@@ -142,6 +149,16 @@ public sealed partial class ProjectCatalog
         Need(buildOptions != null, "BuildUnavailable", "No actual tool adapter is registered.", TraceOperationResult.Unavailable);
         lock (jobsGate)
         {
+            if (operation == "m26.build.capacity")
+            {
+                Closed(parameters);
+                var retained = buildJobs.Values.Where(j => BuildTerminal(j.State) && j.Stopped).ToArray();
+                return new { schema = "chdl.services.m26.build-capacity.v1", ownerId = buildOwner,
+                    retainedJobs = retained.Length, activeJobs = buildJobs.Count - retained.Length,
+                    requestReceipts = buildJobs.Count + buildRetiredKeys.Count, retiredReceipts = buildRetiredKeys.Count,
+                    retainedBytes = retained.Sum(OwnedBuildBytes), reservedBytes = (buildJobs.Count - retained.Length) * BuildAttemptReserve,
+                    maximumRequestReceipts = buildOptions!.MaximumRequestReceipts, maximumRetainedBytes = buildOptions.MaximumRetainedBytes };
+            }
             if (operation == "m26.build.plan")
             {
                 Closed(parameters, "targetId", "stage", "options", "constraints");
@@ -167,10 +184,12 @@ public sealed partial class ProjectCatalog
                     Need(retired == identity, "BuildIdempotencyConflict", "A retired key names different content.");
                     throw ServiceWire.Error("BuildIdempotencyRetired", "Explicit release retired this owner-scoped idempotency key.", TraceOperationResult.ForeignContext);
                 }
-                Need(buildRetiredKeys.Count + buildJobs.Count < 64, "BuildIdempotencyLimit", "At most64 unique keys are retained for this owner lifetime.", TraceOperationResult.ResourceLimit);
+                Need(buildRetiredKeys.Count + buildJobs.Count < buildOptions!.MaximumRequestReceipts, "BuildIdempotencyLimit",
+                    "The registered owner lifetime receipt quota is full.", TraceOperationResult.ResourceLimit);
                 Need(buildJobs.Count < 2 && buildJobs.Values.All(j => BuildTerminal(j.State) && j.Stopped), "BuildJobLimit", "One active/two retained jobs; release old terminal jobs.", TraceOperationResult.ResourceLimit);
                 long retained = buildJobs.Values.Sum(OwnedBuildBytes);
-                Need(retained <= 134217728L - 67108864L - 1048576L, "BuildStoreLimit", "A complete bounded output plus private control reserve must fit before admission.", TraceOperationResult.ResourceLimit);
+                Need(retained <= buildOptions.MaximumRetainedBytes - BuildAttemptReserve, "BuildStoreLimit",
+                    "The measured retained outputs and a complete attempt reserve must fit before admission.", TraceOperationResult.ResourceLimit);
                 string jobId = Guid.NewGuid().ToString("N"), attempt = Guid.NewGuid().ToString("N");
                 string request = CanonicalJson.Hash(JsonSerializer.SerializeToElement(new { schema = "chdl.services.m26.build-request.v1", ownerId = buildOwner,
                     contextId = liveContextId, jobId, attemptId = attempt, planIdentity = identity, commonManifestIdentity = plan.CommonIdentity, idempotencyKey = key }, Json));
@@ -358,7 +377,7 @@ public sealed partial class ProjectCatalog
         foreach (string file in Directory.EnumerateFiles(job.Root).Concat(Directory.Exists(job.Output) ? Directory.EnumerateFiles(job.Output) : []).Concat(BuildScratch(job).Files))
         {
             TraceFileBoundary.RejectLinks(file); Need(++count <= 160, "BuildStoreLimit", "Unexpected retained owned file count.", TraceOperationResult.ResourceLimit);
-            total = checked(total + new FileInfo(file).Length); Need(total <= 134217728, "BuildStoreLimit", "Retained owned bytes exceed the store budget.", TraceOperationResult.ResourceLimit);
+            total = checked(total + new FileInfo(file).Length); Need(total <= BuildStoreBytes, "BuildStoreLimit", "Retained owned bytes exceed the store budget.", TraceOperationResult.ResourceLimit);
         }
         return total;
     }

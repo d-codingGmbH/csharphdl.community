@@ -29,14 +29,18 @@ public static class BoardEdaTiming
         Require(Hash(BoardEdaPlan.Resource("Board.FullTimingProfile.v1.json",65_536))==BoardEdaPlan.FullTimingProfileHash,"R1FullTimingPolicy");
         long inputCopies=checked(2L*(Utf8.GetByteCount(routedJson)+Utf8.GetByteCount(sdf)+Utf8.GetByteCount(databaseJson)+Utf8.GetByteCount(routeReportJson))+4L*Utf8.GetByteCount(paddedJson));
         Require(availableOwnedWorkBytes>0&&availableOwnedWorkBytes<=OwnedBytes&&checked(268_435_456L+inputCopies)<=availableOwnedWorkBytes,"R1TimingPreparationWorkLimit");
-        Limit(routedJson,BoardFullTimingWire.MaxNativeBytes);Limit(sdf,BoardFullTimingWire.MaxNativeBytes);
-        Limit(databaseJson,BoardFullTimingWire.MaxNativeBytes);Limit(routeReportJson,BoardFullTimingWire.MaxNativeBytes);
+        Limit(routedJson,BoardFullTimingWire.LargeNativeBytes);Limit(sdf,BoardFullTimingWire.LargeNativeBytes);
+        Limit(databaseJson,BoardFullTimingWire.MaxNativeBytes);Limit(routeReportJson,16_777_216);
         Require(Hash(databaseJson)==BoardEdaRegistration.DatabaseHash,"R1TimingDatabase");
-        var native=Parse(routedJson,BoardFullTimingWire.MaxNativeBytes);var top=native.GetProperty("modules").GetProperty("top");
+        var native=Parse(routedJson,BoardFullTimingWire.LargeNativeBytes);var top=native.GetProperty("modules").GetProperty("top");
         var nativeCells=top.GetProperty("cells");var ffs=nativeCells.EnumerateObject().Where(c=>Text(c.Value,"type")=="TRELLIS_FF").Select(c=>c.Name).ToHashSet(StringComparer.Ordinal);
         Require(ffs.SetEquals(mapping.Registers),"R1RoutedRegisterLineage");
         ValidateLocations(top);string retention=Retention(native,Parse(paddedJson,134_217_728),Parse(padding.ProofJson),token);
-        string resources=Resources(native,routeReportJson);
+        bool expanded=Utf8.GetByteCount(routedJson)>BoardFullTimingWire.MaxNativeBytes||Utf8.GetByteCount(sdf)>BoardFullTimingWire.MaxNativeBytes||
+            Utf8.GetByteCount(routeReportJson)>BoardFullTimingWire.MaxNativeBytes||
+            nativeCells.EnumerateObject().Count()>BoardFullTimingWire.MaxCells;
+        var envelope=expanded?BoardFullTimingWire.Large:BoardFullTimingWire.Legacy;
+        string resources=Resources(native,routeReportJson,envelope.Cells);
         string goal=BoardEdaData.Identity(new{profile=BoardEdaPlan.BoardProfileHash,independentFunction=plan.Functional.Identity,paddingPolicy=BoardEdaPlan.PaddingProfileHash,timingPolicy=BoardEdaPlan.FullTimingProfileHash});
         string assumptions=BoardEdaData.Identity(new{source="SourceDeclaredNominal",periodPs="40000",setupPs="600",holdPs="600",profile=BoardEdaPlan.BoardProfileHash});
         string observation=BoardEdaData.Identity(new{scope="AsyncObservation",profile=BoardEdaPlan.BoardProfileHash,externalSynchronousReceiver=false});
@@ -45,35 +49,90 @@ public static class BoardEdaTiming
         var context=new Ecp5TimingContext(plan.InputIdentity,Hash(CSharpHDL.Model.CanonicalIr.Serialize(plan.Input.CurrentModel,token)),goal,new string('0',64),
             BoardEdaPlan.BoardProfileHash,BoardEdaRegistration.DatabaseHash,BoardEdaData.Identity(new{plan=plan.Identity,routed=Hash(routedJson),sdf=Hash(sdf),rawReport=Hash(routeReportJson),padding=padding.Identity}),
             Hash(typeof(BoardEdaTiming).Assembly.GetName().FullName??"R1"),BoardEdaPlan.BoardProfileHash,"top",new("LFE5U-45F","CABGA381","6"),new("root","clk","40000","600","600",assumptions),ports);
-        Ecp5TimingInput Input()=>new(BoardFullTimingWire.InputVersion,context,routedJson,sdf,databaseJson);
-        Ecp5TimingExpected Expected()=>new(BoardFullTimingWire.ContextIdentity(context),Hash(routedJson),Hash(sdf),BoardEdaRegistration.DatabaseHash);
-        var first=BoardFullRoutedTiming.Build(Input(),Expected(),token);
-        var rules=Parse(Json(first.Data.GetProperty("inventory").GetProperty("endpoints").EnumerateArray().OrderBy(e=>Text(e,"id"),StringComparer.Ordinal).Select(e=>new{
+        var input=new Ecp5TimingInput(envelope.Input,context,routedJson,sdf,databaseJson);
+        var expected=new Ecp5TimingExpected(BoardFullTimingWire.ContextIdentity(context,envelope.Input),Hash(routedJson),Hash(sdf),BoardEdaRegistration.DatabaseHash);
+        return PrepareTiming(input,expected,retention,resources,token);
+    }
+
+    /// <summary>Analyze an independently retained route for the registered ECP5 board. This grants no run or device authority.</summary>
+    public static BoardEdaTimingPreparation PrepareRegisteredRoute(BoardEdaRegistration registration, Ecp5TimingInput input,
+        Ecp5TimingExpected independentlyRetained, string mappedJson, string nativeReport, string expectedNativeReportHash, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        registration.Validate(token);
+        var envelope=BoardFullTimingWire.ForInput(input.Version);
+        var context=input.Context;
+        Require(context.TopModule=="top"&&context.Target.Device=="LFE5U-45F"&&context.Target.Package=="CABGA381"&&context.Target.SpeedGrade=="6"&&
+            context.BoardBindingHash==BoardEdaPlan.BoardProfileHash&&context.ToolProfileHash==registration.Identity&&
+            context.Clock.Id=="root"&&context.Clock.Port=="clk"&&context.Clock.PeriodPs=="40000"&&context.Clock.SetupUncertaintyPs=="600"&&
+            context.Clock.HoldUncertaintyPs=="600","R1RegisteredTimingContext");
+        Require(context.Ports.Count==3&&context.Ports.Any(p=>p.Name=="clk"&&p.Direction=="input"&&p.Role=="RootClock")&&
+            new[]{"uart_tx","pwm"}.All(name=>context.Ports.Any(p=>p.Name==name&&p.Direction=="output"&&p.Role=="AsyncObservation")),"R1RegisteredTimingPorts");
+        Limit(nativeReport,16_777_216);Require(Hash(nativeReport)==expectedNativeReportHash,"R1RoutedReportIdentity");
+        Require(independentlyRetained.DatabaseHash==BoardEdaRegistration.DatabaseHash&&
+            context.StageHash==RegisteredRouteStageIdentity(context.ModelHash,independentlyRetained.NetlistHash,independentlyRetained.SdfHash,expectedNativeReportHash),
+            "R1RegisteredTimingProvenance");
+        Limit(input.NetlistJson,envelope.NativeBytes);Limit(mappedJson,envelope.NativeBytes);
+        Require(Ecp5PhysicalTimingWire.HashText(mappedJson,token)==context.ModelHash,"R1MappedArtifactIdentity");
+        var native=Parse(input.NetlistJson,envelope.NativeBytes);
+        var top=native.GetProperty("modules").GetProperty("top");
+        ValidateLocations(top);
+        var mapped=Parse(mappedJson,envelope.NativeBytes).GetProperty("modules").GetProperty("top");
+        IEnumerable<string> Registers(JsonElement module)=>module.GetProperty("cells").EnumerateObject()
+            .Where(cell=>Text(cell.Value,"type")=="TRELLIS_FF").Select(cell=>cell.Name);
+        Require(Registers(top).ToHashSet(StringComparer.Ordinal).SetEquals(Registers(mapped)),"R1RoutedRegisterLineage");
+        string resources=Resources(native,nativeReport,envelope.Cells);
+        string retention=Json(new{schema="chdl.r1.retained-route.v1",mappedSourceHash=context.ModelHash,
+            stageHash=context.StageHash,reportHash=expectedNativeReportHash,
+            registration=registration.Identity,paddingProof="NotEvaluated",deviceActions=0});
+        return PrepareTiming(input,independentlyRetained,retention,resources,token);
+    }
+
+    public static string RegisteredRouteStageIdentity(string mappedHash,string netlistHash,string sdfHash,string reportHash)
+    {
+        foreach (string value in new[]{mappedHash,netlistHash,sdfHash,reportHash}) HashShape(value);
+        return BoardEdaData.Identity(new{schema="chdl.r1.retained-route-stage.v1",mappedHash,netlistHash,sdfHash,reportHash});
+    }
+
+    private static BoardEdaTimingPreparation PrepareTiming(Ecp5TimingInput original,Ecp5TimingExpected originalExpected,
+        string retention,string resources,CancellationToken token)
+    {
+        var envelope=BoardFullTimingWire.ForInput(original.Version);
+        var context=original.Context;
+        string goal=context.GoalHash;
+        int manifestLimit=envelope.CoverageBytes;
+        var obligations=BoardFullRoutedTiming.ReadEndpointObligations(original,originalExpected,token);
+        var rules=Parse(Json(obligations.EnumerateArray().OrderBy(e=>Text(e,"id"),StringComparer.Ordinal).Select(e=>new{
             id=Text(e,"requirementId"),objectId=Text(e,"id"),kind=Text(e,"role"),disposition=Text(e,"role")=="AsyncObservation"||Text(e,"disposition")=="ProvenConstantNotApplicable"?"NotApplicable":"Constrained",
             clockId=Text(e,"role")=="AsyncObservation"?(string?)null:"root",minPs=(string?)null,maxPs=(string?)null,
-            rationaleHash=e.GetProperty("rationaleHash").GetString(),selectorId="s:"+Text(e,"id")})));
-        context=context with{ConstraintsHash=CanonicalJson.Hash(rules)};var input=Input();var expected=Expected();var model=BoardFullRoutedTiming.Build(input,expected,token);var inventory=model.Data.GetProperty("inventory");
+            rationaleHash=e.GetProperty("rationaleHash").GetString(),selectorId="s:"+Text(e,"id")}),manifestLimit),manifestLimit);
+        string rulesHash=CanonicalJson.Hash(rules);
+        Require(context.ConstraintsHash==new string('0',64)||context.ConstraintsHash==rulesHash,"R1TimingChangedGoal");
+        context=context with{ConstraintsHash=rulesHash};
+        var input=original with{Context=context};
+        var expected=originalExpected with{ContextHash=BoardFullTimingWire.ContextIdentity(context,envelope.Input)};
+        var model=BoardFullRoutedTiming.Build(input,expected,token);var inventory=model.Data.GetProperty("inventory");
         var endpoints=inventory.GetProperty("endpoints").EnumerateArray().OrderBy(e=>Text(e,"id"),StringComparer.Ordinal).ToArray();
-        var actualInventory=Parse(Json(new{endpoints=endpoints.Select(e=>new{id=Text(e,"id"),role=Text(e,"role")}),
-            startpoints=inventory.GetProperty("registers").EnumerateArray().Select(r=>Text(r,"output")).Order(StringComparer.Ordinal),
-            clockSinks=inventory.GetProperty("registers").EnumerateArray().Select(r=>Text(r,"clock")).Order(StringComparer.Ordinal),
-            checks=inventory.GetProperty("checks").EnumerateArray().Select(c=>new{signal=Text(c,"signal"),clock=Text(c,"clock"),role=Text(c,"role")}).OrderBy(c=>c.signal,StringComparer.Ordinal),
-            controls=inventory.GetProperty("controls").EnumerateArray().OrderBy(c=>Text(c,"id"),StringComparer.Ordinal),
-            staticData=inventory.GetProperty("staticData").EnumerateArray().OrderBy(c=>Text(c,"id"),StringComparer.Ordinal)}),16_777_216);
-        string manifest=Json(new{schema=BoardFullConstraintCoverage.ManifestVersion,contextHash=expected.ContextHash,inventory=actualInventory,
-            clocks=new[]{new{id="root",port="clk",sourceClockId=(string?)null,periodPs="40000",setupUncertaintyPs="600",holdUncertaintyPs="600",assumptionsHash=assumptions}},
-            assumptions=new[]{new{id="source-clock",hash=assumptions},new{id="observation:uart_tx",hash=observation},new{id="observation:pwm",hash=observation}},
+        var actualInventory=BoardFullConstraintCoverage.Inventory(model);
+        var assumptions=context.Ports.Where(p=>p.Role=="AsyncObservation").OrderBy(p=>p.Name=="uart_tx"?0:1)
+            .Select(p=>new{id="observation:"+p.Name,hash=p.RationaleHash})
+            .Prepend(new{id="source-clock",hash=(string?)context.Clock.AssumptionsHash});
+        string manifest=Json(new{schema=BoardFullConstraintCoverage.ManifestFor(envelope),contextHash=expected.ContextHash,inventory=actualInventory,
+            clocks=new[]{new{id=context.Clock.Id,port=context.Clock.Port,sourceClockId=(string?)null,periodPs=context.Clock.PeriodPs,
+                setupUncertaintyPs=context.Clock.SetupUncertaintyPs,holdUncertaintyPs=context.Clock.HoldUncertaintyPs,assumptionsHash=context.Clock.AssumptionsHash}},
+            assumptions,
             requirements=rules,selectors=endpoints.Select(e=>new{id="s:"+Text(e,"id"),expectedIds=new[]{Text(e,"id")},actualIds=new[]{Text(e,"id")}}),
-            supportedChecks=new[]{"setup","hold","clockUncertainty","observationApplicability","controlSetupHold","staticDataApplicability"},reportedSlack=new{setupPs=(string?)null,holdPs=(string?)null}},16_777_216);
-        var ce=new Ecp5CoverageExpected(Hash(manifest),BoardFullConstraintCoverage.InventoryIdentity(model),CanonicalJson.Hash(rules));
-        var certificate=BoardFullConstraintCoverage.Certify(input,expected,manifest,ce,token);
+            supportedChecks=new[]{"setup","hold","clockUncertainty","observationApplicability","controlSetupHold","staticDataApplicability"},reportedSlack=new{setupPs=(string?)null,holdPs=(string?)null}},manifestLimit);
+        var ce=new Ecp5CoverageExpected(Hash(manifest),CanonicalJson.Hash(actualInventory),rulesHash);
+        var certificate=BoardFullConstraintCoverage.CertifyCore(input,expected,manifest,ce,token,model);
         var dynamicQueries=model.Data.GetProperty("bounds").EnumerateArray().SelectMany(b=>new[]{
             new{endpoint=Text(b,"endpoint"),kind="setup",expectedPathCount=1,expectedSlackPs=(string?)Text(b,"setupSlackPs")},new{endpoint=Text(b,"endpoint"),kind="hold",expectedPathCount=1,expectedSlackPs=(string?)Text(b,"holdSlackPs")}});
         var staticQueries=inventory.GetProperty("staticData").EnumerateArray().SelectMany(p=>new[]{
             new{endpoint=Text(p,"id"),kind="setup",expectedPathCount=0,expectedSlackPs=(string?)null},new{endpoint=Text(p,"id"),kind="hold",expectedPathCount=0,expectedSlackPs=(string?)null}});
-        var queries=Parse(Json(dynamicQueries.Concat(staticQueries).OrderBy(q=>q.endpoint,StringComparer.Ordinal).ThenBy(q=>q.kind,StringComparer.Ordinal)));
+        var queries=Parse(Json(dynamicQueries.Concat(staticQueries).OrderBy(q=>q.endpoint,StringComparer.Ordinal).ThenBy(q=>q.kind,StringComparer.Ordinal),manifestLimit),manifestLimit);
         var annotations=AnnotationInventory(model);string queryHash=CanonicalJson.Hash(queries);
-        var script=new StringBuilder("read_liberty timing/mapped.lib\nread_verilog timing/mapped.v\nlink_design top\nread_sdf timing/mapped.sdf\nread_sdc timing/mapped.sdc\nputs \"COVERAGE [check_setup -verbose]\"\nreport_annotated_delay -cell -net -from_in_ports -to_out_ports -constant_arcs -report_unannotated\nreport_annotated_check -setup -hold -report_unannotated\n");
+        var script=new BoardEdaTextBuffer(new BoardEdaTextBudget(envelope.Large?67_108_864:4_194_304),
+            "read_liberty timing/mapped.lib\nread_verilog timing/mapped.v\nlink_design top\nread_sdf timing/mapped.sdf\nread_sdc timing/mapped.sdc\nputs \"COVERAGE [check_setup -verbose]\"\nreport_annotated_delay -cell -net -from_in_ports -to_out_ports -constant_arcs -report_unannotated\nreport_annotated_check -setup -hold -report_unannotated\n");
         script.Append("puts \"CHDL_CONTEXT ").Append(expected.ContextHash).Append("\"\nputs \"CHDL_MODEL ").Append(model.Identity).Append("\"\nputs \"CHDL_GOAL ").Append(goal).Append("\"\nputs \"CHDL_QUERYSET ").Append(queryHash).Append("\"\n");
         foreach(var query in queries.EnumerateArray())
         {
@@ -82,7 +141,7 @@ public static class BoardEdaTiming
             script.Append("set p [find_timing_paths -to [get_pins {").Append(endpoint).Append("}] -path_delay ").Append(kind=="setup"?"max":"min").Append(" -group_path_count 1]\nputs \"PATHCOUNT ").Append(endpoint).Append(' ').Append(kind).Append(" [llength $p]\"\nif {[llength $p]!=").Append(count).Append("} {error \"endpoint applicability mismatch\"}\n");
             if(count==1)script.Append("puts \"BOUND ").Append(endpoint).Append(' ').Append(kind).Append(" [get_property [lindex $p 0] slack]\"\n");
         }
-        script.Append("puts \"DONE\"\n");Limit(script.ToString(),4_194_304);
+        script.Append("puts \"DONE\"\n");
         var files=model.Data.GetProperty("files").EnumerateArray().ToDictionary(f=>"timing/"+Text(f,"name"),f=>Text(f,"content"),StringComparer.Ordinal);
         files.Add("scripts/timing.tcl",script.ToString());files.Add("timing/model.json",model.Data.GetRawText());files.Add("timing/coverage.json",certificate.Data.GetRawText());files.Add("timing/constraints.json",manifest);
         files.Add("timing/retention.json",retention);files.Add("timing/resources.json",resources);
@@ -90,14 +149,20 @@ public static class BoardEdaTiming
     }
     public static string Verify(BoardEdaTimingPreparation preparation,string stdout,string stderr,string processCode,int? exitCode,bool terminationConfirmed,CancellationToken token=default)
     {
-        Limit(stdout,16_777_216);Limit(stderr,16_777_216);Require(Utf8.GetByteCount(stdout)+Utf8.GetByteCount(stderr)<=16_777_216,"R1TimingLogLimit");
+        token.ThrowIfCancellationRequested();
+        Require(processCode=="ProcessCompleted"&&exitCode==0&&terminationConfirmed,"R1TimingProcess");
+        var envelope=BoardFullTimingWire.ForInput(preparation.Input.Version);
+        int logLimit=envelope.Large?67_108_864:16_777_216;
+        Limit(stdout,logLimit);Limit(stderr,logLimit);Require(Utf8.GetByteCount(stdout)+Utf8.GetByteCount(stderr)<=logLimit,"R1TimingLogLimit");
         BoardFullRoutedTiming.ValidateForInputs(preparation.Model,preparation.Input,preparation.Expected,token);
-        BoardFullConstraintCoverage.ValidateForInputs(preparation.Coverage,preparation.Input,preparation.Expected,preparation.ManifestJson,preparation.CoverageExpected,token);
+        var verifiedCoverage=BoardFullConstraintCoverage.CertifyCore(preparation.Input,preparation.Expected,preparation.ManifestJson,preparation.CoverageExpected,token,preparation.Model);
+        Require(verifiedCoverage.Identity==preparation.Coverage.Identity,"R1TimingCoverageIdentity");
         var expectedPaths=preparation.Queries.EnumerateArray().ToDictionary(q=>(Text(q,"endpoint"),Text(q,"kind")),q=>q.GetProperty("expectedPathCount").GetInt32());
         var expected=preparation.Queries.EnumerateArray().Where(q=>q.GetProperty("expectedPathCount").GetInt32()==1).ToDictionary(q=>(Text(q,"endpoint"),Text(q,"kind")),q=>Number(Text(q,"expectedSlackPs")));
         var values=new Dictionary<(string,string),decimal>();var paths=new Dictionary<(string,string),int>();var markers=new Dictionary<string,string>(StringComparer.Ordinal);
         var annotations=new Dictionary<string,(int Total,int Annotated,int Missing)>(StringComparer.Ordinal);var warnings=new Dictionary<string,string[]>(StringComparer.Ordinal);
-        bool? coverage=null;int done=0,last=-1,doneAt=-1;string[] lines=(stdout+"\n"+stderr).Split('\n');Require(lines.Length<=100_000&&lines.All(l=>l.Length<=2048),"R1TimingLogLimit");
+        bool? coverage=null;int done=0,last=-1,doneAt=-1;string[] lines=(stdout+"\n"+stderr).Split('\n');
+        Require(lines.Length<=(envelope.Large?1_000_000:100_000)&&lines.All(l=>l.Length<=2048),"R1TimingLogLimit");
         for(int i=0;i<lines.Length;i++)
         {
             token.ThrowIfCancellationRequested();string line=lines[i].Trim();if(line.Length==0)continue;
@@ -121,7 +186,7 @@ public static class BoardEdaTiming
             }
             Require(!line.StartsWith("Error",StringComparison.OrdinalIgnoreCase)&&!line.StartsWith("Critical",StringComparison.OrdinalIgnoreCase)&&!line.StartsWith("TclError",StringComparison.OrdinalIgnoreCase),"R1TimingDiagnostic");
         }
-        Require(processCode=="ProcessCompleted"&&exitCode==0&&terminationConfirmed,"R1TimingProcess");Require(done==1&&doneAt>last&&lines.Skip(doneAt+1).All(l=>l.Trim().Length==0),"R1TimingIncomplete");
+        Require(done==1&&doneAt>last&&lines.Skip(doneAt+1).All(l=>l.Trim().Length==0),"R1TimingIncomplete");
         var wanted=new Dictionary<string,string>{{"CHDL_CONTEXT",preparation.ContextIdentity},{"CHDL_MODEL",preparation.Model.Identity},{"CHDL_GOAL",preparation.GoalIdentity},{"CHDL_QUERYSET",CanonicalJson.Hash(preparation.Queries)}};
         Require(markers.Count==wanted.Count&&wanted.All(p=>markers.GetValueOrDefault(p.Key)==p.Value),"R1TimingForeignContext");
         foreach(string name in AnnotationNames)Require(annotations.TryGetValue(name,out var a)&&a.Total==preparation.Annotations.GetProperty(name).GetInt32()&&a.Annotated==a.Total&&a.Missing==0,"R1TimingIncompleteAnnotation");
@@ -129,11 +194,11 @@ public static class BoardEdaTiming
         var na=preparation.Model.Data.GetProperty("inventory").GetProperty("endpoints").EnumerateArray().Where(e=>Text(e,"role")=="AsyncObservation").Select(e=>Text(e,"id")).Order(StringComparer.Ordinal).ToArray();
         bool declaredNa=coverage==false&&warnings.Count==2&&new[]{"missing-output-delay","unconstrained-endpoint"}.All(k=>warnings.TryGetValue(k,out var list)&&list.SequenceEqual(na));
         Require(declaredNa||coverage==true&&warnings.Count==0,"R1TimingUnclassifiedCoverage");bool pass=values.Values.All(v=>v>=0)&&expected.Values.All(v=>v>=0);
-        return Json(new{schema="chdl.r1.timing-verification.v1",code=pass?"R1TimingPassed":"R1TimingFailed",context=preparation.ContextIdentity,goal=preparation.GoalIdentity,model=preparation.Model.Identity,
+        return Json(new{schema=envelope.Large?"chdl.r1.timing-verification.v2":"chdl.r1.timing-verification.v1",code=pass?"R1TimingPassed":"R1TimingFailed",context=preparation.ContextIdentity,goal=preparation.GoalIdentity,model=preparation.Model.Identity,
             coverage=preparation.Coverage.Data,stdoutHash=Hash(stdout),stderrHash=Hash(stderr),queryCount=expectedPaths.Count,dynamicBoundCount=expected.Count,provenStaticPathQueries=expectedPaths.Count-expected.Count,completeAnnotations=true,completeQueries=true,
             setupMinimumPs=values.Where(p=>p.Key.Item2=="setup").Min(p=>p.Value).ToString(CultureInfo.InvariantCulture),holdMinimumPs=values.Where(p=>p.Key.Item2=="hold").Min(p=>p.Value).ToString(CultureInfo.InvariantCulture),
             bounds=values.OrderBy(p=>p.Key.Item1,StringComparer.Ordinal).ThenBy(p=>p.Key.Item2,StringComparer.Ordinal).Select(p=>new{endpoint=p.Key.Item1,kind=p.Key.Item2,actualPs=p.Value.ToString(CultureInfo.InvariantCulture),expectedPs=expected[p.Key].ToString(CultureInfo.InvariantCulture)}),
-            physicalClockCalibration="NotEvaluated",physicalOperatingMargin="NotEvaluated",deviceActions=0});
+            physicalClockCalibration="NotEvaluated",physicalOperatingMargin="NotEvaluated",deviceActions=0},envelope.CoverageBytes);
     }
     private static decimal Number(string s){Require(s.Length<=64&&decimal.TryParse(s,NumberStyles.AllowDecimalPoint|NumberStyles.AllowLeadingSign|NumberStyles.AllowExponent,CultureInfo.InvariantCulture,out decimal n)&&Math.Abs(n)<=1_000_000_000_000_000m,"R1TimingNumber");return decimal.Parse(s,NumberStyles.Float,CultureInfo.InvariantCulture);}
     private static string Text(JsonElement e,string name)=>e.GetProperty(name).GetString()??throw Error("R1TimingText");
@@ -148,12 +213,12 @@ public static class BoardEdaTiming
         foreach(var (name,site,bel) in new[]{("clk","P3","X0/Y68/PIOC"),("uart_tx","J17","X90/Y20/PIOC"),("pwm","L2","X0/Y62/PIOD")})
         {string bit=top.GetProperty("ports").GetProperty(name).GetProperty("bits")[0].GetRawText();var ios=top.GetProperty("cells").EnumerateObject().Where(c=>Text(c.Value,"type")=="TRELLIS_IO"&&c.Value.GetProperty("connections").GetProperty("B")[0].GetRawText()==bit).ToArray();Require(ios.Length==1&&Text(ios[0].Value.GetProperty("attributes"),"LOC")==site&&Text(ios[0].Value.GetProperty("attributes"),"IO_TYPE")=="LVCMOS33"&&Text(ios[0].Value.GetProperty("attributes"),"NEXTPNR_BEL")==bel,"R1PinBinding");}
     }
-    private static string Resources(JsonElement native,string report)
+    private static string Resources(JsonElement native,string report,int maximumCells)
     {
         using var doc=JsonDocument.Parse(report,new(){MaxDepth=32});var util=doc.RootElement.GetProperty("utilization");var cells=native.GetProperty("modules").GetProperty("top").GetProperty("cells").EnumerateObject().ToArray();
         foreach(var row in util.EnumerateObject())
         {int used=row.Value.GetProperty("used").GetInt32(),available=row.Value.GetProperty("available").GetInt32();Require(used>=0&&available>=0&&used<=available,"R1RoutedResourceRange");int actual=cells.Count(c=>Text(c.Value,"type")==row.Name);Require(actual==used,"R1RoutedResourceMismatch");if(!new[]{"TRELLIS_FF","TRELLIS_COMB","TRELLIS_IO","DCCA","GND","VCC"}.Contains(row.Name))Require(used==0,"R1RoutedUnknownResource");}
-        Require(cells.Length<=4096&&cells.All(c=>new[]{"TRELLIS_FF","TRELLIS_COMB","TRELLIS_IO","DCCA","GND","VCC"}.Contains(Text(c.Value,"type"))),"R1RoutedResourceLimit");
+        Require(cells.Length<=maximumCells&&cells.All(c=>new[]{"TRELLIS_FF","TRELLIS_COMB","TRELLIS_IO","DCCA","GND","VCC"}.Contains(Text(c.Value,"type"))),"R1RoutedResourceLimit");
         var counts=cells.GroupBy(c=>Text(c.Value,"type"),StringComparer.Ordinal).ToDictionary(g=>g.Key,g=>g.Count(),StringComparer.Ordinal);
         return Json(new{schema="chdl.r1.routed-resources.v1",stage="PackedRoutedImplementation",units="ActualPrimitiveCells",counts,
             packedSlices=cells.Where(c=>Text(c.Value,"type") is "TRELLIS_FF" or "TRELLIS_COMB").Select(c=>Text(c.Value.GetProperty("attributes"),"NEXTPNR_BEL")).Select(b=>b[..b.LastIndexOf('.')]).Distinct().Count(),

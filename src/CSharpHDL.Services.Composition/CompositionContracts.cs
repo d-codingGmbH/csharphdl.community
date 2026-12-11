@@ -19,6 +19,7 @@ public sealed class CompositionProjectOptions
     public required string ScenarioCatalogPath { get; init; }
     public required string WorkspaceStatePath { get; init; }
     public string SelectionKind { get; init; } = "composition";
+    internal bool Sustained => SelectionKind == "sustained-composition";
 }
 
 internal sealed record CompositionWorkspaceState(string OwnerId, string Generation, bool Dirty);
@@ -35,6 +36,10 @@ internal sealed record CompositionPosition(int FrameOrdinal, int SampleOrdinal, 
 
 internal static class CompositionData
 {
+    internal const int SustainedModelBytes = 33_554_432;
+    internal const int SustainedStorage = 8192;
+    internal const int SustainedHistoryFrames = 32768;
+    internal const int SustainedScenarioBytes = 4_194_304;
     internal static readonly UTF8Encoding Utf8 = new(false, true);
     internal static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     internal static void Need(bool value, string code, string message, TraceOperationResult outcome = TraceOperationResult.InvalidRequest)
@@ -77,7 +82,25 @@ internal static class CompositionData
         Need(at == expected && file.Length == expected && new FileInfo(path).Length == expected, "SourceChanged", "Input changed during bounded read.", TraceOperationResult.Stale);
         return bytes.AsSpan(0, at).ToArray();
     }
-    internal static string FileHash(string path, int maximum = 67108864) => Hash(Read(path, maximum));
+    internal static string FileHash(string path, int maximum = 67108864)
+    {
+        TraceFileBoundary.RejectLinks(path);
+        using var file = File.OpenRead(path);
+        long expected = file.Length;
+        Need(expected is > 0 && expected <= maximum, "InputLimit", "Trusted input exceeds its finite bound.", TraceOperationResult.ResourceLimit);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> buffer = stackalloc byte[8192];
+        long bytes = 0;
+        int count;
+        while ((count = file.Read(buffer)) != 0)
+        {
+            bytes += count;
+            Need(bytes <= expected, "SourceChanged", "Input changed during bounded read.", TraceOperationResult.Stale);
+            hash.AppendData(buffer[..count]);
+        }
+        Need(bytes == expected && file.Length == expected && new FileInfo(path).Length == expected, "SourceChanged", "Input changed during bounded read.", TraceOperationResult.Stale);
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
     internal static string Relative(string value) => IrIdentity.RelativePath(value);
     internal static string WorkspacePath(string root, string relative)
     {
@@ -93,8 +116,8 @@ internal static class CompositionData
             "WorkspaceState", "A positive generation and typed dirty state are required.");
         return new(Text(value, "ownerId"), generation, value.GetProperty("dirty").GetBoolean());
     }
-    internal static RuntimeLimits RuntimeLimits()
-        => new(maxCanonicalChars: 2097152, maxEvents: 8192, maxTimestamps: 4096, maxObservations: 16384,
+    internal static RuntimeLimits RuntimeLimits(bool sustained = false)
+        => new(maxCanonicalChars: sustained ? SustainedModelBytes : 2097152, maxEvents: 8192, maxTimestamps: 4096, maxObservations: 16384,
             maxObservationBits: 268435456, maxWork: 1000000000, deltaBudget: 32);
     internal static ServiceContractException Map(Exception error) => error switch
     {

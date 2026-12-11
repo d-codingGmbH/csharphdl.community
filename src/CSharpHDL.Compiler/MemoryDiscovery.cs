@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSharpHDL.Model;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -25,7 +26,7 @@ namespace CSharpHDL.Compiler
             private readonly List<MemoryWritePort> writePorts = new List<MemoryWritePort>();
             private readonly List<MemoryImage> images = new List<MemoryImage>();
             private readonly List<MemoryFifoContract> fifos = new List<MemoryFifoContract>();
-            private long memoryBits, memoryWords, imageBits, imageWords;
+            private long memoryBits, memoryWords, imageBits, imageWords, unpackedImageBits, unpackedImageWords;
             private int maximumWordWidth;
 
             private ITypeSymbol CloseM16(ITypeSymbol type, IReadOnlyDictionary<ITypeParameterSymbol, ITypeSymbol> parameters, int depth = 0)
@@ -107,7 +108,9 @@ namespace CSharpHDL.Compiler
                     api.Attribute(field, "InitialAttribute") != null || api.Attribute(field, "InitialZeroAttribute") != null ||
                     api.Attribute(field, "RepeatAttribute") != null || api.Attribute(field, "SelectAttribute") != null || api.Attribute(field, "ConnectAttribute") != null)
                 { Error("UnsupportedMemoryPattern", "Memory handles admit only MemoryPorts and optional MemoryImage metadata.", site, key); return true; }
-                if (memoryPending.Count >= 16) { Error("ResourceLimit", "Memory declaration count exceeds 16.", site, key); return true; }
+                int maximum = options.IsM17 ? MemoryLimits.MaximumNativeMemories : MemoryLimits.MaximumLegacyMemories;
+                if (memoryPending.Count >= maximum)
+                { Error("ResourceLimit", FormattableString.Invariant($"Memory declaration count exceeds {maximum}."), site, key); return true; }
                 TrackAttribute(ports, key); TrackAttribute(image, key);
                 Reserve(Source(site, key)); memoryPending.Add(new MemoryPending { Scope = scope, Field = field, Site = site, Key = key });
                 return true;
@@ -121,6 +124,7 @@ namespace CSharpHDL.Compiler
             }
             private void CompleteMemories()
             {
+                var ceiling = options.IsM17 ? MemoryLimits.LargeNativeAggregate : MemoryLimits.Expanded;
                 foreach (var item in memoryPending)
                 {
                     token.ThrowIfCancellationRequested(); activeScope = item.Scope;
@@ -135,9 +139,9 @@ namespace CSharpHDL.Compiler
                     }
                     var words = memoryWords + depth.Depth;
                     var bits = memoryBits + (long)depth.Depth * shape.PackedType.Width;
-                    if (words > MemoryLimits.MaximumWordSlots || bits > MemoryLimits.MaximumBits)
+                    if (words > ceiling.MaxWordSlots || bits > ceiling.MaxMemoryBits)
                     {
-                        Error("ResourceLimit", FormattableString.Invariant($"Memory capacity would reach {words} words and {bits} bits. Limits are {MemoryLimits.MaximumWordSlots} words and {MemoryLimits.MaximumBits} bits."), item.Site, item.Key);
+                        Error("ResourceLimit", FormattableString.Invariant($"Memory capacity would reach {words} words and {bits} bits. Limits are {ceiling.MaxWordSlots} words and {ceiling.MaxMemoryBits} bits."), item.Site, item.Key);
                         continue;
                     }
                     maximumWordWidth = Math.Max(maximumWordWidth, shape.PackedType.Width);
@@ -215,7 +219,7 @@ namespace CSharpHDL.Compiler
                 if (attribute.ConstructorArguments.Length != 1 || attribute.ConstructorArguments[0].Kind != TypedConstantKind.Array || attribute.ConstructorArguments[0].IsNull)
                 { Error("InvalidMemoryImage", "MemoryImage requires a complete source-constant word list.", syntax, item.Key); return; }
                 var words = attribute.ConstructorArguments[0].Values;
-                if (words.Length != depth.Depth || syntax?.ArgumentList == null)
+                if (syntax?.ArgumentList == null)
                 { Error("InvalidMemoryImage", "MemoryImage has exactly depth source-constant words, without fill or truncation.", syntax, item.Key); return; }
                 var sourceArguments = syntax.ArgumentList.Arguments;
                 int argumentCount = sourceArguments.Count;
@@ -226,9 +230,20 @@ namespace CSharpHDL.Compiler
                 { argumentCount = inferred.Initializer.Expressions.Count; argumentSequence = inferred.Initializer.Expressions; }
                 if (argumentCount != words.Length)
                 { Error("InvalidMemoryImage", "MemoryImage has exactly depth source-constant words, without fill or truncation.", syntax, item.Key); return; }
-                if (imageWords + words.Length > MemoryLimits.MaximumImageWords || imageBits + (long)words.Length * width > MemoryLimits.MaximumBits)
+                if (options.IsM17 && words.Length > 0 && words[0].Value is string first && first.StartsWith(MemoryImagePage.Prefix, StringComparison.Ordinal))
+                {
+                    ReadImagePages(item, depth.Depth, width, memoryId, key, id, syntax, words.Select(w => w.Value as string), argumentSequence);
+                    return;
+                }
+                if (words.Length != depth.Depth)
+                { Error("InvalidMemoryImage", "MemoryImage has exactly depth source-constant words, without fill or truncation.", syntax, item.Key); return; }
+                long bits = (long)words.Length * width;
+                var ceiling = options.IsM17 ? MemoryLimits.LargeNativeAggregate : MemoryLimits.Expanded;
+                if (unpackedImageWords + words.Length > MemoryLimits.MaximumImageWords || unpackedImageBits + bits > MemoryLimits.MaximumBits ||
+                    imageWords + words.Length > ceiling.MaxImageWords || imageBits + bits > ceiling.MaxImageBits)
                 { Error("ResourceLimit", "Image word/bit totals exceed their finite caps.", syntax, item.Key); return; }
-                imageWords += words.Length; imageBits += (long)words.Length * width;
+                unpackedImageWords += words.Length; unpackedImageBits += bits;
+                imageWords += words.Length; imageBits += bits;
                 ReserveCopy(Source(syntax, item.Key), 4L * words.Length);
                 var arguments = argumentSequence.ToArray();
                 var text = new List<string>(); var uses = new List<IrSource>(); var bindings = new HashSet<string>(StringComparer.Ordinal);
@@ -267,6 +282,33 @@ namespace CSharpHDL.Compiler
                 images.Add(new MemoryImage(item.Scope.Path, key, Source(syntax, item.Key), memoryId, MemoryImagePolicy.ExplicitWords, text, uses,
                     bindings.OrderBy(x => x, StringComparer.Ordinal), StructuredIdentity.Origin(id, key)));
             }
+            private void ReadImagePages(MemoryPending item, int depth, int width, string memoryId, string key, string id,
+                AttributeSyntax syntax, IEnumerable<string> values, IEnumerable<ExpressionSyntax> arguments)
+            {
+                var ceiling = MemoryLimits.LargeNativeAggregate;
+                if (imageWords + depth > ceiling.MaxImageWords || imageBits + (long)depth * width > ceiling.MaxImageBits)
+                { Error("ResourceLimit", "Image word/bit totals exceed their finite caps.", syntax, item.Key); return; }
+                var pages = new List<MemoryImagePage>();
+                int words = 0;
+                foreach (var entry in arguments.Zip(values, (argument, value) => (Argument: argument, Value: value)))
+                {
+                    token.ThrowIfCancellationRequested();
+                    var source = Source(entry.Argument, item.Key);
+                    if (!(entry.Argument is LiteralExpressionSyntax literal) || !literal.IsKind(SyntaxKind.StringLiteralExpression))
+                    { Error("InvalidMemoryImage", "Each packed image page must be an original source string literal.", entry.Argument, item.Key); return; }
+                    var page = MemoryImagePage.Parse(entry.Value, source);
+                    if (page.Width != width || page.Count != Math.Min(MemoryImagePage.WordsPerPage, depth - words))
+                    { Error("InvalidMemoryImage", "Packed pages must exactly cover the declared image in address order.", entry.Argument, item.Key); return; }
+                    ReserveCopy(source, 1);
+                    options.ProductionBudget.Text(source, page.Text);
+                    pages.Add(page); words += page.Count;
+                }
+                if (words != depth)
+                { Error("InvalidMemoryImage", "Packed pages must exactly cover the declared depth.", syntax, item.Key); return; }
+                imageWords += words; imageBits += (long)words * width;
+                images.Add(MemoryImage.FromPages(item.Scope.Path, key, Source(syntax, item.Key), memoryId, pages,
+                    StructuredIdentity.Origin(id, key), id, new NativeLimits(), token));
+            }
             private void AddConstantClosure(string declaration, HashSet<string> result)
             {
                 var work = new Stack<string>(); work.Push(declaration);
@@ -283,7 +325,12 @@ namespace CSharpHDL.Compiler
                 bool expanded = maximumWordWidth > legacy.MaxWordWidth || memoryWords > legacy.MaxWordSlots || memoryBits > legacy.MaxMemoryBits ||
                     imageWords > legacy.MaxImageWords || imageBits > legacy.MaxImageBits ||
                     depths.Any(d => d.Depth > legacy.MaxMemoryDepth) || fifos.Any(f => f.Capacity > legacy.MaxFifoDepth);
-                return options.IsM17 ? new MemoryModelMetadata(memories, readPorts, writePorts, images, fifos, depths, expanded ? MemoryLimits.ExpandedForNativeComposition : null, new NativeLimits(), token)
+                bool large = memoryWords > MemoryLimits.MaximumWordSlots || memoryBits > MemoryLimits.MaximumBits ||
+                    imageWords > MemoryLimits.MaximumImageWords || imageBits > MemoryLimits.MaximumBits || images.Any(i => i.Pages.Count != 0);
+                var native = large ? MemoryLimits.LargeNativeAggregate : expanded ? MemoryLimits.ExpandedForNativeComposition : null;
+                if (options.IsM17 && (memories.Count > legacy.MaxMemories || readPorts.Count + writePorts.Count > legacy.MaxPorts))
+                    native = (native ?? MemoryLimits.ExpandedForNativeComposition).WithExpandedNativeCatalog();
+                return options.IsM17 ? new MemoryModelMetadata(memories, readPorts, writePorts, images, fifos, depths, native, new NativeLimits(), token)
                     : new MemoryModelMetadata(memories, readPorts, writePorts, images, fifos, depths, expanded ? MemoryLimits.Expanded : legacy);
             }
         }

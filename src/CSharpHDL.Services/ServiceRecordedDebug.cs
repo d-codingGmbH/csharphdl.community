@@ -23,9 +23,10 @@ public sealed class ServiceRecordedDebug
         lifetimeSeconds = sessionLifetimeSeconds; lifetime = TimeSpan.FromSeconds(sessionLifetimeSeconds);
         this.index = index; this.clock = clock ?? TimeProvider.System;
         traceResource = index.CreateResource();
-        string profile = lifetimeSeconds == 1800 ? "m24-recorded-v1" : "m24-recorded-v1-ttl-" + lifetimeSeconds;
+        string baseProfile = index.Header.IsWide ? "wide-recorded-v1" : "m24-recorded-v1";
+        string profile = lifetimeSeconds == 1800 ? baseProfile : baseProfile + "-ttl-" + lifetimeSeconds;
         string geometry = CanonicalJson.Hash(JsonSerializer.SerializeToElement(new
-            { profile = "m24-recorded-v1", indexIdentity = index.IndexIdentity, traceContextId = index.Context.ContextId, parentGeometry = index.Context.Identity.GeometryHash }));
+            { profile = baseProfile, indexIdentity = index.IndexIdentity, traceContextId = index.Context.ContextId, parentGeometry = index.Context.Identity.GeometryHash }));
         if (lifetimeSeconds != 1800) geometry = CanonicalJson.Hash(JsonSerializer.SerializeToElement(new
             { profile, defaultGeometry = geometry, sessionLifetimeSeconds = lifetimeSeconds }));
         var identity = index.Context.Identity with
@@ -121,10 +122,28 @@ public sealed class ServiceRecordedDebug
                 "RecordedCoordinate", "Inspection signals must belong to the selected concrete instance and exact clock.");
         }
         string time = Text(sample, "time"), phase = Text(sample, "phase"); int delta = sample.GetProperty("delta").GetInt32();
-        var window = index.Query(new(time, time, ids, Context.Limits.MaxRecords, InstanceId: instance, ClockDomainId: domain, Phase: phase), token);
+        int? bitOffset = parameters.TryGetProperty("bitOffset", out var offset) ? offset.GetInt32() : null;
+        int? bitCount = parameters.TryGetProperty("bitCount", out var count) ? count.GetInt32() : null;
+        var window = index.Query(new(time, time, ids, Context.Limits.MaxRecords, InstanceId: instance, ClockDomainId: domain,
+            Phase: phase, BitOffset: bitOffset, BitCount: bitCount), token);
         Need(window.SelectionComplete && !window.HasMore && window.Cursor == null, "IncompleteRecordedPhase", "Complete phase inspection exceeds its bounded profile.", TraceOperationResult.ResourceLimit);
-        var values = window.Records.Where(r => r.Sample.GetProperty("delta").GetInt32() == delta)
-            .GroupBy(r => Text(r.Sample, "signalId"), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
+        var groups = window.Records.Where(r => r.Sample.GetProperty("delta").GetInt32() == delta)
+            .GroupBy(r => Text(r.Sample, "signalId"), StringComparer.Ordinal);
+        var values = new Dictionary<string, ServiceTraceRecord>(StringComparer.Ordinal);
+        foreach (var group in groups)
+        {
+            if (!index.Header.IsWide) values.Add(group.Key, group.Last());
+            else if (group.Key == Text(sample, "signalId"))
+            {
+                var exact = group.SingleOrDefault(r => Text(r.Sample, "ordinal") == Text(sample, "ordinal"));
+                if (exact != null) values.Add(group.Key, exact);
+            }
+            else
+            {
+                Need(group.Count() == 1, "AmbiguousRecordedPhase", "Peer signal has multiple values at this exact recorded coordinate.", TraceOperationResult.Incomplete);
+                values.Add(group.Key, group.First());
+            }
+        }
         string[] missing = ids.Where(signalId => !values.ContainsKey(signalId)).ToArray(); token.ThrowIfCancellationRequested();
         return new(new { sessionId = id, position = sample, values = ids.Where(values.ContainsKey).Select(signalId => values[signalId]).ToArray(), missingSignalIds = missing,
             recorded = true, executionOccurred = false, sourceMode = "historical" }, missing.Length == 0 ? TraceOperationResult.Succeeded : TraceOperationResult.NotCaptured);

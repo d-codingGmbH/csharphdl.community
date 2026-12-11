@@ -35,7 +35,8 @@ internal static class VhdlMemory
             {
                 int width = model.Metadata.Types.Single(t => t.Id == memory.WordTypeId).Type.Width;
                 var image = metadata.Images.Single(i => i.Id == memory.ImageId);
-                result = checked(result + 4096L + (long)memory.Depth * width + image.ImageWords.Count * (width + 256L));
+                result = checked(result + 4096L + (long)memory.Depth * width + (long)image.ImageWords.Count * width +
+                    256L * (image.Pages.Count == 0 ? image.ImageWords.Count : image.Pages.Count));
             }
             return result;
         }
@@ -51,7 +52,9 @@ internal static class VhdlMemory
         foreach (var plan in input.Plan.Memories.Values.OrderBy(m => m.Original.Id, StringComparer.Ordinal))
         {
             append("type " + plan.Name + "_words is array(0 to " + N(plan.Original.Depth - 1) + ") of " + VhdlExpressions.TypeText(plan.WordType) + ";\n", plan.Original, "MemoryArrayType");
-            if (plan.Image.Policy == MemoryImagePolicy.ProfileDefaultX)
+            if (plan.Image.Pages.Count != 0)
+                PagedImage(plan, append);
+            else if (plan.Image.Policy == MemoryImagePolicy.ProfileDefaultX)
                 append("signal " + plan.Name + ": " + plan.Name + "_words := (others => (others => 'X'));\n", plan.Image, "MemoryDefaultUnknown");
             else
             {
@@ -61,6 +64,29 @@ internal static class VhdlMemory
                 append(");\n", plan.Image, "MemoryImageEnd");
             }
         }
+    }
+    private static void PagedImage(VhdlMemoryPlan plan, Action<string, IrElement, string> append)
+    {
+        string width = N(plan.WordType.Width);
+        string array = plan.Name + "_words";
+        string create = plan.Name + "_image";
+        append("function " + create + " return " + array + " is\n" +
+            "  variable result: " + array + ";\n" +
+            "  procedure put(first: natural; states: std_ulogic_vector) is\n" +
+            "  begin\n" +
+            "    for word in 0 to states'length / " + width + " - 1 loop\n" +
+            "      result(first + word) := states(states'left + word * " + width + " to states'left + (word + 1) * " + width + " - 1);\n" +
+            "    end loop;\n" +
+            "  end procedure;\n" +
+            "begin\n", plan.Image, "MemoryImageStart");
+        int offset = 0;
+        foreach (var page in plan.Image.Pages)
+        {
+            append("  put(" + N(offset) + ", \"" + page.ReadStates() + "\");\n", plan.Image, "MemoryImagePage");
+            offset += page.Count;
+        }
+        append("  return result;\nend function;\nsignal " + plan.Name + ": " + array + " := " + create + ";\n",
+            plan.Image, "MemoryImageEnd");
     }
     private static void Guards(VerifiedVhdlModel input, Action<string, IrElement, string> emit)
     {

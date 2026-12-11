@@ -11,7 +11,7 @@ public sealed partial class RuntimeStorage
         var original = Volatile.Read(ref bank); int first = capture.Count;
         try
         {
-            var changed = SettleRound(processes, work, token, new(time, delta, phase, capture.Count));
+            var changed = SettleRound(processes, work, token, new(time, delta, phase, capture.NextOrdinal));
             return (changed, capture.Record(this, time, delta, phase, work, token));
         }
         catch
@@ -39,7 +39,7 @@ public sealed partial class RuntimeStorage
             work.Charge((long)processes.Count + catalog.ItemCount, token);
             var wave = EvaluateProcesses(drivers, work, token, RollbackBits, evaluation);
             var resolved = new Dictionary<string, RuntimeValue>(StringComparer.Ordinal);
-            long proposalBits = wave.BoundarySamples.Values.Sum(sample => sample.StoredBits);
+            long proposalBits = RuntimeBoundarySample.Measure(wave.BoundarySamples.Values).Bits;
             foreach (var proposal in wave.Values)
             { work.Charge(1, token); resolved.Add(proposal.Key, proposal.Value); proposalBits += proposal.Value.Type.Width; }
             foreach (var driver in catalog.Drivers)
@@ -56,7 +56,7 @@ public sealed partial class RuntimeStorage
                     throw new RuntimeException(RuntimeFailure.ResourceLimit, "Prepared M31 driver/net proposals exceed the stored-bit budget.");
                 try
                 {
-                    var value = RuntimeValues.ResolveM31(storage.Type, net.DriverIds.Select(id => wave.Values[id]).ToArray(), Model.Limits, token);
+                    var value = RuntimeValues.ResolveM31Model(storage.Type, net.DriverIds.Select(id => wave.Values[id]).ToArray(), Model, token);
                     resolved.Add(net.StorageId, value); proposalBits += value.Type.Width;
                 }
                 catch (RuntimeException error)

@@ -167,7 +167,13 @@ async function main() {
       if (ids.length >= 32) ids.pop();
       ids.push(selected.signalId);
     }
-    session = await call('m26.live.state', { sessionId: session.sessionId, expectedVersion: session.version, projection: 'native-state', signalIds: ids });
+    const projection = { sessionId: session.sessionId, expectedVersion: session.version, projection: 'native-state', signalIds: ids };
+    if (sustained && description.limits.previewBits &&
+        ids.reduce((bits, id) => bits + knownSignal(id).type.width, 0) > description.limits.previewBits) {
+      const width = description.limits.previewSignalBits;
+      projection.slices = ids.filter(id => knownSignal(id).type.width > width).map(signalId => ({ signalId, bitOffset: 0, width }));
+    }
+    session = await call('m26.live.state', projection);
     need(session.snapshot && session.version === frame?.version, 'StalePosition'); return session.snapshot;
   }
   function parseLocal(value) {
@@ -211,6 +217,10 @@ async function main() {
     }
   }
   function chosenSignal() { return session.snapshot.signals.find(s => s.signalId === selected?.signalId) || session.snapshot.signals[0]; }
+  function displayValue(signal) {
+    const value = signal.value;
+    return value.fullWidth === undefined ? value.bits : '[' + (value.bitOffset + value.width - 1) + ':' + value.bitOffset + '] ' + value.bits;
+  }
   async function atStop(request, reason, evidence = null) {
     stopEvidence = evidence; state = 'stopped'; frame = { id: ++nextHandle, version: session.version }; scope = { id: ++nextHandle, version: session.version };
     const hits = evidence?.hitBreakpointIds || [], matched = [...breakpoints.values()].filter(b => hits.includes(b.backendId));
@@ -249,11 +259,20 @@ async function main() {
   function validateCondition(value) {
     closed(value, ['all']); need(Array.isArray(value.all) && value.all.length >= 1 && value.all.length <= 16, 'ConditionLimit');
     for (const term of value.all) {
-      closed(term, ['signalId', 'instanceId', 'type', 'predicate', 'value', 'enumTypeId', 'enumMember']); closed(term.type, ['width', 'signed', 'domain']);
+      closed(term, ['signalId', 'instanceId', 'type', 'predicate', 'value', 'enumTypeId', 'enumMember'], sustained ? ['slice'] : []);
+      closed(term.type, ['width', 'signed', 'domain']);
       const signal = knownSignal(term.signalId);
       need(signal && signal.instanceId === term.instanceId && same(signal.type, term.type), 'ConditionType');
+      let width = signal.type.width;
+      if (term.slice !== undefined) {
+        closed(term.slice, ['bitOffset', 'width']);
+        const { bitOffset, width: sliceWidth } = term.slice;
+        need(Number.isSafeInteger(bitOffset) && Number.isSafeInteger(sliceWidth) && bitOffset >= 0 &&
+          sliceWidth > 0 && bitOffset <= width - sliceWidth, 'ConditionSlice');
+        width = sliceWidth;
+      }
       need(['eq', 'notEq', 'changed', 'isUnknown', 'enumEq'].includes(term.predicate), 'ConditionPredicate');
-      if (term.predicate === 'eq' || term.predicate === 'notEq') need(typeof term.value === 'string' && /^[01XZ]+$/.test(term.value) && term.value.length === signal.type.width && term.enumTypeId === null && term.enumMember === null, 'ConditionValue');
+      if (term.predicate === 'eq' || term.predicate === 'notEq') need(typeof term.value === 'string' && /^[01XZ]+$/.test(term.value) && term.value.length === width && term.enumTypeId === null && term.enumMember === null, 'ConditionValue');
       else if (term.predicate === 'enumEq') throw new Failure('EnumMetadataUnavailable', 'Unsupported');
       else need(term.value === null && term.enumTypeId === null && term.enumMember === null, 'ConditionValue');
     }
@@ -329,7 +348,7 @@ async function main() {
     if (request.command === 'chdlBuild') {
       closed(a, ['operation', 'parameters']);
       need(backend && contextId && !closing && object(a.parameters) &&
-        ['m26.build.plan', 'm26.build.start', 'm26.build.status', 'm26.build.cancel', 'm26.build.artifacts', 'm26.build.release'].includes(a.operation), 'UnsupportedBuildOperation');
+        ['m26.build.plan', 'm26.build.capacity', 'm26.build.start', 'm26.build.status', 'm26.build.cancel', 'm26.build.artifacts', 'm26.build.release'].includes(a.operation), 'UnsupportedBuildOperation');
       try {
         const build = await call(a.operation, a.parameters);
         await response(request, { chdl: { contextId, runManifestId: registration.runManifestId, build } });
@@ -389,13 +408,13 @@ async function main() {
       await response(request, { chdl: chdl({ page }) }); return;
     }
     if (sustained && request.command === 'chdlHistory') {
-      closed(a, ['fromOrdinal', 'take', 'signalIds']);
+      closed(a, ['fromOrdinal', 'take', 'signalIds'], ['slices']);
       const page = await call('m26.live.history', { sessionId: session.sessionId, expectedVersion: session.version, ...a });
       await response(request, { chdl: chdl({ page }) }); return;
     }
     if (sustained && request.command === 'chdlReadSignals') {
-      closed(a, ['signalIds']);
-      const projection = await call('m26.live.state', { sessionId: session.sessionId, expectedVersion: session.version, projection: 'native-state', signalIds: a.signalIds });
+      closed(a, ['signalIds'], ['slices']);
+      const projection = await call('m26.live.state', { sessionId: session.sessionId, expectedVersion: session.version, projection: 'native-state', ...a });
       await response(request, { chdl: chdl({ projection }) }); return;
     }
     if (request.command === 'chdlInspect') {
@@ -424,13 +443,29 @@ async function main() {
       closed(a, ['variablesReference'], ['filter', 'start', 'count', 'format']); need(a.variablesReference === scope.id && scope.version === session.version && (a.filter === undefined || a.filter === 'named') &&
         (a.start === undefined || Number.isSafeInteger(a.start) && a.start >= 0) && (a.count === undefined || Number.isSafeInteger(a.count) && a.count >= 0 && a.count <= 32), 'StaleVariables'); await current();
       const all = session.snapshot.signals, begin = a.start || 0, end = a.count ? begin + a.count : all.length;
-      await response(request, { variables: all.slice(begin, end).map(signal => ({ name: signal.label, value: signal.value.bits, type: signal.type.domain + '/' + signal.type.width + (signal.type.signed ? '/signed' : '/unsigned'),
+      await response(request, { variables: all.slice(begin, end).map(signal => ({ name: signal.label, value: displayValue(signal), type: signal.type.domain + '/' + signal.type.width + (signal.type.signed ? '/signed' : '/unsigned'),
         evaluateName: signal.signalId, variablesReference: 0, presentationHint: { attributes: ['readOnly'] }, chdl: { signal, time: session.snapshot.time, phase: session.snapshot.phase, absoluteDelta: session.snapshot.absoluteDelta, version: session.version } })), chdl: chdl() }); return;
     }
     if (request.command === 'evaluate') {
       closed(a, ['expression'], ['frameId', 'context', 'format']); need(text(a.expression) && (a.frameId === undefined || a.frameId === frame.id && frame.version === session.version), 'StaleFrame');
-      need(description.signals.some(s => s.label === a.expression || s.signalId === a.expression), 'ReadOnlySignalExpression'); await current(); const signal = session.snapshot.signals.find(s => s.label === a.expression || s.signalId === a.expression);
-      await response(request, { result: signal.value.bits, type: signal.type.domain + '/' + signal.type.width + (signal.type.signed ? '/signed' : '/unsigned'), variablesReference: 0, presentationHint: { attributes: ['readOnly'] }, chdl: chdl({ signal }) }); return;
+      const byName = (s, name) => s.label === name || s.signalId === name;
+      const regular = description.signals.find(s => byName(s, a.expression));
+      let signal;
+      if (regular) {
+        await current();
+        signal = session.snapshot.signals.find(s => s.signalId === regular.signalId);
+      } else {
+        const range = sustained && /^(.*)\[([0-9]{1,7}):([0-9]{1,7})\]$/.exec(a.expression);
+        need(range, 'ReadOnlySignalExpression');
+        const bound = description.signals.find(s => byName(s, range[1]));
+        const high = Number(range[2]), bitOffset = Number(range[3]);
+        need(bound && bitOffset <= high && high < bound.type.width, 'LiveSlice');
+        const signalId = bound.signalId, width = high - bitOffset + 1;
+        const reply = await call('m26.live.state', { sessionId: session.sessionId, expectedVersion: session.version,
+          projection: 'native-state', signalIds: [signalId], slices: [{ signalId, bitOffset, width }] });
+        signal = reply.snapshot.signals[0];
+      }
+      await response(request, { result: displayValue(signal), type: signal.type.domain + '/' + signal.type.width + (signal.type.signed ? '/signed' : '/unsigned'), variablesReference: 0, presentationHint: { attributes: ['readOnly'] }, chdl: chdl({ signal }) }); return;
     }
     if (['continue', 'next', 'stepIn'].includes(request.command)) {
       closed(a, ['threadId'], ['singleThread']); need(a.threadId === 1 && (a.singleThread === undefined || typeof a.singleThread === 'boolean'), 'Thread');

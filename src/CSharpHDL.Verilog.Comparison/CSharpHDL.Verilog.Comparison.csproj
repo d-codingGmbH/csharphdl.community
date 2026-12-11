@@ -4,6 +4,7 @@
   <ItemGroup>
     <ProjectReference Include="../CSharpHDL.Verilog.Tools/CSharpHDL.Verilog.Tools.csproj" />
     <ProjectReference Include="../CSharpHDL.Runtime/CSharpHDL.Runtime.csproj" />
+    <Compile Include="../Shared/SimulatorComparisonEvidence.cs" Link="SimulatorComparisonEvidence.cs" />
     <EmbeddedResource Include="../../specs/export/verilog/cases.json" LogicalName="Cases.json" />
     <EmbeddedResource Include="../../specs/export/verilog/models.json" LogicalName="Models.json" />
     <EmbeddedResource Include="../../specs/export/verilog/observation.json" LogicalName="Observation.json" />

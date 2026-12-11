@@ -68,6 +68,7 @@ namespace CSharpHDL.Compiler
                 token.ThrowIfCancellationRequested();
                 var result = SymbolElaborator.DiscoverRegisters(compilation, root.ToDisplayString(), options, token, out var ownBanks);
                 if (!result.Success) { findings.AddRange(result.Findings); continue; }
+                if (ownBanks.Count == 0) continue;
                 long requested = (long)banks.Count + ownBanks.Count;
                 if (requested > NativeLimits.MaximumBanks)
                 {

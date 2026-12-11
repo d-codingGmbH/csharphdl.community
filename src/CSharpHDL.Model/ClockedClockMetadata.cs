@@ -23,6 +23,12 @@ namespace CSharpHDL.Model
     }
     public sealed class MultiClockMetadata
     {
+        public const int MaximumResolvedRoots = 16;
+        public const int MaximumResolvedInstances = 1024;
+        public const int MaximumResolvedDomains = 512;
+        public const int MaximumResolvedProcessBindings = 4096;
+        public const int MaximumResolvedSourceFiles = 512;
+        public const int MaximumResolvedSourceCharacters = 16 * 1024 * 1024;
         public const string Version = "chdl.native.domains.v1";
         public MultiClockMetadata(IEnumerable<MultiClockDomain> domains = null, IEnumerable<ClockedProcessDomain> processDomains = null)
         { Domains = IrCollections.Copy(domains); ProcessDomains = IrCollections.Copy(processDomains); }

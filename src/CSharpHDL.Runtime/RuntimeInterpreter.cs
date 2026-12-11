@@ -11,6 +11,7 @@ internal sealed class RuntimeWork
     internal bool Sustained { get; }
     private long used;
     internal long Used => Volatile.Read(ref used);
+    internal void ResetEpisode() => Volatile.Write(ref used, 0);
     internal void Charge(long count, CancellationToken token)
     {
         RuntimeValues.CheckCancellation(token);
@@ -30,7 +31,7 @@ internal sealed class RuntimeProposalWave
         Values = new ReadOnlyDictionary<string, RuntimeValue>(values.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal));
         ProcessIds = Array.AsReadOnly(processIds.Order(StringComparer.Ordinal).ToArray());
         ResolverPublication = resolverPublication;
-        var receipts = RuntimeData.Copy(boundarySamples ?? [], 128);
+        var receipts = RuntimeData.Copy(boundarySamples ?? [], plan.Identity.MaxBoundarySamples);
         BoundarySamples = new ReadOnlyDictionary<string, RuntimeBoundarySample>(receipts.ToDictionary(sample => sample.ExpressionId, StringComparer.Ordinal));
     }
     internal IReadOnlyDictionary<string, RuntimeValue> Values { get; }
@@ -278,14 +279,24 @@ internal static class RuntimeInterpreter
                         converted = new(arguments[0].Type, arguments[0].Bits, expression.Type, boundary.Mode, boundary.Xmap, null,
                             failure: new("DriverBoundaryNarrowing", "Narrowing belongs to a sink boundary after resolution, not a driver-owning process.", null, arguments[0].Type.Width, null));
                     else converted = RuntimeValues.ConvertM31(arguments[0], expression.Type, boundary.Mode, boundary.Xmap, limits, token);
-                    boundaryContext ??= RuntimeBoundaryContext.Capture(plan, snapshot, work, token);
+                    if (boundaryContext is null)
+                    {
+                        boundaryContext = RuntimeBoundaryContext.Capture(plan, snapshot, work, token);
+                        if (plan.Identity.HasLargeResolution)
+                        {
+                            work.Charge(boundaryContext.Records, token);
+                            Reserve(boundaryContext.StoredBits);
+                        }
+                    }
                     var sample = new RuntimeBoundarySample(plan, expression, boundary, stamp, process.Kind, converted, boundaryContext);
-                    work.Charge(sample.Records, token); Reserve(sample.StoredBits);
+                    work.Charge(sample.SharesContext ? sample.ReceiptRecords : sample.Records, token);
+                    Reserve(sample.SharesContext ? sample.ReceiptBits : sample.StoredBits);
                     if (!converted.IsSuccess)
                         throw new RuntimeException(new RuntimeDiagnostic(RuntimeFailure.InvalidValue, converted.Failure!.Message, stamp.Time, stamp.Delta,
                             processes: [process.Id], sources: [expression.Source], instance: expression.Instance, code: converted.Failure.Code,
                             modelId: plan.ModelId, elementId: expression.Id, phase: stamp.Phase, boundaryFailure: sample));
-                    if (boundarySamples.TryGetValue(expression.Id, out var oldSample)) liveBits -= oldSample.StoredBits;
+                    if (boundarySamples.TryGetValue(expression.Id, out var oldSample))
+                        liveBits -= oldSample.SharesContext ? oldSample.ReceiptBits : oldSample.StoredBits;
                     boundarySamples[expression.Id] = sample;
                     value = converted.Value!; Reserve(value.Type.Width);
                 }

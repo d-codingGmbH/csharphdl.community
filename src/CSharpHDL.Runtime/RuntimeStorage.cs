@@ -57,7 +57,7 @@ public sealed partial class RuntimeStorage
             long resolutionWork = (net.DriverIds.Count + 1L) * item.Type.Width;
             if (resolutionWork > model.Limits.MaxWork - work) throw new RuntimeException(RuntimeFailure.ResourceLimit, "Startup resolution exceeds its work budget.");
             work += resolutionWork;
-            try { values.Add(net.StorageId, RuntimeValues.ResolveM31(item.Type, net.DriverIds.Select(id => values[id]).ToArray(), model.Limits, token)); }
+            try { values.Add(net.StorageId, RuntimeValues.ResolveM31Model(item.Type, net.DriverIds.Select(id => values[id]).ToArray(), model, token)); }
             catch (RuntimeException error) { throw ResolvedLogicRuntime.Locate(error, model, item, sources: new[] { item.Source }.Concat(net.DriverIds.Select(id => model.Bindings[id].Storage.Source))); }
         }
         scalarBankBits = scalarBits;

@@ -85,17 +85,34 @@ class HardwareTests {
     if (run?.client === client) { run.stale = true; await this.drain(run); await run.done; }
     if (this.retained?.client === client) await this.release(this.retained);
   }
-  result(run) {
-    const result = run.job.result;
-    need(['chdl.services.r1.test-result.v1', 'chdl.services.r1.test-result.v2'].includes(result?.schema) && result.contextId === run.contextId && result.sourceGeneration === String(run.generation) &&
+  async result(run) {
+    let result = run.job.result;
+    need(['chdl.services.r1.test-result.v1', 'chdl.services.r1.test-result.v2', 'chdl.services.r1.test-result.v3'].includes(result?.schema) && result.contextId === run.contextId && result.sourceGeneration === String(run.generation) &&
       result.requestIdentity === run.job.requestIdentity && HASH(result.nativeRequestIdentity) && HASH(result.mapIdentity) && HASH(result.archiveIdentity) &&
       typeof result.traceToken === 'string' && result.traceToken.length > 0 && result.traceToken.length <= 192 && result.backend === 'interpreter', 'Native result identity is not the selected current request.');
-    if (result.schema === 'chdl.services.r1.test-result.v2')
+    if (result.schema === 'chdl.services.r1.test-result.v2' || result.recording)
       need(result.recording?.complete === true && HASH(result.recording.traceHash) && HASH(result.recording.indexIdentity) &&
         Number.isSafeInteger(result.recording.samples) && result.recording.samples > 0, 'The indexed native recording is incomplete.');
+    if (result.schema === 'chdl.services.r1.test-result.v3') {
+      need(result.caseCount === run.cases.length && Number.isSafeInteger(result.assignmentCount) && result.assignmentCount > 0, 'SDK suite summary differs from its owned selection.');
+      const cases = [];
+      while (cases.length < result.caseCount) {
+        const offset = cases.length;
+        const { data } = await run.client.request({ owner: run.owner, generation: run.generation, sequence: 'test/' + (++this.sequence),
+          operation: 'r1.test.page', parameters: { jobId: run.job.jobId, offset }, contextId: run.contextId, isCurrent: () => this.current(run) });
+        need(data.contextId === run.contextId && data.sourceGeneration === String(run.generation) && data.collection === 'cases' &&
+          data.offset === offset && data.total === result.caseCount && Array.isArray(data.items) && data.items.length >= 1 &&
+          data.items.length <= 128 && offset + data.items.length <= result.caseCount, 'Owned SDK case page differs from its commitment.');
+        cases.push(...data.items);
+        need(data.nextOffset === (cases.length === result.caseCount ? null : cases.length), 'Owned SDK case page is missing or overlapping.');
+      }
+      need(cases.filter(item => item.status === 'Failed').length === result.failedCount, 'Owned SDK failure count differs from its result pages.');
+      result = { ...result, cases };
+    }
     need(Array.isArray(result.cases) && result.cases.length === run.cases.length && new Set(result.cases.map(item => item.id)).size === run.cases.length, 'Native result must include exactly the selected cases.');
+    const declarations = new Map(run.cases.map(item => [item.id, item]));
     for (const item of result.cases) {
-      const declaration = run.cases.find(selected => selected.id === item.id), position = item.position;
+      const declaration = declarations.get(item.id), position = item.position;
       need(declaration && ['Passed', 'Failed'].includes(item.status) && item.instanceId === declaration.instanceId && item.instancePath === declaration.instancePath &&
         item.signalId === declaration.signalId && item.time === declaration.time && item.phase === declaration.phase && same(item.definitionSource, declaration.definitionSource) &&
         value(item.expected) && value(item.actual) && (item.status === 'Passed') === same(item.expected, item.actual) && position?.isComplete === true &&
@@ -108,11 +125,10 @@ class HardwareTests {
     return result;
   }
   publish(run, result) {
-    const entries = new Map(), occurrences = new Set(), messages = new Map();
+    const entries = new Map(), occurrences = new Set(), messages = new Map(), cache = new Map();
     for (const item of result.cases) {
-      const definition = this.location(item.definitionSource);
       if (item.status === 'Passed') continue;
-      const related = this.location(item.signalSource);
+      const definition = this.location(item.definitionSource, cache), related = this.location(item.signalSource, cache);
       const text = `Authored expectation mismatch: expected ${item.expected.bits}, observed ${item.actual.bits} at ${item.instancePath}. Check the authored expected value; this is not a C# or RTL compiler diagnostic.`;
       const message = new vscode.TestMessage(text); message.location = new vscode.Location(definition.uri, definition.range);
       message.expectedOutput = item.expected.bits; message.actualOutput = item.actual.bits; messages.set(item.id, message);
@@ -127,8 +143,9 @@ class HardwareTests {
     }
     need(this.current(run), 'Sources changed before the native result could be published.');
     this.diagnostics.clear(); this.diagnostics.set([...entries.values()]);
+    const items = new Map(run.items.map(item => [item.id, item]));
     for (const item of result.cases) {
-      const native = run.items.find(test => test.id === run.contextId + '/' + item.id);
+      const native = items.get(run.contextId + '/' + item.id);
       if (item.status === 'Passed') run.native.passed(native); else run.native.failed(native, messages.get(item.id));
     }
   }
@@ -136,8 +153,9 @@ class HardwareTests {
     const native = this.controller.createTestRun(request, 'C# HDL hardware tests');
     const items = (request.include || this.items()).filter(item => !request.exclude?.some(excluded => excluded.id === item.id));
     const state = this.state();
+    const selected = new Set(items.map(item => item.id));
     const run = { native, items, owner: state.owner, generation: state.generation, contextId: state.contextId, client: state.client,
-      cases: (state.model?.tests || []).filter(test => items.some(item => item.id === state.contextId + '/' + test.id)), cancelRequested: false, stale: false };
+      cases: (state.model?.tests || []).filter(test => selected.has(state.contextId + '/' + test.id)), cancelRequested: false, stale: false };
     run.done = new Promise(resolve => { run.resolveDone = resolve; });
     for (const item of items) native.enqueued(item);
     const subscriptions = []; let accepted = false;
@@ -154,7 +172,8 @@ class HardwareTests {
       }
       if (run.cancelRequested) { for (const item of items) native.skipped(item); this.lastRun.canceled = true; this.lastRun.terminalState = 'CanceledBeforeStart'; return; }
       for (const item of items) native.started(item);
-      await this.rpc(run, 'r1.test.start', { caseIds: run.cases.map(item => item.id).sort() });
+      const all = state.model.schema === 'chdl.services.r1.discovery.v2' && run.cases.length === state.model.tests.length;
+      await this.rpc(run, 'r1.test.start', all ? { all: true } : { caseIds: run.cases.map(item => item.id).sort() });
       this.lastRun.jobId = run.job.jobId; this.lastRun.requestIdentity = run.job.requestIdentity;
       const began = Date.now();
       while (!TERMINAL.has(run.job.state)) {
@@ -165,9 +184,15 @@ class HardwareTests {
       }
       run.terminalState = run.job.state; this.lastRun.terminalState = run.job.state;
       if (run.job.state === 'Completed' && this.current(run)) {
-        const result = this.result(run); this.publish(run, result); this.retained = run;
+        const result = await this.result(run); this.publish(run, result); run.result = result; this.retained = run;
         this.lastRun.result = Object.fromEntries(['schema', 'outcome', 'contextId', 'sourceGeneration', 'requestIdentity', 'nativeRequestIdentity', 'traceToken', 'mapIdentity', 'archiveIdentity', 'cases'].map(key => [key, result[key]]));
-        this.lastRun.traceAvailable = true;
+        if (result.schema === 'chdl.services.r1.test-result.v3') {
+          this.lastRun.result.caseCount = result.caseCount;
+          this.lastRun.result.failedCount = result.failedCount;
+          this.lastRun.result.cases = result.cases.filter(item => item.status === 'Failed').slice(0, 4);
+          this.lastRun.selectedCaseIds = this.lastRun.selectedCaseIds.slice(0, 128);
+        }
+        this.lastRun.traceAvailable = result.schema !== 'chdl.services.r1.test-result.v3' || Boolean(result.recording);
       } else if (run.stale || run.job.state === 'Stale') {
         this.lastRun.stale = true; this.lastRun.sourceStatus = 'Stale'; this.onStale();
         for (const item of items) native.skipped(item);

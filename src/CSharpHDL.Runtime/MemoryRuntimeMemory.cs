@@ -11,12 +11,13 @@ internal sealed class RuntimeBank
     {
         Values = values; Memories = memories;
         Boundaries = boundaries ?? new System.Collections.ObjectModel.ReadOnlyDictionary<string, RuntimeBoundarySample>(new Dictionary<string, RuntimeBoundarySample>(StringComparer.Ordinal));
-        BoundaryBits = Boundaries.Values.Sum(sample => sample.StoredBits);
+        (BoundaryBits, BoundaryRecords) = RuntimeBoundarySample.Measure(Boundaries.Values);
     }
     internal Dictionary<string, RuntimeValue> Values { get; }
     internal Dictionary<string, RuntimeMemoryState> Memories { get; }
     internal IReadOnlyDictionary<string, RuntimeBoundarySample> Boundaries { get; }
     internal long BoundaryBits { get; }
+    internal long BoundaryRecords { get; }
 }
 
 internal sealed class RuntimeMemoryState
@@ -24,13 +25,17 @@ internal sealed class RuntimeMemoryState
     private readonly RuntimeValue[]?[] pages;
     private readonly RuntimeValue unknown;
     private readonly int pageSize;
+    private readonly IReadOnlyList<MemoryImagePage> packed;
+    private readonly RuntimeLimits limits;
     internal RuntimeMemoryState(int length, RuntimeValue unknown, MemoryImage image, RuntimeLimits limits, CancellationToken token)
     {
         Length = length;
         this.unknown = unknown;
-        pageSize = length <= 1024 ? length : 256;
+        this.limits = limits;
+        packed = image.Pages;
+        pageSize = packed.Count != 0 ? MemoryImagePage.WordsPerPage : length <= 1024 ? length : 256;
         pages = new RuntimeValue[]?[(length + pageSize - 1) / pageSize];
-        if (image.Policy != MemoryImagePolicy.ExplicitWords) return;
+        if (image.Policy != MemoryImagePolicy.ExplicitWords || packed.Count != 0) return;
         for (int page = 0; page < pages.Length; page++)
         {
             var words = new RuntimeValue[PageLength(page)];
@@ -44,11 +49,15 @@ internal sealed class RuntimeMemoryState
     }
 
     private RuntimeMemoryState(RuntimeMemoryState previous, RuntimeValue[]?[] pages)
-    { Length = previous.Length; unknown = previous.unknown; pageSize = previous.pageSize; this.pages = pages; }
+    { Length = previous.Length; unknown = previous.unknown; pageSize = previous.pageSize; packed = previous.packed;
+        limits = previous.limits; this.pages = pages; }
 
     internal int Length { get; }
     internal IrType WordType => unknown.Type;
-    internal RuntimeValue this[int address] => pages[address / pageSize]?[address % pageSize] ?? unknown;
+    internal RuntimeValue this[int address] => pages[address / pageSize]?[address % pageSize] ??
+        InitialWord(address / pageSize, address % pageSize, CancellationToken.None);
+    private RuntimeValue InitialWord(int page, int word, CancellationToken token) => packed.Count == 0 ? unknown
+        : new RuntimeValue(WordType, packed[page].ReadWord(word), limits, token);
     private int PageLength(int page) => Math.Min(pageSize, Length - page * pageSize);
     internal long CopyBits(int address) => (long)PageLength(address / pageSize) * WordType.Width;
 
@@ -63,7 +72,7 @@ internal sealed class RuntimeMemoryState
         for (int i = 0; i < words.Length; i++)
         {
             work.Charge(WordType.Width, token);
-            words[i] = old?[i] ?? unknown;
+            words[i] = old?[i] ?? InitialWord(page, i, token);
         }
         words[address % pageSize] = value;
         next[page] = words;
@@ -95,7 +104,13 @@ public sealed partial class LoadedModel
             memoryBits = checked(memoryBits + bits);
             memoryInitializationWork = checked(memoryInitializationWork + bits + memory.Depth + 1L);
         }
-        foreach (var image in metadata.Images) foreach (var word in image.ImageWords) memoryImageBits = checked(memoryImageBits + word.Length);
+        foreach (var image in metadata.Images)
+        {
+            if (image.Pages.Count != 0)
+                memoryImageBits = checked(memoryImageBits + (long)image.ImageWords.Count * image.Pages[0].Width);
+            else
+                foreach (var word in image.ImageWords) memoryImageBits = checked(memoryImageBits + word.Length);
+        }
     }
 }
 
@@ -109,6 +124,7 @@ public sealed partial class RuntimeStorage
     internal Dictionary<string, RuntimeValue> Values => Volatile.Read(ref bank).Values;
     private Dictionary<string, RuntimeMemoryState> Memories => Volatile.Read(ref bank).Memories;
     internal long BoundaryBits => Volatile.Read(ref bank).BoundaryBits;
+    internal long BoundaryRecords => Volatile.Read(ref bank).BoundaryRecords;
     internal IReadOnlyDictionary<string, RuntimeBoundarySample> BoundarySamples => Volatile.Read(ref bank).Boundaries;
     internal void Publish(Dictionary<string, RuntimeValue> values, Dictionary<string, RuntimeMemoryState> memories,
         IReadOnlyDictionary<string, RuntimeBoundarySample>? boundaries = null)

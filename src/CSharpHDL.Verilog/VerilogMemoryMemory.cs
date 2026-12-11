@@ -33,7 +33,8 @@ internal static class VerilogMemory
             {
                 int width = model.Metadata.Types.Single(t => t.Id == memory.WordTypeId).Type.Width;
                 var image = metadata.Images.Single(i => i.Id == memory.ImageId);
-                result = checked(result + 4096L + (long)memory.Depth * width + image.ImageWords.Count * (width + 256L));
+                result = checked(result + 4096L + (long)memory.Depth * width + (long)image.ImageWords.Count * width +
+                    256L * (image.Pages.Count == 0 ? image.ImageWords.Count : image.Pages.Count));
             }
             return result;
         }
@@ -47,15 +48,45 @@ internal static class VerilogMemory
         foreach (var plan in input.Plan.Memories.Values.OrderBy(p => p.Original.Id, StringComparer.Ordinal))
         {
             append("reg " + VerilogExpressions.TypeText(plan.WordType) + plan.Name + " [0:" + N(plan.Original.Depth - 1) + "];\n", plan.Original, "MemoryArrayDeclaration");
-            if (plan.Image.Policy == MemoryImagePolicy.ProfileDefaultX)
+            if (plan.Image.Policy == MemoryImagePolicy.ProfileDefaultX || plan.Image.Pages.Count != 0)
                 append("integer " + plan.Name + "_init;\n", plan.Image, "MemoryInitializationIndex");
+            for (int page = 0; page < plan.Image.Pages.Count; ++page)
+            {
+                var packed = plan.Image.Pages[page];
+                string states = packed.ReadStates().ToLowerInvariant();
+                // Keep each token below the scanner limit of Verilog-2001 tools.
+                const int literalBits = 1024;
+                var literals = new List<string>();
+                for (int offset = 0; offset < states.Length; offset += literalBits)
+                {
+                    int count = Math.Min(literalBits, states.Length - offset);
+                    literals.Add(N(count) + "'b" + states.Substring(offset, count));
+                }
+                string value = literals.Count == 1 ? literals[0] : "{\n  " + string.Join(",\n  ", literals) + "\n}";
+                append("localparam [" + N(states.Length - 1) + ":0] " + plan.Name + "_image_" + N(page) +
+                    " = " + value + ";\n", plan.Image, "MemoryImagePage");
+            }
         }
     }
     internal static void Initialize(VerifiedVerilogModel input, Action<string, IrElement, string> append)
     {
         foreach (var plan in input.Plan.Memories.Values.OrderBy(p => p.Original.Id, StringComparer.Ordinal))
         {
-            if (plan.Image.Policy == MemoryImagePolicy.ExplicitWords)
+            if (plan.Image.Pages.Count != 0)
+            {
+                string index = plan.Name + "_init";
+                int offset = 0;
+                for (int page = 0; page < plan.Image.Pages.Count; ++page)
+                {
+                    var packed = plan.Image.Pages[page];
+                    append("  for (" + index + " = 0; " + index + " < " + N(packed.Count) + "; " + index + " = " + index + " + 1) " +
+                        plan.Name + "[" + N(offset) + " + " + index + "] = " + plan.Name + "_image_" + N(page) +
+                        "[(" + N(packed.Count - 1) + " - " + index + ") * " + N(packed.Width) + " +: " + N(packed.Width) + "];\n",
+                        plan.Image, "MemoryImagePageInitialization");
+                    offset += packed.Count;
+                }
+            }
+            else if (plan.Image.Policy == MemoryImagePolicy.ExplicitWords)
             {
                 for (int index = 0; index < plan.Image.ImageWords.Count; index++)
                     append("  " + plan.Name + "[" + N(index) + "] = " + N(plan.WordType.Width) + "'b" + plan.Image.ImageWords[index].ToLowerInvariant() + ";\n", plan.Image, "MemoryImageWord");

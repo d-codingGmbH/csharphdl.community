@@ -18,17 +18,29 @@ namespace CSharpHDL.Model
         public const int MaximumWordWidth = 256;
         public const int MaximumDepth = 65536;
         public const int MaximumFifoDepth = 4096;
+        public const int MaximumLegacyMemories = 16;
+        public const int MaximumLegacyPorts = 32;
+        public const int MaximumNativeMemories = 128;
+        public const int MaximumNativePorts = 256;
         public const int MaximumWordSlots = 65536;
         public const int MaximumImageWords = 65536;
         public const long MaximumBits = 4L * 1024 * 1024;
+        public const int MaximumNativeWordSlots = 16 * MaximumDepth;
+        public const long MaximumNativeMemoryBits = 64L * 1024 * 1024;
+        public const long MaximumNativeImageBits = 32L * 1024 * 1024;
+        public const long MaximumNativeStoredBits = 256L * 1024 * 1024;
         public static MemoryLimits Expanded { get; } = new MemoryLimits(MaximumWordWidth, MaximumDepth, MaximumFifoDepth,
             maxWordSlots: MaximumWordSlots, maxMemoryBits: MaximumBits, maxImageWords: MaximumImageWords, maxImageBits: MaximumBits);
         public static MemoryLimits ExpandedForNativeComposition { get; } = new MemoryLimits(MaximumWordWidth, MaximumDepth, MaximumFifoDepth,
             maxWordSlots: MaximumWordSlots, maxMemoryBits: MaximumBits, maxImageWords: MaximumImageWords, maxImageBits: MaximumBits,
             maxCatalogItems: 1_000_000, maxProducerWork: 1_000_000, maxDecodedWork: 67_108_864, maxTextCharacters: 67_108_864);
+        public static MemoryLimits LargeNativeAggregate { get; } = new MemoryLimits(MaximumWordWidth, MaximumDepth, MaximumFifoDepth,
+            maxWordSlots: MaximumNativeWordSlots, maxMemoryBits: MaximumNativeMemoryBits, maxImageWords: MaximumNativeWordSlots,
+            maxImageBits: MaximumNativeImageBits, maxCatalogItems: 1_000_000, maxProducerWork: 1_000_000,
+            maxDecodedWork: 67_108_864, maxTextCharacters: 67_108_864);
 
         public MemoryLimits(int maxWordWidth = 32, int maxMemoryDepth = 1024, int maxFifoDepth = 64,
-            int maxMemories = 16, int maxPorts = 32, int maxWordSlots = 16384, long maxMemoryBits = 262144,
+            int maxMemories = MaximumLegacyMemories, int maxPorts = MaximumLegacyPorts, int maxWordSlots = 16384, long maxMemoryBits = 262144,
             int maxImageWords = 16384, long maxImageBits = 262144, int maxCatalogItems = 100000,
             int maxProducerWork = 100000, long maxDecodedWork = 4194304, long maxTextCharacters = 4194304)
         {
@@ -44,6 +56,11 @@ namespace CSharpHDL.Model
         public long MaxDecodedWork { get; } public long MaxTextCharacters { get; }
         public bool UsesExpandedGeometry => MaxWordWidth > 32 || MaxMemoryDepth > 1024 || MaxFifoDepth > 64 ||
             MaxWordSlots > 16384 || MaxMemoryBits > 262144 || MaxImageWords > 16384 || MaxImageBits > 262144;
+        public bool UsesLargeNativeAggregate => MaxWordSlots > MaximumWordSlots || MaxMemoryBits > MaximumBits ||
+            MaxImageWords > MaximumImageWords || MaxImageBits > MaximumBits;
+        public MemoryLimits WithExpandedNativeCatalog() => new MemoryLimits(MaxWordWidth, MaxMemoryDepth, MaxFifoDepth,
+            MaximumNativeMemories, MaximumNativePorts, MaxWordSlots, MaxMemoryBits, MaxImageWords, MaxImageBits,
+            MaxCatalogItems, MaxProducerWork, MaxDecodedWork, MaxTextCharacters);
         internal void CountInto(MemoryCounter count)
         {
             count.Item();
@@ -109,9 +126,40 @@ namespace CSharpHDL.Model
             WordUseSources = MemoryData.CopySources(wordUseSources, MemoryLimits.MaximumImageWords, source, budget);
             ConstantBindingIds = MemoryData.CopyText(constantBindingIds, m17Limits == null ? 100000 : 1000000, source, budget);
         }
-        public string MemoryId { get; } public MemoryImagePolicy Policy { get; } public string Encoding => ImageEncoding;
+        public string MemoryId { get; } public MemoryImagePolicy Policy { get; }
+        public string Encoding => Pages.Count == 0 ? ImageEncoding : MemoryImagePage.Encoding;
         public IReadOnlyList<string> ImageWords { get; } public IReadOnlyList<IrSource> WordUseSources { get; }
+        public IReadOnlyList<MemoryImagePage> Pages { get; } = Array.Empty<MemoryImagePage>();
         public IReadOnlyList<string> ConstantBindingIds { get; } public string OriginId { get; }
+
+        public static MemoryImage FromPages(string instance, string key, IrSource source, string memoryId,
+            IEnumerable<MemoryImagePage> pages, string originId, string id, NativeLimits limits,
+            CancellationToken token = default(CancellationToken)) =>
+            new MemoryImage(instance, key, source, memoryId, pages, originId, id, limits, token);
+
+        private MemoryImage(string instance, string key, IrSource source, string memoryId,
+            IEnumerable<MemoryImagePage> pages, string originId, string id, NativeLimits limits, CancellationToken token)
+            : base(ElementKind, instance, key, source, id)
+        {
+            MemoryId = memoryId; Policy = MemoryImagePolicy.ExplicitWords; OriginId = originId;
+            if (pages == null) throw new ArgumentNullException(nameof(pages));
+            var budget = new MemoryCounter(source, limits, token);
+            var all = new List<MemoryImagePage>();
+            int count = 0;
+            foreach (var page in pages)
+            {
+                budget.Item();
+                if (page == null || count > MemoryLimits.MaximumDepth - page.Count ||
+                    (all.Count > 0 && (all[all.Count - 1].Count != MemoryImagePage.WordsPerPage || page.Width != all[0].Width)))
+                    throw new InvalidIrException(new[] { new IrFinding("InvalidMemoryImage", "Memory pages must cover ordered whole pages of one width.", id, source) });
+                budget.Text(page.Text); budget.Source(page.Source);
+                count += page.Count; all.Add(page);
+            }
+            if (count == 0) throw new InvalidIrException(new[] { new IrFinding("InvalidMemoryImage", "A paged image requires at least one page.", id, source) });
+            Pages = all.AsReadOnly();
+            ImageWords = new PagedMemoryWords(Pages, count);
+            WordUseSources = Array.Empty<IrSource>(); ConstantBindingIds = Array.Empty<string>();
+        }
     }
 
     public sealed class MemoryFifoContract : IrElement
@@ -150,6 +198,7 @@ namespace CSharpHDL.Model
     {
         public const string MemoriesVersion = "chdl.native.memories.v1", FifoContractsVersion = "chdl.native.fifo-contracts.v1",
             ConfigurationVersion = "chdl.native.configuration.v2", OriginsVersion = "chdl.native.origins.v2";
+        public const string LargeMemoriesVersion = "chdl.native.memories.v2";
         public MemoryModelMetadata(IEnumerable<MemoryDefinition> memories = null, IEnumerable<MemoryReadPort> readPorts = null,
             IEnumerable<MemoryWritePort> writePorts = null, IEnumerable<MemoryImage> images = null,
             IEnumerable<MemoryFifoContract> fifoContracts = null, IEnumerable<MemoryDepthBinding> depthBindings = null,
@@ -158,9 +207,12 @@ namespace CSharpHDL.Model
             Limits = limits ?? new MemoryLimits();
             var count = new MemoryCounter(); Limits.CountInto(count);
             var rows = new List<IrElement>();
-            Memories = MemoryData.CopyRows(memories, 16, count, rows); ReadPorts = MemoryData.CopyRows(readPorts, 16, count, rows);
-            WritePorts = MemoryData.CopyRows(writePorts, 16, count, rows); Images = MemoryData.CopyRows(images, 16, count, rows);
-            FifoContracts = MemoryData.CopyRows(fifoContracts, 16, count, rows); DepthBindings = MemoryData.CopyRows(depthBindings, 100000, count, rows);
+            Memories = MemoryData.CopyRows(memories, MemoryLimits.MaximumLegacyMemories, count, rows);
+            ReadPorts = MemoryData.CopyRows(readPorts, MemoryLimits.MaximumLegacyMemories, count, rows);
+            WritePorts = MemoryData.CopyRows(writePorts, MemoryLimits.MaximumLegacyMemories, count, rows);
+            Images = MemoryData.CopyRows(images, MemoryLimits.MaximumLegacyMemories, count, rows);
+            FifoContracts = MemoryData.CopyRows(fifoContracts, MemoryLimits.MaximumLegacyMemories, count, rows);
+            DepthBindings = MemoryData.CopyRows(depthBindings, 100000, count, rows);
             Elements = rows.AsReadOnly(); RowCount = rows.Count;
             ItemCount = count.Items; WorkCount = count.Work; TextCharacters = count.Characters;
             ProducerWork = count.Producer;
@@ -180,9 +232,12 @@ namespace CSharpHDL.Model
                 maxTextCharacters: Math.Min(m17Limits.MaxTextCharacters, Limits.MaxTextCharacters));
             var count = new MemoryCounter(null, effective, cancellationToken); Limits.CountInto(count);
             var rows = new List<IrElement>();
-            Memories = MemoryData.CopyRows(memories, 16, count, rows); ReadPorts = MemoryData.CopyRows(readPorts, 16, count, rows);
-            WritePorts = MemoryData.CopyRows(writePorts, 16, count, rows); Images = MemoryData.CopyRows(images, 16, count, rows);
-            FifoContracts = MemoryData.CopyRows(fifoContracts, 16, count, rows); DepthBindings = MemoryData.CopyRows(depthBindings, 1000000, count, rows);
+            Memories = MemoryData.CopyRows(memories, MemoryLimits.MaximumNativeMemories, count, rows);
+            ReadPorts = MemoryData.CopyRows(readPorts, MemoryLimits.MaximumNativePorts, count, rows);
+            WritePorts = MemoryData.CopyRows(writePorts, MemoryLimits.MaximumNativePorts - ReadPorts.Count, count, rows);
+            Images = MemoryData.CopyRows(images, MemoryLimits.MaximumNativeMemories, count, rows);
+            FifoContracts = MemoryData.CopyRows(fifoContracts, MemoryLimits.MaximumNativeMemories, count, rows);
+            DepthBindings = MemoryData.CopyRows(depthBindings, 1000000, count, rows);
             Elements = rows.AsReadOnly(); RowCount = rows.Count; ItemCount = count.Items; WorkCount = count.Work;
             TextCharacters = count.Characters; ProducerWork = count.Producer;
         }
@@ -276,8 +331,13 @@ namespace CSharpHDL.Model
             else if (row is MemoryImage image)
             {
                 Text(image.MemoryId, image.Policy.ToString(), image.Encoding, image.OriginId);
-                References(image.ImageWords);
-                foreach (var use in image.WordUseSources) Source(use);
+                if (image.Pages.Count == 0)
+                {
+                    References(image.ImageWords);
+                    foreach (var use in image.WordUseSources) Source(use);
+                }
+                else
+                    foreach (var page in image.Pages) { Item(); Text(page.Text); Source(page.Source); }
                 References(image.ConstantBindingIds);
             }
             else if (row is MemoryFifoContract fifo)

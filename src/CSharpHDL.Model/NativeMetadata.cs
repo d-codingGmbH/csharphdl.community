@@ -43,16 +43,23 @@ namespace CSharpHDL.Model
     {
         public const string ElementKind = "register-bank";
         public const string BusVersion = "r1-reg32-v1";
+        public const string WideBusVersion = "reg32-addr16-v1";
+        public const int ContractWords = 8;
+        public const int LegacyWords = 32;
+        public const int WideWords = 264;
         public NativeRegisterBank(string instance, string key, IrSource source, string busProfile, string clockId, string resetId,
             NativeBusEndpoints bus, IEnumerable<string> wordIds, IEnumerable<string> artifactIds, string contractId,
             string originId = null, string id = null)
             : base(ElementKind, instance, NativeData.Key(instance, key, source, id), source, id)
         {
             var c = new NativeCounter(source); c.Text(busProfile, clockId, resetId, contractId, originId); bus?.CountInto(c);
-            WordIds = NativeData.Text(wordIds, 32, c); ArtifactIds = NativeData.Text(artifactIds, 32, c);
+            WordIds = NativeData.Text(wordIds, WordCapacity(busProfile), c); ArtifactIds = NativeData.Text(artifactIds, 32, c);
             BusProfile = busProfile; ClockId = clockId; ResetId = resetId; Bus = bus; ContractId = contractId; OriginId = originId;
         }
         public string BusProfile { get; } public string ClockId { get; } public string ResetId { get; } public NativeBusEndpoints Bus { get; }
+        public int AddressBits => AddressWidth(BusProfile);
+        public static int AddressWidth(string profile) => profile == BusVersion ? 8 : profile == WideBusVersion ? 16 : 0;
+        public static int WordCapacity(string profile) => profile == WideBusVersion ? WideWords : LegacyWords;
         public IReadOnlyList<string> WordIds { get; } public IReadOnlyList<string> ArtifactIds { get; }
         public string ContractId { get; } public string OriginId { get; }
         public string RequestValidId => Bus?.RequestValidId; public string RequestReadyId => Bus?.RequestReadyId;
@@ -103,7 +110,7 @@ namespace CSharpHDL.Model
             : base(ElementKind, instance, NativeData.Key(instance, key, source, id), source, id)
         {
             var c = new NativeCounter(source); c.Text(role, relativePath, sha256, originId);
-            c.Generated(utf8Content); DeclarationKeys = NativeData.Text(declarationKeys, 128, c);
+            c.Generated(utf8Content); DeclarationKeys = NativeData.Text(declarationKeys, NativeRegisterBank.WideWords, c);
             Spans = NativeData.Copy(spans, 100000, c, value => value.CountInto(c));
             Role = role; RelativePath = relativePath; Utf8Content = utf8Content; Sha256 = sha256; OriginId = originId;
             Utf8ByteLength = utf8Content == null ? 0 : new UTF8Encoding(false, true).GetByteCount(utf8Content);
@@ -117,6 +124,7 @@ namespace CSharpHDL.Model
     {
         public const string ElementKind = "register-contract-id";
         public const string ProjectionVersion = "RegisterContractProjection-v1";
+        public const string WideProjectionVersion = "RegisterContractProjection-v2";
         public const string WordEncoding = "Digest-address-ascending bytes grouped as little-endian UInt32";
         public NativeRegisterContract(string instance, string key, IrSource source, string bankId, string canonicalProjectionJson,
             string sha256, IEnumerable<string> wordIds, int firstOffset = 0, int wordBits = 32, string originId = null, string id = null)
@@ -141,7 +149,9 @@ namespace CSharpHDL.Model
             Limits = limits ?? new NativeLimits(); var c = new NativeCounter(null, Limits, token); Limits.CountInto(c);
             var elements = new List<IrElement>();
             Banks = NativeData.Rows(banks, NativeLimits.MaximumBanks, c, elements);
-            Words = NativeData.Rows(words, NativeLimits.MaximumBanks * 32, c, elements);
+            int wordCapacity = Banks.Any(b => b.BusProfile == NativeRegisterBank.WideBusVersion)
+                ? NativeRegisterBank.WideWords : NativeRegisterBank.LegacyWords;
+            Words = NativeData.Rows(words, NativeLimits.MaximumBanks * wordCapacity, c, elements);
             Artifacts = NativeData.Rows(artifacts, NativeLimits.MaximumRegisterArtifacts, c, elements);
             Contracts = NativeData.Rows(contracts, NativeLimits.MaximumBanks, c, elements);
             Elements = elements.AsReadOnly(); RowCount = elements.Count;

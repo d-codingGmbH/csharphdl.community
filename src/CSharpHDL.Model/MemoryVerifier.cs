@@ -32,9 +32,12 @@ namespace CSharpHDL.Model
             var l = memory.Limits; bool m17 = IrProfile.IsM17(model.Profile);
             if (!ValidLimits(l, m17))
             { findings.Add(new IrFinding("InvalidConfiguration", "Memory limits must stay within the finite admitted envelope.", model.Id, at)); return findings; }
-            if (memory.Memories.Count > l.MaxMemories || (long)memory.ReadPorts.Count + memory.WritePorts.Count > l.MaxPorts ||
-                memory.ItemCount > l.MaxCatalogItems || memory.ProducerWork > l.MaxProducerWork || memory.WorkCount > l.MaxDecodedWork || memory.TextCharacters > l.MaxTextCharacters)
-            { findings.Add(new IrFinding("ResourceLimit", "Memory catalogs exceed their effective declaration/port/record/producer/decoded/text budget.", model.Id, at)); return findings; }
+            if (memory.Memories.Count > l.MaxMemories)
+            { findings.Add(new IrFinding("ResourceLimit", "Memory declaration count exceeds the effective catalog budget.", model.Id, at)); return findings; }
+            if ((long)memory.ReadPorts.Count + memory.WritePorts.Count > l.MaxPorts)
+            { findings.Add(new IrFinding("ResourceLimit", "Memory port count exceeds the effective catalog budget.", model.Id, at)); return findings; }
+            if (memory.ItemCount > l.MaxCatalogItems || memory.ProducerWork > l.MaxProducerWork || memory.WorkCount > l.MaxDecodedWork || memory.TextCharacters > l.MaxTextCharacters)
+            { findings.Add(new IrFinding("ResourceLimit", "Memory catalogs exceed their effective record/producer/decoded/text budget.", model.Id, at)); return findings; }
             var scalarLimits = model.Metadata?.Configuration?.Limits;
             int elementCap = Math.Min(requested.MaxElements, scalarLimits != null && scalarLimits.MaxElements > 0 ? scalarLimits.MaxElements : 100000);
             int depthCap = Math.Min(requested.MaxDepth, scalarLimits != null && scalarLimits.MaxDepth > 0 ? scalarLimits.MaxDepth : 128);
@@ -87,8 +90,12 @@ namespace CSharpHDL.Model
 
         private static bool ValidLimits(MemoryLimits l, bool m17) => l != null &&
             l.MaxWordWidth > 0 && l.MaxWordWidth <= MemoryLimits.MaximumWordWidth && l.MaxMemoryDepth > 0 && l.MaxMemoryDepth <= MemoryLimits.MaximumDepth && l.MaxFifoDepth > 0 && l.MaxFifoDepth <= MemoryLimits.MaximumFifoDepth &&
-            l.MaxMemories >= 0 && l.MaxMemories <= 16 && l.MaxPorts >= 0 && l.MaxPorts <= 32 && l.MaxWordSlots >= 0 && l.MaxWordSlots <= MemoryLimits.MaximumWordSlots &&
-            l.MaxMemoryBits >= 0 && l.MaxMemoryBits <= MemoryLimits.MaximumBits && l.MaxImageWords >= 0 && l.MaxImageWords <= MemoryLimits.MaximumImageWords && l.MaxImageBits >= 0 && l.MaxImageBits <= MemoryLimits.MaximumBits &&
+            l.MaxMemories >= 0 && l.MaxMemories <= (m17 ? MemoryLimits.MaximumNativeMemories : MemoryLimits.MaximumLegacyMemories) &&
+            l.MaxPorts >= 0 && l.MaxPorts <= (m17 ? MemoryLimits.MaximumNativePorts : MemoryLimits.MaximumLegacyPorts) &&
+            l.MaxWordSlots >= 0 && l.MaxWordSlots <= (m17 ? MemoryLimits.MaximumNativeWordSlots : MemoryLimits.MaximumWordSlots) &&
+            l.MaxMemoryBits >= 0 && l.MaxMemoryBits <= (m17 ? MemoryLimits.MaximumNativeMemoryBits : MemoryLimits.MaximumBits) &&
+            l.MaxImageWords >= 0 && l.MaxImageWords <= (m17 ? MemoryLimits.MaximumNativeWordSlots : MemoryLimits.MaximumImageWords) &&
+            l.MaxImageBits >= 0 && l.MaxImageBits <= (m17 ? MemoryLimits.MaximumNativeImageBits : MemoryLimits.MaximumBits) &&
             l.MaxCatalogItems > 0 && l.MaxCatalogItems <= (m17 ? 1000000 : 100000) && l.MaxProducerWork > 0 && l.MaxProducerWork <= (m17 ? 1000000 : 100000) &&
             l.MaxDecodedWork > 0 && l.MaxDecodedWork <= (m17 ? 67108864 : 4194304) && l.MaxTextCharacters > 0 && l.MaxTextCharacters <= (m17 ? 67108864 : 4194304);
 
@@ -365,6 +372,20 @@ namespace CSharpHDL.Model
                     if (memory.Kind != MemoryKind.Ram || row.ImageWords.Count != 0 || row.WordUseSources.Count != 0 || row.ConstantBindingIds.Count != 0)
                         Error("InvalidMemoryImage", "Only RAM may omit its image, with explicit default-X policy and no invented words/provenance.", row);
                     RequireBindings(row, new[] { memory.DepthBindingId }); return;
+                }
+                if (row.Pages.Count != 0)
+                {
+                    if (!IrProfile.IsM17(model.Profile) || !limits.UsesLargeNativeAggregate ||
+                        row.ImageWords.Count != memory.Depth || !types.TryGetValue(memory.WordTypeId ?? "", out type) || type.Type == null)
+                    { Error("InvalidMemoryImage", "Paged images require the exact M17 memory width, depth and aggregate format.", row); return; }
+                    foreach (var page in row.Pages)
+                    {
+                        Check(); Source(page.Source, row);
+                        if (page.Width != type.Type.Width || page.Source == null || page.Source.Declaration != memory.Key)
+                            Error("InvalidMemoryImage", "Each page binds its exact memory word width and original literal use.", row, page.Source);
+                    }
+                    RequireBindings(row, new[] { memory.DepthBindingId });
+                    return;
                 }
                 if (row.ImageWords.Count != memory.Depth || row.WordUseSources.Count != memory.Depth)
                 { Error("InvalidMemoryImage", "Explicit image has exactly one exact word and actual use source per address.", row); return; }

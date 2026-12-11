@@ -23,7 +23,7 @@ With Node.js 24 and npm, run the following from the repository root.
 
 ```sh
 cd ide
-npx --yes --package @vscode/vsce@4.1.1 vsce package --allow-missing-repository --no-dependencies --out ../artifacts/csharphdl-1.0.2.vsix
+npx --yes --package @vscode/vsce@4.1.1 vsce package --allow-missing-repository --no-dependencies --out ../artifacts/csharphdl-1.0.3.vsix
 ```
 
 Create the repository's `artifacts` directory first if it does not exist.
@@ -32,7 +32,7 @@ VS Code installs the Microsoft C# extension as a dependency.
 
 ## SDK projects and native debugging in VS Code
 
-Use the 1.0.2 compiler SDK and rebuild the local project service from this
+Use the 1.0.3 compiler SDK and rebuild the local project service from this
 checkout. For an SDK hardware library, enable `CSharpHdlCaptureProjectInputs`
 and set the C# HDL source root to `$(MSBuildProjectDirectory)`. Register the
 built `ProjectInputs` directory with the service and set `sdkProject` to `true`.

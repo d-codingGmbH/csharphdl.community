@@ -54,14 +54,22 @@ public sealed partial class ProjectCatalog
             lock (jobsGate) CheckWaveCapacity();
             return kind == "native" ? OpenNativeWave(parameters, cancellation) : OpenRecordedWave(parameters, cancellation);
         }
-        if (operation == "r1.wave.close") Closed(parameters, "viewId"); else Closed(parameters, "viewId", "ordinals");
+        if (operation == "r1.wave.close") Closed(parameters, "viewId");
+        else Closed(parameters, "viewId", operation == "r1.wave.catalog" ? "offset" : "ordinals");
         string id = WaveText(parameters, "viewId");
         lock (jobsGate)
         {
             Need(waveViews.TryGetValue(id, out var found), "UnknownView", "Waveform view is foreign or closed.", TraceOperationResult.ForeignContext);
             var view = found!;
             if (operation == "r1.wave.close") { CloseWave(view); return new { viewId = id, closed = true }; }
-            CheckWave(view, cancellation); Need(view.JobId != null, "NativePositionsUnavailable", "Historical recordings have no native frame/sample coordinate join.", TraceOperationResult.Unsupported);
+            CheckWave(view, cancellation);
+            if (operation == "r1.wave.catalog")
+            {
+                var offset = parameters.GetProperty("offset");
+                Need(offset.ValueKind == JsonValueKind.Number && offset.TryGetInt32(out _), "CatalogPage", "Use an exact integer offset.");
+                return view.Index.ReadCatalogPage(offset.GetInt32(), cancellation);
+            }
+            Need(view.JobId != null, "NativePositionsUnavailable", "Historical recordings have no native frame/sample coordinate join.", TraceOperationResult.Unsupported);
             var ordinals = parameters.GetProperty("ordinals");
             Need(ordinals.ValueKind == JsonValueKind.Array && ordinals.GetArrayLength() is >= 1 and <= 256 && ordinals.EnumerateArray().All(v => v.ValueKind == JsonValueKind.String),
                 "PositionLimit", "Select one to256 unique canonical projection ordinals.", TraceOperationResult.ResourceLimit);
@@ -70,10 +78,34 @@ public sealed partial class ProjectCatalog
             var projection = nativeProjections[view.JobId!];
             Need(selected.All(o => CanonicalOrdinal(o) && ulong.Parse(o, CultureInfo.InvariantCulture) < projection.Samples),
                 "PositionNotCaptured", "Projection ordinal is outside this exact owned recording.", TraceOperationResult.NotCaptured);
-            var archive = jobs[view.JobId!].Native!.Archive!.Data;
+            var parent = jobs[view.JobId!];
+            var confirmed = view.Index.ReadOrdinals(selected, cancellation);
+            if (parent.Capture is { } capture)
+            {
+                var suitePositions = selected.Select((address, i) =>
+                {
+                    ulong ordinal = ulong.Parse(address, CultureInfo.InvariantCulture);
+                    int frameIndex = checked((int)(ordinal / (ulong)capture.SignalIds.Length)), sampleIndex = (int)(ordinal % (ulong)capture.SignalIds.Length);
+                    var frame = capture.Frames[frameIndex];
+                    var sample = frame.Samples[sampleIndex];
+                    var row = confirmed[i].Sample;
+                    string time = frame.Time.ToString(), phase = frame.Phase.ToString(), signalId = sample.Storage.Id;
+                    var value = row.GetProperty("value");
+                    string bits = value.GetProperty("bits").GetString()!;
+                    Need(row.GetProperty("signalId").GetString() == signalId && row.GetProperty("time").GetString() == time &&
+                        row.GetProperty("phase").GetString() == phase && row.GetProperty("delta").GetInt32() == frame.Delta &&
+                        value.GetProperty("bitOffset").GetInt32() == 0 && value.GetProperty("width").GetInt32() == sample.Value.Type.Width &&
+                        sample.Value.Bits.EndsWith(bits, StringComparison.Ordinal),
+                        "ProjectionIntegrity", "An indexed observation differs from its owned SDK sample.", TraceOperationResult.IntegrityMismatch);
+                    return new WavePosition(address, new(frameIndex, sampleIndex, time, frame.Delta, phase, frame.IsComplete),
+                        row.GetProperty("instanceId").GetString()!, signalId, actualRootClockId);
+                }).ToArray();
+                CheckWave(view, cancellation);
+                return new { viewId = id, resourceId = view.Context.Identity.ResourceId, contextId = view.Context.ContextId, positions = suitePositions };
+            }
+            var archive = parent.Native!.Archive!.Data;
             int signals = archive.GetProperty("signalIds").GetArrayLength();
             var frames = archive.GetProperty("frames");
-            var confirmed = view.Index.ReadOrdinals(selected, cancellation);
             var positions = selected.Select((address, i) =>
             {
                 ulong ordinal = ulong.Parse(address, CultureInfo.InvariantCulture);
@@ -113,9 +145,13 @@ public sealed partial class ProjectCatalog
         token.ThrowIfCancellationRequested(); Need(!disposed, "DisposedHandle", "Waveform host is disposed.", TraceOperationResult.Unavailable);
         Need(waveViews.TryGetValue(view.Id, out var registered) && ReferenceEquals(view, registered), "UnknownView", "Waveform view is foreign or closed.", TraceOperationResult.ForeignContext);
         if (view.JobId == null) return;
-        Need(jobs.TryGetValue(view.JobId, out var parent) && parent.State == "Completed" && parent.Native != null && parent.Result != null,
+        Need(jobs.TryGetValue(view.JobId, out var parent) && parent.State == "Completed" && (parent.Native != null || parent.Capture != null) && parent.Result != null,
             "ReleasedRun", "The native parent run is released, incomplete or stale.", TraceOperationResult.Stale);
-        try { CheckWaveScope(); QuickCurrent(token); currentProject.CheckCompilerInputs(token); VerifyNative(parent!.Native!); }
+        try
+        {
+            CheckWaveScope(); QuickCurrent(token); currentProject.CheckCompilerInputs(token);
+            if (parent!.Native != null) VerifyNative(parent.Native);
+        }
         catch (Exception error) when (Known(error))
         {
             var mapped = Map(error);
@@ -135,9 +171,12 @@ public sealed partial class ProjectCatalog
                 CheckWaveScope(); CheckWaveCapacity();
                 Need(jobs.TryGetValue(jobId, out var found), "UnknownJob", "Native run belongs to another host.", TraceOperationResult.ForeignContext); var job = found!;
                 TouchStale(job);
-                Need(job.State == "Completed" && job.Native != null && job.Runner != null && job.Result != null, "WaveRunUnavailable", "A current completed owned test run is required.", TraceOperationResult.Unavailable);
+                Need(job.State == "Completed" && job.Result != null && (job.Capture != null || job.Native != null && job.Runner != null),
+                    "WaveRunUnavailable", "A current completed owned test run is required.", TraceOperationResult.Unavailable);
                 Need(job.Result!.Value.GetProperty("traceToken").GetString() == traceToken, "ForeignTrace", "Trace token does not belong to this native run.", TraceOperationResult.ForeignContext);
-                QuickCurrent(deadline.Token); currentProject.CheckCompilerInputs(deadline.Token); VerifyNative(job.Native!);
+                QuickCurrent(deadline.Token); currentProject.CheckCompilerInputs(deadline.Token);
+                if (job.Capture != null) return OpenSuiteWave(job, traceToken, deadline.Token);
+                VerifyNative(job.Native!);
                 var capture = job.Native!.Archive!.Data.GetProperty("capture"); string first = capture.GetProperty("nativeFromTime").GetString()!;
                 string signal = captureSignals[0].GetProperty("storageId").GetString()!;
                 var query = job.Runner!.Execute(NativeWire.QueryRequest(nativeContextIdentity, job.Native.Receipt!, [signal], RuntimeTime.Parse(first), RuntimeTime.Parse(first), 256, 131072).Json, deadline.Token);
@@ -174,8 +213,34 @@ public sealed partial class ProjectCatalog
             }
         }, deadline.Token);
     }
-    private object DomainMapping() => new { schema = "chdl.services.r1.single-root-domain.v1", kind = "derived-single-canonical-root", actualRootClockId,
-        projectedClockId = "r1-root-clock/" + actualRootClockId, projectedClockDomainId = "r1-root-domain/" + actualRootClockId, nativeProviderAssigned = false };
+
+    private object OpenSuiteWave(TestJob job, string traceToken, CancellationToken token)
+    {
+        var projection = nativeProjections[job.Id];
+        string id = Guid.NewGuid().ToString("N"), resource = "r1-wave/" + id;
+        var index = ServiceTraceIndex.Open(IndexOptions(projection.Store, projection.Source, projection.TraceHash, resource, Context.Identity.SourceGeneration));
+        try
+        {
+            Need(index.IndexIdentity == projection.IndexIdentity, "ProjectionIntegrity", "SDK recording index changed.", TraceOperationResult.IntegrityMismatch);
+            var identity = index.Context.Identity with { ModelId = Context.Identity.ModelId, ContentHash = Context.Identity.ContentHash,
+                RunId = job.Id, ConfigurationHash = CanonicalJson.Hash(JsonSerializer.SerializeToElement(new { parent = Context.ContextId, job.RequestIdentity, projection.IndexIdentity, viewId = id })) };
+            var context = new ServiceContext("m25-r1-native-window-v1", identity, "current", ["project.resolve", "source.resolve", "trace.open", "trace.window"], index.Context.Limits);
+            var provenance = JsonSerializer.SerializeToElement(new { kind = "native-owned", jobId = job.Id, job.RequestIdentity, traceToken,
+                sourceGeneration = Context.Identity.SourceGeneration, nativeContextIdentity, mapIdentity = nativeMapIdentity,
+                archiveIdentity = job.Capture!.Identity, nativeCompletion = "Completed", testOutcome = job.Result!.Value.GetProperty("outcome"),
+                indexIdentity = projection.IndexIdentity, traceHash = projection.TraceHash,
+                projection = new { nativeAuthority = false, indexIdentity = projection.IndexIdentity, traceHash = projection.TraceHash, ordinalMeaning = "projection-row" },
+                domainMapping = DomainMapping(sdkSuite!.Model.ClockIds[0], true) }, Json);
+            return RegisterWave(new() { Id = id, Kind = "native", JobId = job.Id, From = projection.From, To = projection.To,
+                Index = index, Context = context, Application = new(), Provenance = provenance }, token);
+        }
+        catch { index.Dispose(); throw; }
+    }
+
+    private object DomainMapping() => DomainMapping(actualRootClockId, false);
+    private static object DomainMapping(string actualRootClockId, bool wide) => new { schema = "chdl.services.r1.single-root-domain.v1",
+        kind = "derived-single-canonical-root", actualRootClockId, projectedClockId = wide ? actualRootClockId : "r1-root-clock/" + actualRootClockId,
+        projectedClockDomainId = (wide ? "native-root/" : "r1-root-domain/") + actualRootClockId, nativeProviderAssigned = false };
     private static ServiceTraceIndexOptions IndexOptions(string root, string source, string hash, string resource, string generation) => new()
     { Root = root, SourcePath = source, ExpectedTraceHash = hash, ResourceId = resource, SourceGeneration = generation,
         MaxCacheBytes = WaveCacheBytes, MaxReadBytes = 16777216, MaxStoreBytes = 16777216, MaxIndexBytes = 1048576, MaxBuildSeconds = 5 };
@@ -197,10 +262,7 @@ public sealed partial class ProjectCatalog
             try
             {
                 Need(index.IndexIdentity == selected.ExpectedIndexIdentity, "RecordingIntegrity", "Ready recording index differs from its trusted pin.", TraceOperationResult.IntegrityMismatch);
-                byte[] bytes = ProjectFiles.Read(Path.Combine(original.Root, "committed", "index.json"), original.MaxIndexBytes);
-                Need(ProjectFiles.HashBytes(bytes) == index.IndexIdentity, "RecordingIntegrity", "Ready recording index changed.", TraceOperationResult.IntegrityMismatch);
-                using var metadata = JsonDocument.Parse(bytes); var blocks = metadata.RootElement.GetProperty("blocks");
-                string from = blocks[0].GetProperty("firstTime").GetString()!, to = blocks[blocks.GetArrayLength() - 1].GetProperty("lastTime").GetString()!;
+                string from = index.FirstTime, to = index.LastTime;
                 var provenance = JsonSerializer.SerializeToElement(new { kind = "recording", recordingId,
                     synthetic = index.Header.Data.GetProperty("synthetic").GetBoolean(), sourceMode = "historical", underlyingOutcome = "NotEvaluated",
                     indexIdentity = index.IndexIdentity, traceHash = index.TraceHash, nativeAuthority = false }, Json);
@@ -220,22 +282,19 @@ public sealed partial class ProjectCatalog
             {
                 _ = view.Index.Query(new(view.From, view.From, [view.Index.Header.Signals[0].SignalId], 1), token); CheckWave(view, token);
                 return new(new { indexIdentity = view.Index.IndexIdentity, traceHash = view.Index.TraceHash, rows = view.Index.Rows,
-                    sourceBytes = view.Index.SourceBytes, header = view.Index.Header.Data, integrity = "RegisteredFullHash" });
+                    sourceBytes = view.Index.SourceBytes, header = view.Index.ClientHeader, integrity = "RegisteredFullHash" });
             },
             ["trace.window"] = (request, _, token) =>
             {
-                var p = request.Parameters; string? Optional(string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-                var window = view.Index.Query(new(p.GetProperty("from").GetString()!, p.GetProperty("to").GetString()!,
-                    p.GetProperty("signalIds").EnumerateArray().Select(v => v.GetString()!).ToArray(), p.GetProperty("limit").GetInt32(), Optional("cursor"),
-                    p.TryGetProperty("carryIn", out var carry) && carry.GetBoolean(), Optional("instanceId"), Optional("clockDomainId"), Optional("phase")), token);
+                var window = view.Index.Query(ServiceTraceIndex.WireWindow(request.Parameters), token);
                 CheckWave(view, token); return new(window);
             }
         }, sources: bindings, currentWithCancellation: token => { CheckWave(view, token); return view.Context; },
-            projectView: (_, token) => { CheckWave(view, token); return view.Index.Header.Data; }));
+            projectView: (_, token) => { CheckWave(view, token); return view.Index.ClientHeader; }));
         cancellation.ThrowIfCancellationRequested(); waveViews.Add(view.Id, view);
         try { CheckWave(view, cancellation); } catch { waveViews.Remove(view.Id); throw; }
         return new { view = new { schema = "chdl.services.r1.wave-view.v1", viewId = view.Id, kind = view.Kind, resourceId = view.Context.Identity.ResourceId,
-            contextId = view.Context.ContextId, context = CanonicalJson.Parse(ServiceWire.ContextJson(view.Context), 262144), header = view.Index.Header.Data,
+            contextId = view.Context.ContextId, context = CanonicalJson.Parse(ServiceWire.ContextJson(view.Context), 262144), header = view.Index.ClientHeader,
             coverage = new { from = view.From, to = view.To }, provenance = view.Provenance,
             limits = new { maxViews = 2, maxRecords = 256, maxSignals = 32, maxCacheBytes = WaveCacheBytes } } };
     }

@@ -40,6 +40,9 @@ namespace CSharpHDL.Model
             => ForRegisterModel(sources, 0);
 
         public static NativeLimits ForRegisterModel(IReadOnlyCollection<IrSourceFile> sources, int bankCount)
+            => ForRegisterModel(sources, bankCount, false);
+
+        public static NativeLimits ForRegisterModel(IReadOnlyCollection<IrSourceFile> sources, int bankCount, bool wideRegisterMap)
         {
             var original = new NativeLimits();
             long characters = 0;
@@ -57,9 +60,10 @@ namespace CSharpHDL.Model
                 }
             }
             bool expandedBanks = bankCount > original.MaxBanks;
-            if (!expandedSources && !expandedBanks) return original;
+            if (!expandedSources && !expandedBanks && !wideRegisterMap) return original;
             return new NativeLimits(
                 maxBanks: expandedBanks ? MaximumBanks : original.MaxBanks,
+                maxWordsPerBank: wideRegisterMap ? NativeRegisterBank.WideWords : original.MaxWordsPerBank,
                 maxArtifacts: expandedBanks ? MaximumRegisterArtifacts : original.MaxArtifacts,
                 maxGeneratedTotalBytes: expandedBanks ? MaximumGeneratedRegisterBytes : original.MaxGeneratedTotalBytes,
                 maxSourceFiles: expandedSources ? MaximumSourceFiles : original.MaxSourceFiles,

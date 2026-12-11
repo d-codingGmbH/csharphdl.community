@@ -36,6 +36,7 @@ namespace CSharpHDL.Model
                 return Convert.ToBase64String(Utf8.GetBytes(text));
             }
             IEnumerable<T> Each<T>(IEnumerable<T> items) { foreach (var item in items) { token.ThrowIfCancellationRequested(); yield return item; } }
+            var wideBanks = new HashSet<string>(metadata.Banks.Where(b => b.BusProfile == NativeRegisterBank.WideBusVersion).Select(b => b.Id), StringComparer.Ordinal);
             return new XElement("registers", A("version", NativeModelMetadata.RegistersVersion),
                 new XElement("limits", A("maxCatalogItems", l.MaxCatalogItems), A("maxProducerWork", l.MaxProducerWork), A("maxDecodedWork", l.MaxDecodedWork), A("maxTextCharacters", l.MaxTextCharacters), A("maxBanks", l.MaxBanks), A("maxWordsPerBank", l.MaxWordsPerBank), A("maxArtifacts", l.MaxArtifacts), A("maxGeneratedFileBytes", l.MaxGeneratedFileBytes), A("maxGeneratedTotalBytes", l.MaxGeneratedTotalBytes), A("maxSourceFiles", l.MaxSourceFiles), A("maxSourceFileBytes", l.MaxSourceFileBytes), A("maxSourceCatalogCharacters", l.MaxSourceCatalogCharacters)),
                 new XElement("banks", Each(metadata.Banks).OrderBy(b => b.Id, StringComparer.Ordinal).Select(b => Row("bank", b, b.OriginId,
@@ -50,7 +51,8 @@ namespace CSharpHDL.Model
                     Refs("declarations", "declaration", a.DeclarationKeys), new XElement("spans", a.Spans.Select(s => new XElement("span", A("element", s.ElementId), A("declaration", s.DeclarationKey), A("role", s.Role), Source("declarationSource", s.DeclarationSource), Source("generatedSource", s.GeneratedSource))))))),
                 new XElement("contracts", Each(metadata.Contracts).OrderBy(c => c.Id, StringComparer.Ordinal).Select(c => Row("contract", c, c.OriginId,
                     A("bank", c.BankId), A("sha256", c.Sha256), A("firstOffset", c.FirstOffset), A("wordBits", c.WordBits), A("encoding", NativeRegisterContract.WordEncoding),
-                    new XElement("projection", A("version", NativeRegisterContract.ProjectionVersion), A("encoding", "utf8-base64"), Payload(c.CanonicalProjectionJson, l.MaxTextCharacters)), Refs("wordRefs", "word", c.WordIds)))));
+                    new XElement("projection", A("version", wideBanks.Contains(c.BankId) ? NativeRegisterContract.WideProjectionVersion : NativeRegisterContract.ProjectionVersion),
+                        A("encoding", "utf8-base64"), Payload(c.CanonicalProjectionJson, l.MaxTextCharacters)), Refs("wordRefs", "word", c.WordIds)))));
         }
 
         // Select schema4 before allocating XDocument. An altered/unsupported
@@ -100,7 +102,9 @@ namespace CSharpHDL.Model
             var e = c.Element("limits");
             Shape(e, "limits", "maxWidth maxInstances maxHierarchyDepth maxArrayLength maxExpansionWork maxElements maxDepth maxCanonicalCharacters maxRuntimeWork maxStoredBits", "");
             var l = new StructuredLimits(N(e, "maxWidth"), N(e, "maxInstances"), N(e, "maxHierarchyDepth"), N(e, "maxArrayLength"), N(e, "maxExpansionWork"), N(e, "maxElements"), N(e, "maxDepth"), N(e, "maxCanonicalCharacters"), L(e, "maxRuntimeWork"), L(e, "maxStoredBits"));
-            if (!(l.MaxWidth > 0 && l.MaxWidth <= 1048576 && l.HasM17HierarchyBounds && l.MaxExpansionWork > 0 && l.MaxExpansionWork <= 1000000 && l.MaxElements > 0 && l.MaxElements <= 100000 && l.MaxDepth > 0 && l.MaxDepth <= 128 && l.MaxCanonicalCharacters > 0 && l.MaxCanonicalCharacters <= 67108864 && l.MaxRuntimeWork > 0 && l.MaxRuntimeWork <= 1000000000 && l.MaxStoredBits > 0 && l.MaxStoredBits <= 4194304))
+            bool largeMemory = (string)root.Element("memories")?.Attribute("version") == MemoryModelMetadata.LargeMemoriesVersion;
+            long storedBitsCap = largeMemory ? MemoryLimits.MaximumNativeStoredBits : MemoryLimits.MaximumBits;
+            if (!(l.MaxWidth > 0 && l.MaxWidth <= 1048576 && l.HasM17HierarchyBounds && l.MaxExpansionWork > 0 && l.MaxExpansionWork <= 1000000 && l.MaxElements > 0 && l.MaxElements <= 100000 && l.MaxDepth > 0 && l.MaxDepth <= 128 && l.MaxCanonicalCharacters > 0 && l.MaxCanonicalCharacters <= 67108864 && l.MaxRuntimeWork > 0 && l.MaxRuntimeWork <= 1000000000 && l.MaxStoredBits > 0 && l.MaxStoredBits <= storedBitsCap))
                 throw new InvalidIrException(new[] { new IrFinding("InvalidConfiguration", "M17 scalar limits exceed the supported model bounds.", S(root, "id"), null) });
             if (canonicalCharacters > l.MaxCanonicalCharacters) Limit("M17 canonical input exceeds its selected cap before core copies.");
             long files = 0, sourceCharacters = 0, executable = 0, instances = 0, nodes = 0;
@@ -148,11 +152,11 @@ namespace CSharpHDL.Model
             long work = 0, generated = 0, items = 0;
             foreach (var n in g.DescendantsAndSelf())
             { token.ThrowIfCancellationRequested(); items++; foreach (var a in n.Attributes()) work += a.Value.Length; foreach (var t in n.Nodes().OfType<XText>()) work += t.Value.Length; if (items > Math.Min(1000000, l.MaxCatalogItems) || work > Math.Min(67108864, l.MaxDecodedWork)) Limit("Register XML exceeds effective record/text bounds before copying."); }
-            string Payload(XElement node, bool artifact)
+            string Payload(XElement node, bool artifact, string projectionVersion = null)
             {
                 if (node == null || node.Elements().Any() || node.Nodes().Count() != 1 || node.FirstNode.GetType() != typeof(XText)) throw new FormatException("Invalid payload content.");
                 Shape(new XElement(node.Name, node.Attributes()), node.Name.ToString(), artifact ? "encoding" : "version encoding", "");
-                if (S(node, "encoding") != "utf8-base64" || !artifact && S(node, "version") != NativeRegisterContract.ProjectionVersion) throw new FormatException("Unsupported generated payload encoding/version.");
+                if (S(node, "encoding") != "utf8-base64" || !artifact && S(node, "version") != projectionVersion) throw new FormatException("Unsupported generated payload encoding/version.");
                 string encoded = node.Value; long maximum = artifact ? Math.Min(1048576, l.MaxGeneratedFileBytes) : Math.Min(67108864, l.MaxTextCharacters);
                 if (encoded.Length % 4 != 0 || encoded.Length > ((maximum + 2) / 3) * 4 || encoded.Any(char.IsWhiteSpace)) throw new FormatException("Noncanonical or oversized payload.");
                 long reserve = (long)encoded.Length / 4 * 3;
@@ -185,10 +189,14 @@ namespace CSharpHDL.Model
                 var spans = Group(a, "spans", "span", token).Select(s => { Shape(s, "span", "element declaration role", "declarationSource generatedSource"); return new NativeGeneratedSpanAssociation(S(s, "element"), S(s, "declaration"), ReadSource(s.Element("declarationSource")), ReadSource(s.Element("generatedSource")), S(s, "role")); });
                 return new NativeGeneratedArtifact(S(a, "instance"), S(a, "key"), ReadSource(a.Element("source")), S(a, "role"), S(a, "path"), content, S(a, "sha256"), ReadRefs(a, "declarations", "declaration", token), spans, S(a, "originId"), S(a, "id"));
             });
+            var wideBanks = new HashSet<string>(Rows("banks", "bank").Where(b =>
+                S(b, "busProfile") == NativeRegisterBank.WideBusVersion).Select(b => S(b, "id")), StringComparer.Ordinal);
             var contracts = Rows("contracts", "contract").Select(c =>
             {
                 Common(c, "contract", "bank sha256 firstOffset wordBits encoding", "projection wordRefs"); if (S(c, "encoding") != NativeRegisterContract.WordEncoding) throw new FormatException("Unknown contract word encoding.");
-                return new NativeRegisterContract(S(c, "instance"), S(c, "key"), ReadSource(c.Element("source")), S(c, "bank"), Payload(c.Element("projection"), false), S(c, "sha256"), ReadRefs(c, "wordRefs", "word", token), N(c, "firstOffset"), N(c, "wordBits"), S(c, "originId"), S(c, "id"));
+                string bank = S(c, "bank");
+                string version = wideBanks.Contains(bank) ? NativeRegisterContract.WideProjectionVersion : NativeRegisterContract.ProjectionVersion;
+                return new NativeRegisterContract(S(c, "instance"), S(c, "key"), ReadSource(c.Element("source")), bank, Payload(c.Element("projection"), false, version), S(c, "sha256"), ReadRefs(c, "wordRefs", "word", token), N(c, "firstOffset"), N(c, "wordBits"), S(c, "originId"), S(c, "id"));
             });
             return new NativeModelMetadata(banks, words, artifacts, contracts, l, token);
         }
@@ -197,7 +205,9 @@ namespace CSharpHDL.Model
             var g = root.Element("registers"); if (g == null) throw new FormatException("Missing register catalog.");
             var e = g.Element("limits"); Shape(e, "limits", "maxCatalogItems maxProducerWork maxDecodedWork maxTextCharacters maxBanks maxWordsPerBank maxArtifacts maxGeneratedFileBytes maxGeneratedTotalBytes maxSourceFiles maxSourceFileBytes maxSourceCatalogCharacters", "");
             var l = new NativeLimits(N(e, "maxCatalogItems"), N(e, "maxProducerWork"), L(e, "maxDecodedWork"), L(e, "maxTextCharacters"), N(e, "maxBanks"), N(e, "maxWordsPerBank"), N(e, "maxArtifacts"), N(e, "maxGeneratedFileBytes"), L(e, "maxGeneratedTotalBytes"), N(e, "maxSourceFiles"), N(e, "maxSourceFileBytes"), L(e, "maxSourceCatalogCharacters"));
-            if (!NativeVerifier.ValidLimits(l)) throw new InvalidIrException(new[] { new IrFinding("InvalidConfiguration", "Register limits may only reduce the frozen M17 caps.", "", null) });
+            bool wideRegisterMap = root.Element("registers")?.Element("banks")?.Elements("bank").Any(b =>
+                (string)b.Attribute("busProfile") == NativeRegisterBank.WideBusVersion) == true;
+            if (!NativeVerifier.ValidLimits(l, wideRegisterMap)) throw new InvalidIrException(new[] { new IrFinding("InvalidConfiguration", "Register limits may only reduce the frozen M17 caps.", "", null) });
             return l;
         }
         private static IEnumerable<XElement> Group(XElement parent, string name, string row, CancellationToken token)

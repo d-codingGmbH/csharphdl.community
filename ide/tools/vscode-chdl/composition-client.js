@@ -107,13 +107,42 @@ class CompositionClient {
           if (pending.operation === 'm32.describe' || pending.operation === 'm32.evaluate') {
             need(reply.data.contextId === reply.contextId && typeof reply.data.ownerId === 'string' && /^[1-9][0-9]{0,18}$/.test(reply.data.generation), 'composition source authority is missing.');
             this.authority = { contextId:reply.contextId, ownerId:reply.data.ownerId, generation:reply.data.generation };
+            this.idleLeaseMilliseconds = reply.data.capabilities?.includes('m32.session.renew') ? reply.data.limits?.idleLeaseMilliseconds : null;
           }
+          this.trackLease(pending.operation, reply);
         } else need(reply.data === null && reply.error && typeof reply.error.code === 'string', 'Typed composition refusal required.');
         this.pending = null; clearTimeout(pending.timer);
         if (reply.outcome === 'Succeeded') pending.resolve(reply);
         else pending.reject(new ServiceError(reply.error.code, String(reply.error.message).slice(0, 400), reply.outcome));
       }
     } catch (error) { this.fail(new ServiceError('R2Protocol', 'The composition route returned invalid, foreign or oversized data.')); }
+  }
+
+  clearLease() {
+    clearTimeout(this.leaseTimer);
+    this.lease = null;
+  }
+
+  trackLease(operation, reply) {
+    if (['m32.evaluate', 'm32.session.close', 'm32.session.cancel'].includes(operation)) this.clearLease();
+    const idle = this.idleLeaseMilliseconds;
+    if (!Number.isSafeInteger(idle) || idle < 5000 || idle > 300000 ||
+        !['m32.session.open', 'm32.session.advance', 'm32.session.pause', 'm32.session.renew'].includes(operation)) return;
+    const { session } = reply.data;
+    this.clearLease();
+    need(session && typeof session.sessionId === 'string' && typeof session.version === 'string' &&
+      /^[1-9][0-9]{0,18}$/.test(session.version), 'Exact composition lease cursor required.');
+    if (session.nativeDisposed) return;
+    const lease = this.lease = { sessionId:session.sessionId, expectedVersion:session.version };
+    this.leaseTimer = setTimeout(() => {
+      const current = () => this.lease === lease && !this.closed && !this.stopping;
+      if (!current()) return;
+      void this.request('m32.session.renew', lease, reply.contextId, current, 5000).catch(() => {
+        // The next explicit request reports the actual expired or stale session.
+        if (this.lease === lease) this.clearLease();
+      });
+    }, Math.floor(idle / 5));
+    this.leaseTimer.unref();
   }
 
   request(operation, parameters = {}, context = null, guard = () => true, milliseconds = 60000, cleanup = false) {
@@ -158,7 +187,7 @@ class CompositionClient {
   async stop(milliseconds = 5000) {
     if (this.stopPromise) return this.stopPromise;
     milliseconds = Math.min(5000, Math.max(1, Number.isSafeInteger(milliseconds) ? milliseconds : 5000));
-    this.stopping = true; this.cancelPending(true);
+    this.stopping = true; this.clearLease(); this.cancelPending(true);
     this.stopPromise = (async () => {
       if (!this.closed) this.process.stdin.end();
       const wait = ms => new Promise(resolve => { const timer = setTimeout(() => resolve(false), ms); this.exit.then(() => { clearTimeout(timer); resolve(true); }); });

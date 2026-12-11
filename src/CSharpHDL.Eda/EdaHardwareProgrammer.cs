@@ -15,12 +15,16 @@ public interface IEdaHardwareProgrammerAdapter
 public sealed record EdaHardwareProgramExecution(string Code, int? ExitCode, byte[] Stdout, byte[] Stderr,
     bool CompletionVerified, bool TerminationConfirmed, EdaHardwareObservationPayload? Observation = null);
 public sealed record EdaHardwareProgrammerOptions(string Root, string LeaseRoot, Guid OwnerId,
-    int MaxActions = 32, long StoreBytes = 1073741824);
+    int MaxActions = 32, long StoreBytes = 1073741824)
+{
+    public long ArchiveBytes { get; init; } = 1073741824;
+    public bool SharedJournal { get; init; }
+}
 public sealed record EdaHardwareActionRecord(Guid AttemptId, EdaDocument Request, EdaDocument Status);
 public sealed record EdaHardwareBytes(string Sha256, long Offset, long TotalBytes, byte[] Bytes, bool Truncated, long? NextOffset);
 
 /// <summary>Explicit macOS action journal. Construction/query/replay never launches an adapter.</summary>
-public sealed class EdaHardwareProgrammer
+public sealed partial class EdaHardwareProgrammer
 {
     private readonly EdaHardwareProgrammerOptions options;
     private readonly IEdaHardwareProgrammerAdapter adapter;
@@ -32,7 +36,8 @@ public sealed class EdaHardwareProgrammer
     {
         ArgumentNullException.ThrowIfNull(options); ArgumentNullException.ThrowIfNull(adapter);
         if (!Path.IsPathFullyQualified(options.Root) || !Path.IsPathFullyQualified(options.LeaseRoot) || options.OwnerId == Guid.Empty ||
-            options.MaxActions is < 1 or > 64 || options.StoreBytes is < 1048576 or > 1073741824) throw Error("HardwareConfiguration");
+            options.MaxActions is < 1 or > 64 || options.StoreBytes is < 1048576 or > 1073741824 ||
+            options.ArchiveBytes is < 0 or > 1073741824) throw Error("HardwareConfiguration");
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.Root)); leaseRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.LeaseRoot));
         if (root.Equals(leaseRoot, StringComparison.OrdinalIgnoreCase) || root.StartsWith(leaseRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || leaseRoot.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw Error("HardwareConfiguration");
@@ -84,7 +89,7 @@ public sealed class EdaHardwareProgrammer
         EdaHardwareWire.ValidateBeforeEffect(request, permission, inventory, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         long reserve = request.Data.GetProperty("artifact").GetProperty("bytes").GetInt64() +
             request.Data.GetProperty("limits").GetProperty("maxOutputBytes").GetInt64() + 2097152; // 1MiB scratch plus bounded journal/control/temporary publication.
-        if (Directory.EnumerateDirectories(root).Count() >= options.MaxActions || Footprint() + reserve > options.StoreBytes) throw Error("HardwareRetentionLimit");
+        MakeAdmissionRoom(deviceId, targetLock, reserve, token);
         string dir = ActionPath(actionId); Directory.CreateDirectory(dir); Directory.CreateDirectory(Path.Combine(dir, "control")); Directory.CreateDirectory(Path.Combine(dir, "work"));
         Guid attemptId = Guid.NewGuid();
         Save(Path.Combine(dir, "request.json"), Encoding.UTF8.GetBytes(request.Data.GetRawText()));
@@ -188,6 +193,7 @@ public sealed class EdaHardwareProgrammer
     {
         CheckId(actionId); CheckOwner(); using var held = Lock(Path.Combine(root, ".lock"));
         var record = ReadAction(actionId) ?? throw Error("HardwareAbsentAction");
+        if (S(record.Request.Data, "operation") != operation) throw Error("HardwareOperation");
         if (S(record.Status.Data, "lifecycle") == "Completed") return record;
         using var target = TargetLock(S(record.Request.Data.GetProperty("target"), "deviceId")); CheckPriorSession(target, true);
         using var session = Lock(Path.Combine(ActionPath(actionId), ".session"), false);
@@ -205,6 +211,7 @@ public sealed class EdaHardwareProgrammer
         ArgumentNullException.ThrowIfNull(verifyNoEffectiveWorker); token.ThrowIfCancellationRequested(); CheckId(actionId); CheckOwner();
         using var held = Lock(Path.Combine(root, ".lock"));
         var record = ReadAction(actionId) ?? throw Error("HardwareAbsentAction");
+        if (S(record.Request.Data, "operation") != operation) throw Error("HardwareOperation");
         using var target = TargetLock(S(record.Request.Data.GetProperty("target"), "deviceId"));
         var prior = ReadLease(target) ?? throw Error("HardwareLeaseData");
         string sessionPath = Path.Combine(ActionPath(actionId), ".session");
@@ -218,37 +225,35 @@ public sealed class EdaHardwareProgrammer
         WriteLease(target, sessionPath, false, ConfigurationReceipt(target));
     }
 
-    public EdaJobArtifactPage Artifacts(Guid actionId, int offset, int limit)
+    public EdaJobArtifactPage Artifacts(Guid actionId, int offset, int limit) => QueryAction(actionId, (dir, record) =>
     {
-        var record = Status(actionId) ?? throw Error("HardwareAbsentAction");
         if (offset < 0 || limit < 1 || limit > record.Request.Data.GetProperty("limits").GetProperty("maxQueryItems").GetInt32()) throw Error("HardwareQueryLimit");
-        var names = ArtifactNames.Where(n => File.Exists(Path.Combine(ActionPath(actionId), n))).ToArray();
+        var names = ArtifactNames.Where(n => File.Exists(Path.Combine(dir, n))).ToArray();
         if (offset > names.Length) throw Error("HardwareQueryLimit");
         var items = names.Skip(offset).Take(limit)
-            .Select(n => { byte[] b = EdaJobFiles.Read(Path.Combine(ActionPath(actionId), n), 16777216); return new EdaJobArtifact(n, EdaJobFiles.Hash(b), b.Length); }).ToArray();
+            .Select(n => { byte[] b = EdaJobFiles.Read(Path.Combine(dir, n), 16777216); return new EdaJobArtifact(n, EdaJobFiles.Hash(b), b.Length); }).ToArray();
         var page = new EdaJobArtifactPage(offset, names.Length, items, offset + items.Length < names.Length);
         if (JsonSerializer.SerializeToUtf8Bytes(page).Length > record.Request.Data.GetProperty("limits").GetProperty("maxQueryBytes").GetInt32())
             throw Error("HardwareQueryLimit");
         return page;
-    }
+    });
 
-    public EdaHardwareBytes ReadArtifact(Guid actionId, string name, long offset, int limit)
+    public EdaHardwareBytes ReadArtifact(Guid actionId, string name, long offset, int limit) => QueryAction(actionId, (dir, record) =>
     {
-        var record = Status(actionId) ?? throw Error("HardwareAbsentAction");
         if (!ArtifactNames.Contains(name, StringComparer.Ordinal) || offset < 0 || limit < 1 ||
             limit > record.Request.Data.GetProperty("limits").GetProperty("maxQueryBytes").GetInt32()) throw Error("HardwareQueryLimit");
-        byte[] bytes = EdaJobFiles.Read(Path.Combine(ActionPath(actionId), name), 16777216);
+        byte[] bytes = EdaJobFiles.Read(Path.Combine(dir, name), 16777216);
         if (offset > bytes.LongLength) throw Error("HardwareQueryLimit");
         byte[] slice = bytes.AsSpan((int)offset, (int)Math.Min(limit, bytes.LongLength - offset)).ToArray();
         long next = offset + slice.Length; bool truncated = next < bytes.LongLength;
-        return new(EdaJobFiles.Hash(bytes), offset, bytes.LongLength, slice, truncated, truncated ? next : null);
-    }
+        return new EdaHardwareBytes(EdaJobFiles.Hash(bytes), offset, bytes.LongLength, slice, truncated, truncated ? next : null);
+    });
 
     private static readonly string[] ArtifactNames = ["stdout.bin", "stderr.bin", "receipt.json", "capture.bin", "samples.bin"];
     private string ActionPath(Guid actionId) => Path.Combine(root, actionId.ToString("D"));
-    private EdaHardwareActionRecord? ReadAction(Guid actionId)
+    private EdaHardwareActionRecord? ReadActionAt(Guid actionId, string dir)
     {
-        string dir = ActionPath(actionId); EdaJobFiles.RejectLinks(dir); if (!Directory.Exists(dir)) return null;
+        EdaJobFiles.RejectLinks(dir); if (!Directory.Exists(dir)) return null;
         if (!File.Exists(Path.Combine(dir, "status.json"))) throw Error("HardwareIncompleteJournal");
         var request = EdaHardwareWire.Parse(Encoding.UTF8.GetString(EdaJobFiles.Read(Path.Combine(dir, "request.json"), EdaHardwareWire.MaxBytes)));
         var status = EdaHardwareWire.Parse(Encoding.UTF8.GetString(EdaJobFiles.Read(Path.Combine(dir, "status.json"), EdaHardwareWire.MaxBytes)));
@@ -268,7 +273,7 @@ public sealed class EdaHardwareProgrammer
             if (S(status.Data, "operation") == "measure")
                 boundFiles.AddRange(new[] { ("capture.bin", "originalCaptureSha256"), ("samples.bin", "samplesSha256") });
             foreach (var artifact in boundFiles)
-                if (EdaJobFiles.Hash(EdaJobFiles.Read(Path.Combine(dir, artifact.File), 16777216)) != S(value, artifact.Hash))
+                if (EdaJobFiles.HashFile(Path.Combine(dir, artifact.File), 16777216) != S(value, artifact.Hash))
                     throw Error("HardwareArtifactChanged");
         }
         return new(attemptId, request, status);
@@ -283,7 +288,7 @@ public sealed class EdaHardwareProgrammer
         if (!File.Exists(owner))
         {
             if (Directory.EnumerateFileSystemEntries(root).Any(p => Path.GetFileName(p) != ".lock")) throw Error("HardwareUnownedStore");
-            WriteNew(owner, EdaJobFiles.Wrap(new { options.OwnerId, operation, leaseRootHash = EdaPlannerWire.HashText(leaseRoot) })); FlushDirectory(Path.GetDirectoryName(root)!);
+            WriteNew(owner, EdaJobFiles.Wrap(new { options.OwnerId, operation = JournalOperation, leaseRootHash = EdaPlannerWire.HashText(leaseRoot) })); FlushDirectory(Path.GetDirectoryName(root)!);
         }
         CheckOwner();
     }
@@ -291,9 +296,10 @@ public sealed class EdaHardwareProgrammer
     {
         var d = EdaJobFiles.Payload(Path.Combine(root, "owner.json"));
         if (d.GetProperty("ownerId").GetGuid() != options.OwnerId || S(d, "leaseRootHash") != EdaPlannerWire.HashText(leaseRoot)) throw Error("HardwareForeignOwner");
-        if ((d.TryGetProperty("operation", out var op) ? op.GetString() : "program") != operation) throw Error("HardwareOperation");
+        if ((d.TryGetProperty("operation", out var op) ? op.GetString() : "program") != JournalOperation) throw Error("HardwareOperation");
     }
-    private FileStream TargetLock(string deviceId) => Lock(Path.Combine(leaseRoot, EdaPlannerWire.HashText(deviceId) + ".lease"));
+    private string JournalOperation => options.SharedJournal ? "shared" : operation;
+    private FileStream TargetLock(string deviceId, bool create = true) => Lock(Path.Combine(leaseRoot, EdaPlannerWire.HashText(deviceId) + ".lease"), create);
     private static FileStream Lock(string path, bool create = true)
     {
         EdaJobFiles.RejectLinks(path); if (File.Exists(path)) EdaJobFiles.Regular(path);
@@ -327,22 +333,6 @@ public sealed class EdaHardwareProgrammer
     {
         byte[] bytes = Encoding.UTF8.GetBytes(CanonicalJson.Canonical(CanonicalJson.Seal(CanonicalJson.Parse(JsonSerializer.Serialize(new { session, quarantined, programReceiptHash })))));
         lease.Position = 0; lease.SetLength(0); lease.Write(bytes); lease.Flush(true); FlushDirectory(Path.GetDirectoryName(lease.Name)!);
-    }
-    private long Footprint()
-    {
-        long total = 0; int entries = 0;
-        void Walk(string directory, int depth)
-        {
-            if (depth > 8) throw Error("HardwareRetentionLimit");
-            foreach (string p in Directory.EnumerateFileSystemEntries(directory))
-            {
-                if (++entries > 2048) throw Error("HardwareRetentionLimit"); EdaJobFiles.RejectLinks(p);
-                if (Directory.Exists(p)) Walk(p, depth + 1);
-                else { EdaJobFiles.Regular(p); total = checked(total + new FileInfo(p).Length); }
-            }
-        }
-        Walk(root, 0);
-        return total;
     }
     private static EdaDocument MakeStatus(EdaDocument request, string life, string outcome, string effect, string? receipt, string? diagnostic,
         string? observation = null, string verification = "NotEvaluated") => EdaHardwareWire.Create(new

@@ -35,7 +35,7 @@ public static class VhdlCli
             "validate"=>new[]{"--source","--store","--work","--tools","--model","--artifact","--limits"},
             "inspect"=>new[]{"--source","--store","--model","--artifact","--limits"},
             "invoke"=>new[]{"--source","--store","--work","--tools","--request"},
-            "compare"=>new[]{"--source","--store","--work","--tools","--case","--limits"},
+            "compare"=>new[]{"--source","--store","--work","--tools","--case","--model","--plan","--evidence","--limits","--comparison-host"},
             "qualify-wrong"=>new[]{"--source","--store","--work","--tools","--candidate"},_=>throw Invalid()
         };
         var options=new Dictionary<string,string>(StringComparer.Ordinal);for(int i=1;i<args.Length;i+=2){if(i+1==args.Length||!allowed.Contains(args[i],StringComparer.Ordinal)||!options.TryAdd(args[i],args[i+1])||args[i+1].Length==0)throw Invalid();}
@@ -44,14 +44,31 @@ public static class VhdlCli
         var sources=new VhdlSourceFactory(PathOption("--source","."));var store=new VhdlArtifactStore(new(){Root=PathOption("--store","artifacts/vhdl/store"),Sources=sources});var tools=new VhdlToolOptions(){ToolsRoot=PathOption("--tools","artifacts/toolchains/hdl"),WorkRoot=PathOption("--work","artifacts/vhdl/work")};var app=new VhdlLocalApplication(store,sources,tools);
         if(command=="capabilities")return app.Host.Capabilities().Data;if(command=="catalog")return VhdlApplicationWire.Catalog(sources,app.Host.Capabilities());
         JsonElement? limits=options.TryGetValue("--limits",out var limitsPath)?CanonicalJson.Parse(ReadFile(limitsPath,token),65536):null;
-        if(command=="compare")return VhdlWorkflow.Run(Required("--case"),sources,store,tools,limits,token);
+        if(command=="compare")
+        {
+            if(!options.TryGetValue("--plan",out var planPath))
+            {
+                if(options.ContainsKey("--model")||options.ContainsKey("--evidence")||options.ContainsKey("--comparison-host"))throw Invalid();
+                return VhdlWorkflow.Run(Required("--case"),sources,store,tools,limits,token);
+            }
+            if(options.ContainsKey("--case"))throw Invalid();
+            if(options.TryGetValue("--comparison-host",out string? profile))
+            {
+                if(profile!="macos-27.2.1")throw Invalid();
+                tools=new VhdlToolOptions{ToolsRoot=tools.ToolsRoot,WorkRoot=tools.WorkRoot,HostProfile=VhdlHostProfile.ComparisonMacos2721};
+            }
+            const int maxPlanBytes=4*1024*1024;
+            string modelName=Required("--model"),evidenceDirectory=Path.GetFullPath(Required("--evidence"));
+            var plan=CanonicalJson.Parse(ReadFile(planPath,token,maxPlanBytes),maxPlanBytes);
+            return VhdlWorkflow.RunAuthored(modelName,plan,evidenceDirectory,sources,store,tools,limits,token);
+        }
         if(command=="qualify-wrong")return VhdlApplicationWire.Parse(CanonicalJson.Seal(VhdlWrongTranslationQualification.Run(sources,store,tools,Path.GetFullPath(Required("--candidate")),token)));
         if(command=="invoke")return app.Host.Invoke(Required("--request")=="-"?Read(input,token):ReadFile(Required("--request"),token),token);
         string model=Required("--model");if(command=="request")return sources.CreateRequest(model,selectedLimits:limits).Data;
         var request=sources.CreateRequest(model,command,command=="export"?null:Required("--artifact"),toolProfileHash:command=="validate"?VhdlToolProfile.Identity:null,selectedLimits:limits);return app.Host.Execute(request,token).Data;
     }
-    private static string ReadFile(string path,CancellationToken token){using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);if(stream.Length>65536)throw new VhdlContractException("InputBudget","Complete JSON input exceeds its fixed byte cap.",VhdlStatus.ResourceLimit);using var reader=new StreamReader(stream,new UTF8Encoding(false,true),false);return Read(reader,token);}
-    private static string Read(TextReader reader,CancellationToken token){using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);deadline.CancelAfter(30000);var text=new StringBuilder();var buffer=new char[4096];int n;while((n=reader.ReadAsync(buffer.AsMemory(),deadline.Token).AsTask().WaitAsync(deadline.Token).GetAwaiter().GetResult())!=0){if(n>65536-text.Length)throw new VhdlContractException("InputBudget","Complete JSON input exceeds its finite cap.",VhdlStatus.ResourceLimit);text.Append(buffer,0,n);}string result=text.ToString();if(new UTF8Encoding(false,true).GetByteCount(result)>65536)throw new VhdlContractException("InputBudget","Complete UTF-8 input exceeds its finite byte cap.",VhdlStatus.ResourceLimit);return result;}
+    private static string ReadFile(string path,CancellationToken token,int maximum=65536){using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);if(stream.Length>maximum)throw new VhdlContractException("InputBudget","Complete JSON input exceeds its fixed byte cap.",VhdlStatus.ResourceLimit);using var reader=new StreamReader(stream,new UTF8Encoding(false,true),false);return Read(reader,token,maximum);}
+    private static string Read(TextReader reader,CancellationToken token,int maximum=65536){using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);deadline.CancelAfter(30000);var text=new StringBuilder();var buffer=new char[4096];int n;while((n=reader.ReadAsync(buffer.AsMemory(),deadline.Token).AsTask().WaitAsync(deadline.Token).GetAwaiter().GetResult())!=0){if(n>maximum-text.Length)throw new VhdlContractException("InputBudget","Complete JSON input exceeds its finite cap.",VhdlStatus.ResourceLimit);text.Append(buffer,0,n);}string result=text.ToString();if(new UTF8Encoding(false,true).GetByteCount(result)>maximum)throw new VhdlContractException("InputBudget","Complete UTF-8 input exceeds its finite byte cap.",VhdlStatus.ResourceLimit);return result;}
     public static int Exit(JsonElement result)
     {
         if(!result.TryGetProperty("status",out var status))return 0;return status.GetString() switch

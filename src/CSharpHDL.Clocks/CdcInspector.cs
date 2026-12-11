@@ -8,22 +8,39 @@ namespace CSharpHDL.Clocks;
 /// reviewed logical graph, never physical CDC safety, timing or MTBF.</summary>
 public static class CdcInspector
 {
+    public const int LargeLogicalModelBytes = 16_777_216;
+
     public static CdcReport Analyze(ModelDescriptor descriptor, IReadOnlyDictionary<string, IrSourceFile> currentSources,
         CdcReviewedPatterns patterns, IEnumerable<CdcInputDomainAssumption>? inputDomainAssumptions = null,
         CancellationToken token = default)
+        => AnalyzeCore(descriptor, currentSources, patterns, inputDomainAssumptions, false, token);
+
+    /// <summary>Inspect the reviewed logical equations with the larger model and payload envelope.</summary>
+    public static CdcReport AnalyzeLarge(ModelDescriptor descriptor, IReadOnlyDictionary<string, IrSourceFile> currentSources,
+        CdcReviewedPatterns patterns, IEnumerable<CdcInputDomainAssumption>? inputDomainAssumptions = null,
+        CancellationToken token = default)
+        => AnalyzeCore(descriptor, currentSources, patterns, inputDomainAssumptions, true, token);
+
+    private static CdcReport AnalyzeCore(ModelDescriptor descriptor, IReadOnlyDictionary<string, IrSourceFile> currentSources,
+        CdcReviewedPatterns patterns, IEnumerable<CdcInputDomainAssumption>? inputDomainAssumptions, bool large, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(descriptor); ArgumentNullException.ThrowIfNull(currentSources); ArgumentNullException.ThrowIfNull(patterns);
         token.ThrowIfCancellationRequested();
-        if (descriptor.CanonicalIr.Length > 1_048_576 || Encoding.UTF8.GetByteCount(descriptor.CanonicalIr) > 1_048_576)
-            throw new CdcInspectionException("ResourceLimit", "CDC canonical input exceeds 1 MiB.");
-        if (descriptor.FrontendVersion != "m30-frontend-v1") throw new CdcInspectionException("UnsupportedProfile", "CDC analysis requires the selected M30 frontend.");
+        int maxBytes = large ? LargeLogicalModelBytes : 1_048_576;
+        if (descriptor.CanonicalIr.Length > maxBytes || Encoding.UTF8.GetByteCount(descriptor.CanonicalIr) > maxBytes)
+            throw new CdcInspectionException("ResourceLimit", $"CDC canonical input exceeds {maxBytes} bytes.");
+        if (descriptor.FrontendVersion != "m30-frontend-v1" && !(large && descriptor.FrontendVersion == "m31-frontend-v1"))
+            throw new CdcInspectionException("UnsupportedProfile", "CDC analysis requires the selected clocked frontend.");
         if (descriptor.Name.Length is < 1 or > 4096 ||
             descriptor.ContentHash != IrIdentity.Hash(descriptor.CanonicalIr))
             throw new CdcInspectionException("InvalidDescriptor", "The descriptor must bind the exact M30 frontend and canonical content hash.");
         HardwareModel model;
         try { model = CanonicalIr.Deserialize(descriptor.CanonicalIr, token); }
         catch (InvalidIrException e) { throw new CdcInspectionException(e.Findings.Any(f => f.Code == "UnsupportedProfile") ? "UnsupportedProfile" : "InvalidModel", "Descriptor IR failed selected-profile admission."); }
-        if (!IrProfile.IsM30(model.Profile)) throw new CdcInspectionException("UnsupportedProfile", "CDC analysis explicitly requires m30-v1.");
+        bool clockOnlyM31 = large && IrProfile.IsM31(model.Profile) && model.ClockMetadata?.Domains.Count > 0 &&
+            model.ResolutionMetadata is { Nets.Count: 0, Drivers.Count: 0, Boundaries.Count: 0 };
+        if (!IrProfile.MatchesFrontend(model.Profile, descriptor.FrontendVersion) || !(IrProfile.IsM30(model.Profile) || clockOnlyM31))
+            throw new CdcInspectionException("UnsupportedProfile", "Logical CDC analysis requires M30 or the selected clock-only M31 profile.");
         if (CanonicalIr.Serialize(model, token) != descriptor.CanonicalIr) throw new CdcInspectionException("InvalidDescriptor", "The descriptor encoding is not canonical.");
         if (currentSources.Count != model.Sources.Count || currentSources.Count > 64 || currentSources.Any(p => p.Value is null || p.Key != p.Value.Path) ||
             model.Sources.Any(s => !currentSources.TryGetValue(s.Path, out var current) || current.Hash != s.Hash || current.Utf16Length != s.Utf16Length))
@@ -33,13 +50,14 @@ public static class CdcInspector
         if (assumptions.Length > 1024 || assumptions.Any(a => a is null || !CdcReviewedPattern.CanonicalId(a.StorageId) || !CdcReviewedPattern.CanonicalId(a.DomainId) ||
                 string.IsNullOrWhiteSpace(a.Rationale) || a.Rationale.Length > 2048 || a.Rationale.Any(char.IsControl)))
             throw new ArgumentException("Input-domain assumptions must be finite, nonnull and carry a review rationale.", nameof(inputDomainAssumptions));
-        return new Inspection(model, descriptor.ContentHash, patterns, assumptions, token).Run();
+        return new Inspection(model, descriptor.ContentHash, patterns, assumptions, large, token).Run();
     }
 
     private sealed class Inspection
     {
         private readonly HardwareModel model;
         private readonly string hash;
+        private readonly bool large;
         private readonly CdcReviewedPatterns reviewed;
         private readonly CdcInputDomainAssumption[] assumptions;
         private readonly CdcGraph g;
@@ -58,9 +76,9 @@ public static class CdcInspector
         private readonly Dictionary<string, HashSet<string>> consumers = new(StringComparer.Ordinal);
         private readonly HashSet<string> diagnosed = new(StringComparer.Ordinal);
 
-        internal Inspection(HardwareModel model, string hash, CdcReviewedPatterns reviewed, CdcInputDomainAssumption[] assumptions, CancellationToken token)
+        internal Inspection(HardwareModel model, string hash, CdcReviewedPatterns reviewed, CdcInputDomainAssumption[] assumptions, bool large, CancellationToken token)
         {
-            this.model = model; this.hash = hash; this.reviewed = reviewed; this.assumptions = assumptions;
+            this.model = model; this.hash = hash; this.reviewed = reviewed; this.assumptions = assumptions; this.large = large;
             g = new CdcGraph(model, token);
             domains = model.ClockMetadata.Domains.ToDictionary(d => d.Id, d => new CdcDomain(d, g.Canonical), StringComparer.Ordinal);
             processDomains = model.ClockMetadata.ProcessDomains.ToDictionary(p => p.ProcessId, p => p.DomainId, StringComparer.Ordinal);
@@ -117,11 +135,11 @@ public static class CdcInspector
                 roles = p.Roles.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => new { r.Key, ids = r.Value })
             })));
             string sourceHash = IrIdentity.Hash(JsonSerializer.Serialize(model.Sources.OrderBy(s => s.Path, StringComparer.Ordinal).Select(s => new { s.Path, s.Hash, s.Utf16Length })));
-            string identity = IrIdentity.Hash(JsonSerializer.Serialize(new { analysis = "chdl.clocks.m30.cdc-analysis.v1", contentHash = hash, sourceCatalogHash = sourceHash, assumptionsHash, reviewedBindingsHash = bindingsHash }));
+            string identity = IrIdentity.Hash(JsonSerializer.Serialize(new { analysis = large ? "chdl.clocks.logical-cdc-analysis.v2" : "chdl.clocks.m30.cdc-analysis.v1", contentHash = hash, sourceCatalogHash = sourceHash, assumptionsHash, reviewedBindingsHash = bindingsHash }));
             return new CdcReport(model, hash, sourceHash, g.Canonical, registerDomains, domains,
                 findings.OrderBy(f => f.Code, StringComparer.Ordinal).ThenBy(f => f.SourceStorageId, StringComparer.Ordinal).ThenBy(f => f.TargetStorageId, StringComparer.Ordinal),
                 crossings.OrderBy(c => c.SourceStorageId, StringComparer.Ordinal).ThenBy(c => c.TargetStorageId, StringComparer.Ordinal), facts.OrderBy(f => f.PatternId, StringComparer.Ordinal).ThenBy(f => f.SourceStorageId, StringComparer.Ordinal),
-                orderedAssumptions, assumptionsHash, bindingsHash, identity);
+                orderedAssumptions, assumptionsHash, bindingsHash, identity, large);
         }
 
         private void Add(CdcFinding finding)
@@ -239,7 +257,8 @@ public static class CdcInspector
         private bool CheckFifo(CdcFifoPattern pattern)
         {
             if (!Roles(pattern, ["writeBinary", "readBinary", "writeGray", "readGray", "fullState", "emptyState", "writeAck", "readAck", "readWord", "slots", "readToWrite", "writeToRead", "writeEnable", "readEnable", "writeData", "writeReady", "readReady", "full", "empty", "writeAccepted", "readAccepted", "readData"], out var r)) return false;
-            if (pattern.Depth is not (4 or 8) || pattern.Width is not (5 or 8) || pattern.Stages is not (2 or 3)) return false;
+            bool admittedWidth = large ? pattern.Width is >= 1 and <= 4096 : pattern.Width is 5 or 8;
+            if (pattern.Depth is not (4 or 8) || !admittedWidth || pattern.Stages is not (2 or 3)) return false;
             string S(string key) => r[key][0];
             var writeDomain = domains[pattern.SourceDomainId]; var readDomain = domains[pattern.DestinationDomainId];
             var pointerType = new IrType(pattern.Depth == 4 ? 3 : 4); var wordType = new IrType(pattern.Width);

@@ -45,13 +45,13 @@ public static class RuntimeLoader
         => Admit(canonicalIr, expectedContentHash, null, null, RuntimeSourceMode.FrozenArtifact, limits, cancellationToken);
 
     private static RuntimeException Invalid(string code, string text) => new(new RuntimeDiagnostic(RuntimeFailure.InvalidModel, text, code: code));
-    internal static RuntimeLimits EffectiveM17Limits(RuntimeLimits requested)
+    internal static RuntimeLimits EffectiveM17Limits(RuntimeLimits requested, bool largeMemory = false)
         => new(
             maxWidth: Math.Min(requested.MaxWidth, 1_048_576),
             maxModelElements: Math.Min(requested.MaxModelElements, 100_000),
             maxDepth: Math.Min(requested.MaxDepth, 128),
             maxCanonicalChars: Math.Min(requested.MaxCanonicalChars, 67_108_864),
-            maxStoredBits: Math.Min(requested.MaxStoredBits, 4_194_304),
+            maxStoredBits: Math.Min(requested.MaxStoredBits, largeMemory ? MemoryLimits.MaximumNativeStoredBits : 4_194_304),
             maxEvents: Math.Min(requested.MaxEvents, 262_144),
             maxTimestamps: Math.Min(requested.MaxTimestamps, 65_536),
             maxObservations: Math.Min(requested.MaxObservations, 262_144),
@@ -144,9 +144,10 @@ public static class RuntimeLoader
         try { model = CanonicalIr.Deserialize(canonical, token); }
         catch (OperationCanceledException) { throw new RuntimeException(RuntimeFailure.Canceled, "Model admission canceled."); }
         catch (InvalidIrException error) { Findings(error.Findings, limits); throw; }
-        limits = requested ?? (IrProfile.IsM31(model.Profile) ? RuntimeLimits.ForM31() : IrProfile.IsM30(model.Profile) ? RuntimeLimits.ForM30() : IrProfile.IsM17(model.Profile) ? RuntimeLimits.ForM17() : new RuntimeLimits());
+        bool largeMemory = IrProfile.IsM17(model.Profile) && model.MemoryMetadata?.Limits.UsesLargeNativeAggregate == true;
+        limits = requested ?? (largeMemory ? RuntimeLimits.ForM17LargeMemory() : IrProfile.IsM31(model.Profile) ? RuntimeLimits.ForM31() : IrProfile.IsM30(model.Profile) ? RuntimeLimits.ForM30() : IrProfile.IsM17(model.Profile) ? RuntimeLimits.ForM17() : new RuntimeLimits());
         if (ResolvedLogicRuntime.ClockProfile(model.Profile)) limits = EffectiveM30Limits(limits);
-        else if (IrProfile.IsM17(model.Profile)) limits = EffectiveM17Limits(limits);
+        else if (IrProfile.IsM17(model.Profile)) limits = EffectiveM17Limits(limits, largeMemory);
         if (descriptor is not null && !IrProfile.MatchesFrontend(model.Profile, descriptor.FrontendVersion))
             throw Invalid("DescriptorEnvelope", "Descriptor frontend does not match the verified native schema/profile.");
         if (ResolvedLogicRuntime.ClockProfile(model.Profile) && (model.MemoryMetadata is not null || model.RegisterMetadata is not null))
@@ -242,12 +243,24 @@ public static class RuntimeLoader
             literalBits += reset.Bits.Length;
         }
         if (model.MemoryMetadata is { } imageCatalog)
-        foreach (var image in imageCatalog.Images)
-        foreach (var word in image.ImageWords)
         {
-            Charge(word.Length);
-            if (word.Length > limits.MaxStoredBits - literalBits) throw new RuntimeException(RuntimeFailure.ResourceLimit, "Memory image payload exceeds the stored-bit budget.");
-            literalBits += word.Length;
+            foreach (var image in imageCatalog.Images)
+            {
+                if (image.Pages.Count != 0)
+                {
+                    long bits = (long)image.ImageWords.Count * image.Pages[0].Width;
+                    Charge(bits);
+                    if (bits > limits.MaxStoredBits - literalBits) throw new RuntimeException(RuntimeFailure.ResourceLimit, "Memory image payload exceeds the stored-bit budget.");
+                    literalBits += bits;
+                    continue;
+                }
+                foreach (var word in image.ImageWords)
+                {
+                    Charge(word.Length);
+                    if (word.Length > limits.MaxStoredBits - literalBits) throw new RuntimeException(RuntimeFailure.ResourceLimit, "Memory image payload exceeds the stored-bit budget.");
+                    literalBits += word.Length;
+                }
+            }
         }
         var roots = new Dictionary<string, string>(StringComparer.Ordinal);
         string Resolve(string id)
@@ -300,7 +313,8 @@ public static class RuntimeLoader
             if (domainEvents)
             {
                 m30Roots.Add(root);
-                if (m30Roots.Count > 2) throw Invalid("UnsupportedClockDomain", "The selected domain profile permits at most two independent root clocks.");
+                int maximum = IrProfile.IsM31(model.Profile) ? MultiClockMetadata.MaximumResolvedRoots : 2;
+                if (m30Roots.Count > maximum) throw Invalid("UnsupportedClockDomain", "Independent root clocks exceed the selected domain profile limit.");
             }
             else if (clockId is not null && clockId != root) throw Invalid("UnsupportedClockDomain", "Clock aliases do not resolve to one native root input.");
             clockId = root;

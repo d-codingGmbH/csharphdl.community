@@ -2,13 +2,14 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using CSharpHDL.Model;
+using CSharpHDL.Comparison;
 
 namespace CSharpHDL.Vhdl.Comparison;
 
 /// <summary>Independent stimulus/observation consumer of complete DUT units; expected bits never enter this text.</summary>
 internal static class VhdlHarness
 {
-    internal static string Create(VhdlNativeOrigin origin,JsonElement limits,CancellationToken token)
+    internal static string Create(VhdlNativeOrigin origin,JsonElement limits,CancellationToken token,string? runId=null,TextWriter? stimulus=null)
     {
         var input=origin.Model;int L(string key)=>limits.GetProperty(key).GetInt32();
         if(origin.Checks.Count is <1||origin.Checks.Count>L("maxObservationRecords")||origin.Checks.Count>L("maxChecks"))throw Error("SampleBudget","Mandatory complete observations exceed the selected cap.",VhdlStatus.ResourceLimit);
@@ -32,16 +33,25 @@ internal static class VhdlHarness
         foreach(var cell in storage){slices.Add(cell.Original.Id,(next-1,next-cell.Original.Type.Width));next-=cell.Original.Type.Width;}
         Add("signal watch:std_ulogic_vector("+(width-1).ToString(CultureInfo.InvariantCulture)+" downto 0):=(others=>'X');\nbegin");
         Add("dut:entity work."+input.Plan.EntityName+"(rtl) port map("+string.Join(", ",ports.Select(p=>p.Name+"=>i_"+p.Original.Id).Concat(input.Plan.Storage.Values.Where(s=>s.Port==VhdlPortDirection.Output).OrderBy(s=>s.Original.Id,StringComparer.Ordinal).Select(s=>s.Name+"=>open")).Append(VhdlLayout.ObservationPort+"=>watch"))+");");
-        Add("process\nprocedure settle is variable previous:std_ulogic_vector(watch'range);variable quiet:natural:=0;begin for budget in 1 to "+(L("maxForeignSettleDeltas")-1).ToString(CultureInfo.InvariantCulture)+" loop previous:=watch;wait for 0 fs;if watch=previous then quiet:=quiet+1;else quiet:=0;end if;if quiet=2 then assert chdl_native(watch) report \"M09_DOMAIN|observation|\"&to_string(watch) severity failure;return;end if;end loop;assert false report \"M09_SETTLE_BUDGET\" severity failure;end;\nvariable output_line:line;begin\nsettle;");
+        Add("process\nprocedure settle is variable previous:std_ulogic_vector(watch'range);variable quiet:natural:=0;begin for budget in 1 to "+(L("maxForeignSettleDeltas")-1).ToString(CultureInfo.InvariantCulture)+" loop previous:=watch;wait for 0 fs;if watch=previous then quiet:=quiet+1;else quiet:=0;end if;if quiet=2 then assert chdl_native(watch) report \"M09_DOMAIN|observation|\"&to_string(watch) severity failure;return;end if;end loop;assert false report \"M09_SETTLE_BUDGET\" severity failure;end;");
+        var checksByPosition=origin.Checks.Select((check,index)=>(check,index))
+            .ToLookup(item=>(item.check.Time,item.check.Phase));
+        if(runId is not null)
+        {
+            EmitTables(runId);
+            return text.ToString();
+        }
+        Add("variable output_line:line;begin\nsettle;");
         var emitted=new HashSet<int>();
         void Sample(string time,string phase)
         {
-            for(int i=0;i<origin.Checks.Count;i++)
+            foreach(var (check,i) in checksByPosition[(time,phase)])
             {
-                var check=origin.Checks[i];if(check.Time!=time||check.Phase!=phase)continue;if(!emitted.Add(i))throw Error("DuplicateObservation","A fixed original stop point would be emitted twice.",VhdlStatus.InvalidResult);
+                if(!emitted.Add(i))throw Error("DuplicateObservation","A fixed original stop point would be emitted twice.",VhdlStatus.InvalidResult);
                 var cell=input.Plan.Storage[check.StorageId];var canonical=input.Plan.Storage[cell.CanonicalId];var span=slices[check.StorageId];
                 string observed=phase=="PreCommit"&&canonical.Owner==VhdlCellOwner.ExternalInput?(canonical.Original.Type.Domain==IrDomain.Logic4?"std_ulogic_vector'(0=>i_"+canonical.Original.Id+")":"i_"+canonical.Original.Id):"watch("+span.High.ToString(CultureInfo.InvariantCulture)+" downto "+span.Low.ToString(CultureInfo.InvariantCulture)+")";
-                Add("write(output_line,string'(\"CHDL|"+i.ToString(CultureInfo.InvariantCulture)+"|\"));write(output_line,time'image(now));write(output_line,string'(\"|"+phase+"|\"));write(output_line,to_string("+observed+"));writeline(output,output_line);");
+                string ordinal=i.ToString(CultureInfo.InvariantCulture);
+                Add("write(output_line,string'(\"CHDL|"+ordinal+"|\"));write(output_line,time'image(now));write(output_line,string'(\"|"+phase+"|\"));write(output_line,to_string("+observed+"));writeline(output,output_line);");
             }
         }
         void Drive(JsonElement e){var v=Input(e);Add("i_"+e.GetProperty("targetId").GetString()+" <= "+VhdlExpressions.Literal(v.Type,v.Bits)+";");}
@@ -55,6 +65,104 @@ internal static class VhdlHarness
         }
         if(emitted.Count!=origin.Checks.Count)throw Error("UnsupportedStopPoint","A mandatory original observation has no exact startup/batch stop point; none is dropped.",VhdlStatus.UnsupportedComparison);
         Add("write(output_line,string'(\"CHDL_END|"+origin.Checks.Count.ToString(CultureInfo.InvariantCulture)+"\"));writeline(output,output_line);wait;end process;end architecture;");return text.ToString();
+
+        void EmitTables(string nonce)
+        {
+            // Keep the stimulus and selectors as bounded data. The expected
+            // values do not enter either the harness or its stimulus file.
+            ArgumentNullException.ThrowIfNull(stimulus);
+            string Number(int n)=>n.ToString(CultureInfo.InvariantCulture);
+            int busWidth=Math.Max(1,ports.Select(port=>port.Original.Type.Width).DefaultIfEmpty().Max());
+            var indices=ports.Select((port,index)=>(port.Original.Id,index)).ToDictionary(item=>item.Id,item=>item.index,StringComparer.Ordinal);
+            var sampleKinds=new Dictionary<string,int>(StringComparer.Ordinal);
+            int records=0,dataBytes=0;
+            void Write(string line)
+            {
+                token.ThrowIfCancellationRequested();
+                int size=Encoding.UTF8.GetByteCount(line)+1;
+                if(size>L("maxToolInputBytes")-dataBytes)
+                    throw Error("HarnessBytes","Authored stimulus exceeds the bounded tool input.",VhdlStatus.ResourceLimit);
+                dataBytes+=size;
+                stimulus.Write(line);
+                stimulus.Write('\n');
+            }
+            void WriteSample((NativeCheck check,int index) item)
+            {
+                var cell=input.Plan.Storage[item.check.StorageId];var canonical=input.Plan.Storage[cell.CanonicalId];
+                var span=slices[item.check.StorageId];
+                string expression=item.check.Phase=="PreCommit"&&canonical.Owner==VhdlCellOwner.ExternalInput
+                    ? canonical.Original.Type.Domain==IrDomain.Logic4 ? "std_ulogic_vector'(0=>i_"+canonical.Original.Id+")" : "i_"+canonical.Original.Id
+                    : "watch("+Number(span.High)+" downto "+Number(span.Low)+")";
+                if(!sampleKinds.TryGetValue(expression,out int kind))
+                {
+                    kind=sampleKinds.Count;
+                    sampleKinds.Add(expression,kind);
+                }
+                Write(Number(item.index)+" "+Number(kind));
+                records++;
+            }
+            void WriteDrive(JsonElement e)
+            {
+                string id=e.GetProperty("targetId").GetString()!;
+                Write(Number(indices[id])+" "+Input(e).Bits.PadLeft(busWidth,'0'));
+            }
+            var startup=checksByPosition[("0","StartupSettled")].ToArray();
+            Write(Number(startup.Length));
+            foreach(var item in startup)WriteSample(item);
+            foreach(var batch in batches)
+            {
+                bool IsClock(JsonElement e)=>input.Plan.Storage[e.GetProperty("targetId").GetString()!].CanonicalId==input.Plan.ClockId;
+                var regular=batch.Where(e=>!IsClock(e)).OrderBy(e=>e.GetProperty("targetId").GetString(),StringComparer.Ordinal).ToArray();
+                var clocks=batch.Where(IsClock).ToArray();
+                var pre=checksByPosition[(batch.Key,"PreCommit")].ToArray();
+                var settled=checksByPosition[(batch.Key,"Settled")].ToArray();
+                UInt128 time=VhdlTime.Parse(batch.Key).Femtoseconds;
+                string stamp=string.Join(" ",new[]{time/1_000_000_000_000_000,time/1_000_000%1_000_000_000,time%1_000_000}
+                    .Select(part=>part.ToString(CultureInfo.InvariantCulture)));
+                Write(stamp+" "+string.Join(" ",new[]{regular.Length,clocks.Length,pre.Length,settled.Length}.Select(Number)));
+                foreach(var e in regular)WriteDrive(e);
+                foreach(var e in clocks)WriteDrive(e);
+                foreach(var item in pre)WriteSample(item);
+                foreach(var item in settled)WriteSample(item);
+            }
+            if(records!=origin.Checks.Count)
+                throw Error("UnsupportedStopPoint","A mandatory original observation has no exact startup/batch stop point; none is dropped.",VhdlStatus.UnsupportedComparison);
+
+            Add("file plan:text open read_mode is \"comparison-plan.txt\";");
+            Add("procedure sample(ordinal:natural;phase:string;value:std_ulogic_vector) is variable sample_line:line;begin "+
+                "write(sample_line,string'(\"CHDL|"+nonce+"|\"));write(sample_line,ordinal);write(sample_line,string'(\"|\"));"+
+                "write(sample_line,time'image(now));write(sample_line,string'(\"|\"));write(sample_line,phase);"+
+                "write(sample_line,string'(\"|\"));write(sample_line,to_string(value));writeline(output,sample_line);end;");
+            Add("procedure observe(count:natural;phase:string) is variable data_line:line;variable ordinal,selector:natural;begin "+
+                "for j in 1 to count loop readline(plan,data_line);read(data_line,ordinal);read(data_line,selector);case selector is");
+            foreach(var (expression,kind) in sampleKinds)
+                Add("when "+Number(kind)+"=>sample(ordinal,phase,"+expression+");");
+            Add("when others=>assert false report \"CHDL_SELECTOR\" severity failure;end case;end loop;end;");
+            void EmitDrives(string count)
+            {
+                Add("for j in 1 to "+count+" loop readline(plan,row);read(row,target);read(row,value);case target is");
+                for(int i=0;i<ports.Length;i++)
+                {
+                    var port=ports[i];
+                    string value=port.Original.Type.Domain==IrDomain.Logic4?"value(0)":
+                        "value("+Number(port.Original.Type.Width-1)+" downto 0)";
+                    Add("when "+Number(i)+"=>i_"+port.Original.Id+" <= "+value+";");
+                }
+                Add("when others=>assert false report \"CHDL_DRIVE\" severity failure;end case;end loop;");
+            }
+            Add("variable row,footer:line;variable stamp:time;variable seconds,ns_part,fs_part,startup,regular,clocked,pre,settled,target:natural;"+
+                "variable value:std_ulogic_vector("+Number(busWidth-1)+" downto 0);begin "+
+                "settle;readline(plan,row);read(row,startup);observe(startup,\"StartupSettled\");");
+            Add("while not endfile(plan) loop readline(plan,row);read(row,seconds);read(row,ns_part);read(row,fs_part);"+
+                "stamp:=seconds*1 sec+ns_part*1 ns+fs_part*1 fs;read(row,regular);read(row,clocked);"+
+                "read(row,pre);read(row,settled);if stamp>now then wait for stamp-now;end if;");
+            EmitDrives("regular");
+            Add("wait for 0 fs;settle;");
+            EmitDrives("clocked");
+            Add("wait for 0 fs;observe(pre,\"PreCommit\");settle;observe(settled,\"Settled\");end loop;");
+            Add("file_close(plan);write(footer,string'(\"CHDL_END|"+nonce+"|"+Number(origin.Checks.Count)+"\"));"+
+                "writeline(output,footer);wait;end process;end architecture;");
+        }
     }
     internal static IReadOnlyList<VhdlValue> Parse(string stdout,VhdlNativeOrigin origin,JsonElement limits,CancellationToken token)
     {
@@ -72,5 +180,24 @@ internal static class VhdlHarness
         }
         if(values.Any(v=>v is null))throw Error("MissingSamples","Not every fixed required original sample was observed.",VhdlStatus.Incomplete);return Array.AsReadOnly(values.Select(v=>v!).ToArray());
     }
+    internal static void ReadEvidence(string stdout,VhdlNativeOrigin origin,string runId,CancellationToken token,
+        Action<int,VhdlValue> record)
+    {
+        SimulatorComparisonTransport.Read(stdout,runId,origin.Checks.Count,token,(index,time,phase,bits)=>
+        {
+            var check=origin.Checks[index];
+            if(time!=check.Time+" fs"||phase!=check.Phase)
+                throw Error("SampleContext","Actual sample time or phase differs from the mandatory stop point.",VhdlStatus.InvalidResult);
+            if(bits.Any(c=>"UWLH-".Contains(c,StringComparison.Ordinal)))
+                throw Error("ForeignValueDomain","Actual observation is outside native 01XZ.",VhdlStatus.UnsupportedComparison);
+            VhdlValue value;
+            try { value=new(check.Expected.Width,check.Expected.Signed,check.Expected.Domain,bits); }
+            catch(VhdlContractException)
+            { throw Error("SampleType","Actual bits differ from the mandatory sample type.",VhdlStatus.InvalidResult); }
+            record(index,value);
+        },(code,incomplete)=>Error(code,"Ordered simulator records do not match the owned run and its complete check set.",
+            incomplete?VhdlStatus.Incomplete:VhdlStatus.InvalidResult));
+    }
+
     private static VhdlContractException Error(string code,string message,VhdlStatus status)=>VhdlNativeOrigin.Error(code,message,status);
 }

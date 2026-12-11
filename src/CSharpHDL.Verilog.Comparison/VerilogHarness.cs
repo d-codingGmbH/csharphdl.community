@@ -2,12 +2,13 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using CSharpHDL.Model;
+using CSharpHDL.Comparison;
 
 namespace CSharpHDL.Verilog.Comparison;
 
 internal static class VerilogHarness
 {
-    internal static string Create(VerilogNativeOrigin origin,JsonElement limits,CancellationToken token)
+    internal static string Create(VerilogNativeOrigin origin,JsonElement limits,CancellationToken token,string? runId=null)
     {
         var input=origin.Model;int L(string key)=>limits.GetProperty(key).GetInt32();
         if(origin.Checks.Count>L("maxObservationRecords")||origin.Checks.Count>L("maxChecks"))throw VerilogNativeOrigin.Error("SampleBudget","Mandatory checks exceed the complete selected sample cap.",VerilogStatus.ResourceLimit);
@@ -26,9 +27,12 @@ internal static class VerilogHarness
             Add("i_"+id+" = "+v.Width.ToString(CultureInfo.InvariantCulture)+(v.Signed?"'sb":"'b")+v.Bits.ToLowerInvariant()+";");
         }
         foreach(var seed in captured.GetProperty("initialInputs").EnumerateArray())Drive(seed);Add("#0;");
+        var checksByPosition=origin.Checks.Select((check,index)=>(check,index))
+            .ToLookup(item=>(item.check.Time,item.check.Phase));
+        string marker=runId is null?"":runId+"|";
         var emitted=new HashSet<int>();void Sample(string time,string phase,bool immediate)
         {
-            for(int i=0;i<origin.Checks.Count;i++){var c=origin.Checks[i];if(c.Time!=time||c.Phase!=phase)continue;if(!emitted.Add(i))throw VerilogNativeOrigin.Error("DuplicateObservation","Mandatory observation would be sampled twice.",VerilogStatus.InvalidResult);Add((immediate?"$display":"$strobe")+"(\"CHDL|"+i.ToString(CultureInfo.InvariantCulture)+"|%0d|"+phase+"|%b\", $time, dut."+input.Plan.Storage[c.StorageId].Name+");");}
+            foreach(var (c,i) in checksByPosition[(time,phase)]){if(!emitted.Add(i))throw VerilogNativeOrigin.Error("DuplicateObservation","Mandatory observation would be sampled twice.",VerilogStatus.InvalidResult);Add((immediate?"$display":"$strobe")+"(\"CHDL|"+marker+i.ToString(CultureInfo.InvariantCulture)+"|%0d|"+phase+"|%b\", $time, dut."+input.Plan.Storage[c.StorageId].Name+");");}
         }
         Sample("0","StartupSettled",true);UInt128 previous=0;
         foreach(var batch in batches)
@@ -39,7 +43,7 @@ internal static class VerilogHarness
             Sample(batch.Key,"PreCommit",true);Sample(batch.Key,"Settled",false);
         }
         if(emitted.Count!=origin.Checks.Count)throw VerilogNativeOrigin.Error("UnsupportedStopPoint","A mandatory observation has no exact startup/batch stop point; no vector is dropped.",VerilogStatus.UnsupportedComparison);
-        Add("$strobe(\"CHDL_END|"+origin.Checks.Count.ToString(CultureInfo.InvariantCulture)+"\");");Add("end");Add("endmodule");return text.ToString();
+        Add("$strobe(\"CHDL_END|"+marker+origin.Checks.Count.ToString(CultureInfo.InvariantCulture)+"\");");Add("end");Add("endmodule");return text.ToString();
     }
     internal static IReadOnlyList<VerilogValue> Parse(string stdout,VerilogNativeOrigin origin,JsonElement limits,CancellationToken token)
     {
@@ -56,4 +60,21 @@ internal static class VerilogHarness
         }
         if(values.Any(v=>v is null))throw VerilogNativeOrigin.Error("MissingSamples","Not every fixed required sample was actually observed.",VerilogStatus.Incomplete);return Array.AsReadOnly(values.Select(v=>v!).ToArray());
     }
+    internal static void ReadEvidence(string stdout,VerilogNativeOrigin origin,string runId,CancellationToken token,
+        Action<int,VerilogValue> record)
+    {
+        SimulatorComparisonTransport.Read(stdout,runId,origin.Checks.Count,token,(index,time,phase,bits)=>
+        {
+            var check=origin.Checks[index];
+            if(time!=check.Time||phase!=check.Phase)
+                throw VerilogNativeOrigin.Error("SampleContext","Actual sample time or phase differs from the mandatory stop point.",VerilogStatus.InvalidResult);
+            VerilogValue value;
+            try { value=new(check.Expected.Width,check.Expected.Signed,check.Expected.Domain,bits.ToUpperInvariant()); }
+            catch(VerilogContractException)
+            { throw VerilogNativeOrigin.Error("SampleType","Actual bits differ from the mandatory sample type.",VerilogStatus.InvalidResult); }
+            record(index,value);
+        },(code,incomplete)=>VerilogNativeOrigin.Error(code,"Ordered simulator records do not match the owned run and its complete check set.",
+            incomplete?VerilogStatus.Incomplete:VerilogStatus.InvalidResult));
+    }
+
 }

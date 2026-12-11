@@ -12,6 +12,20 @@ class WaveformViews {
   theme(){const kind=this.host.window.activeColorTheme?.kind,K=this.host.ColorThemeKind;if(!K||kind===undefined)return 'dark';return kind===K.Light?'light':kind===K.HighContrast?'high-contrast':kind===K.HighContrastLight?'high-contrast-light':'dark';}
   revealLatest(kind,currentOnly=false){const entry=[...this.views.values()].reverse().find(e=>!e.closed&&(!kind||e.view.kind===kind)&&(!currentOnly||this.live(e)));if(!entry)return null;entry.panel.reveal(entry.panel.viewColumn,false);return this.inspect(entry.view.viewId);}
   async facade(client,context,operation,parameters,isCurrent=()=>!client.closed&&!client.stopping){const state=this.state();return client.request({owner:state.owner,generation:state.generation,sequence:'wave/'+(++this.sequence),operation,parameters,contextId:context,isCurrent,timeoutMilliseconds:5000});}
+  async readCatalog(view,client,context,isCurrent){
+    const instances=new Map(),types=new Map(),signals=[];
+    const merge=(table,items,key)=>{for(const item of items){const id=item[key];M.need(!table.has(id)||M.same(table.get(id),item),'Catalog mapping changed between pages.','CatalogIntegrity');table.set(id,item);}};
+    for(let offset=0;offset<view.header.signalCount;offset+=view.header.pageSize){
+      const {data}=await this.facade(client,context,'r1.wave.catalog',{viewId:view.viewId,offset},isCurrent);
+      const end=Math.min(offset+view.header.pageSize,view.header.signalCount);
+      M.need(data?.indexIdentity===view.provenance.indexIdentity&&data.traceHash===view.provenance.traceHash&&data.catalogSha256===view.header.catalogSha256&&
+        data.offset===offset&&data.next===(end<view.header.signalCount?end:null)&&Array.isArray(data.signals)&&data.signals.length===end-offset&&
+        Array.isArray(data.instances)&&Array.isArray(data.types)&&data.instances.length<=data.signals.length&&data.types.length<=data.signals.length,
+        'Catalog page differs from its owned index.','CatalogIntegrity');
+      signals.push(...data.signals);merge(instances,data.instances,'instanceId');merge(types,data.types,'id');
+    }
+    return M.validateView({...view,header:{...view.header,sources:[],instances:[...instances.values()],types:[...types.values()],signals}},view.kind);
+  }
   nativeCurrent(entry){const state=this.state(),job=this.hardware.retained?.job;return !entry.stale&&state.status==='Current'&&state.owner===entry.owner&&state.generation===entry.generation&&state.contextId===entry.facadeContext&&job?.state==='Completed'&&job.jobId===entry.view.provenance.jobId&&job.result?.traceToken===entry.view.provenance.traceToken;}
   live(entry){return !this.disposed&&!entry.closed&&!entry.client.closed&&!entry.client.stopping&&(entry.view.kind==='recording'||this.nativeCurrent(entry));}
   async open(options={kind:'native'}){
@@ -29,7 +43,8 @@ class WaveformViews {
     let admitted;
     try{
       const reply=await this.facade(client,context,'r1.wave.open',parameters,()=>!this.disposed&&this.state().client===client&&this.state().generation===generation);
-      const view=M.validateView(reply.data?.view,options.kind);admitted=view;
+      let view=M.validateView(reply.data?.view,options.kind);admitted=view;
+      if(M.isWide(view))view=await this.readCatalog(view,client,context,()=>!this.disposed&&this.state().client===client&&this.state().generation===generation);
       M.need(this.state().generation===generation&&this.state().contextId===context,'Source changed while the waveform opened.','Stale');
       const from=view.coverage.from,to=(M.time(from)+1n<=M.time(view.coverage.to)?M.time(from)+1n:M.time(view.coverage.to)).toString();
       const rendererRoot=path.resolve(__dirname,'../waveform-probe'),webRoot=path.join(__dirname,'web'),nonce=crypto.randomBytes(18).toString('base64');
@@ -43,7 +58,9 @@ class WaveformViews {
       const assets={codec:path.join(rendererRoot,'codec.js'),renderer:path.join(rendererRoot,'renderer/renderer.js'),style:path.join(rendererRoot,'renderer/renderer.css'),hostStyle:path.join(webRoot,this.host.waveformHostStyle==='visualstudio'?'visual-studio.css':'waveform.css'),client:path.join(webRoot,'waveform.js')};
       const pins={};for(const [key,file]of Object.entries(assets)){const info=fs.lstatSync(file);M.need(info.isFile()&&!info.isSymbolicLink()&&info.size<=262144,'Bounded local renderer assets required.');pins[key]=digest(fs.readFileSync(file));}
       const uri=file=>panel.webview.asWebviewUri(vscode.Uri.file(file)).toString(),script=file=>'<script nonce="'+nonce+'" src="'+uri(file)+'"></script>';
-      const assertions=view.kind==='native'?this.hardware.retained.job.result.cases.map(c=>{const bindings=this.hardware.retained.job.result.captureSignals.filter(s=>s.instanceId===c.instanceId&&(s.storageId===c.signalId||s.key===c.signalId));M.need(bindings.length===1,'The authored case must identify one exact captured storage binding.');return {...Object.fromEntries(['id','status','instanceId','instancePath','time','phase','position'].map(key=>[key,M.copy(c[key])])),signalId:bindings[0].storageId};}):[];
+      const result=view.kind==='native'&&(this.hardware.retained.result||this.hardware.retained.job.result);
+      const cases=result?.schema==='chdl.services.r1.test-result.v3'?result.cases.filter(c=>c.status==='Failed').slice(0,64):result?.cases||[];
+      const assertions=cases.map(c=>{const signalId=M.capturedSignal(result,c);M.need(signalId,'The authored case must identify one exact captured storage binding.');return {...Object.fromEntries(['id','status','instanceId','instancePath','time','phase','position'].map(key=>[key,M.copy(c[key])])),signalId};});
       const boot={schema:SCHEMA,view,epoch:entry.epoch,token:entry.token,from,to,signalIds:view.header.signals.slice(0,32).map(s=>s.signalId),assertions,assetPins:pins,theme:this.theme()};
       panel.webview.html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'nonce-'+nonce+'\'; style-src '+panel.webview.cspSource+'; base-uri \'none\'; object-src \'none\';"><title>C# HDL Waveform</title><link rel="stylesheet" href="'+uri(assets.style)+'"><link rel="stylesheet" href="'+uri(assets.hostStyle)+'"></head><body><main id="waveform">Loading a bounded captured window…</main><script nonce="'+nonce+'">globalThis.CHDL_M25_WAVE_BOOT='+JSON.stringify(boot).replaceAll('<','\\u003c')+';</script>'+script(assets.codec)+script(assets.renderer)+script(assets.client)+'</body></html>';
       await entry.readyPromise;if(this.theme()!==boot.theme)await this.act(view.viewId,{kind:'theme',theme:this.theme()});return this.inspect(view.viewId);

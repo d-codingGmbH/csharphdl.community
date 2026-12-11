@@ -74,21 +74,27 @@ public sealed partial class VhdlValidator
     internal VhdlAnalysisEvidence AnalyzeForQualification(VhdlEmission emission,JsonElement limits,CancellationToken token,string? entity=null,string? architecture=null,IReadOnlyList<string>? order=null,Action<System.Diagnostics.Process>? onAnalysisStarted=null,Action<string>? staged=null,Action<string,System.Diagnostics.Process>? onToolStarted=null,Action<string,string>? stageCompleted=null)
         => Analyze(emission,limits,token,entity,architecture,order,onAnalysisStarted,staged,onToolStarted:onToolStarted,stageCompleted:stageCompleted);
     // Only the trusted comparison assembly supplies a bench; no wire request accepts source or executable arguments.
-    internal VhdlSimulationResult Simulate(VhdlEmission emission,string bench,JsonElement limits,CancellationToken token,Action<System.Diagnostics.Process>? onRuntimeLaunched=null)
+    internal VhdlSimulationResult Simulate(VhdlEmission emission,string bench,JsonElement limits,CancellationToken token,Action<System.Diagnostics.Process>? onRuntimeLaunched=null,
+        string? stimulus=null)
     {
         if(emission.Map.Schema is not ("chdl.vhdl.map.v1" or "chdl.vhdl.map.v2"))
             throw new ToolFailure("SimulationProfile","The legacy simulation entry accepts only v1/v2 emissions.",VhdlStatus.UnsupportedModel);
-        return SimulateCore(emission,bench,limits,token,onRuntimeLaunched);
+        return SimulateCore(emission,bench,limits,token,onRuntimeLaunched,stimulus:stimulus);
     }
-    private VhdlSimulationResult SimulateCore(VhdlEmission emission,string bench,JsonElement limits,CancellationToken token,Action<System.Diagnostics.Process>? onRuntimeLaunched=null,bool m17Synthesis=false,Action<ToolProcessResult>? onRuntimeCompleted=null,Action<string,bool,ReadOnlyMemory<byte>>? onToolOutput=null,OwnedProcessRunner? r1Runner=null)
+    private VhdlSimulationResult SimulateCore(VhdlEmission emission,string bench,JsonElement limits,CancellationToken token,Action<System.Diagnostics.Process>? onRuntimeLaunched=null,bool m17Synthesis=false,Action<ToolProcessResult>? onRuntimeCompleted=null,Action<string,bool,ReadOnlyMemory<byte>>? onToolOutput=null,OwnedProcessRunner? r1Runner=null,
+        string? stimulus=null)
     {
         VhdlSimulationResult? result=null;
-        var evidence=Analyze(emission,limits,token,bench:bench,onSimulation:r=>result=r,onRuntimeLaunched:onRuntimeLaunched,m17Synthesis:m17Synthesis,onRuntimeCompleted:onRuntimeCompleted,onToolOutput:onToolOutput,r1Runner:r1Runner);
+        var evidence=Analyze(emission,limits,token,bench:bench,onSimulation:r=>result=r,onRuntimeLaunched:onRuntimeLaunched,m17Synthesis:m17Synthesis,onRuntimeCompleted:onRuntimeCompleted,onToolOutput:onToolOutput,r1Runner:r1Runner,stimulus:stimulus);
         if(evidence.Status!=VhdlStatus.Validated)throw new VhdlToolValidationException(evidence);
         return result??throw new ToolFailure("SimulationEvidence","Complete simulated evidence unavailable.",VhdlStatus.Incomplete);
     }
-    private VhdlAnalysisEvidence Analyze(VhdlEmission emission,JsonElement limits,CancellationToken token,string? selectedEntity=null,string? selectedArchitecture=null,IReadOnlyList<string>? selectedOrder=null,Action<System.Diagnostics.Process>? onAnalysisStarted=null,Action<string>? staged=null,string? bench=null,Action<VhdlSimulationResult>? onSimulation=null,Action<System.Diagnostics.Process>? onRuntimeLaunched=null,Action<string,System.Diagnostics.Process>? onToolStarted=null,Action<string,string>? stageCompleted=null,bool m17Synthesis=false,Action<ToolProcessResult>? onRuntimeCompleted=null,Action<string,bool,ReadOnlyMemory<byte>>? onToolOutput=null,OwnedProcessRunner? r1Runner=null)
+    private VhdlAnalysisEvidence Analyze(VhdlEmission emission,JsonElement limits,CancellationToken token,string? selectedEntity=null,string? selectedArchitecture=null,IReadOnlyList<string>? selectedOrder=null,Action<System.Diagnostics.Process>? onAnalysisStarted=null,Action<string>? staged=null,string? bench=null,Action<VhdlSimulationResult>? onSimulation=null,Action<System.Diagnostics.Process>? onRuntimeLaunched=null,Action<string,System.Diagnostics.Process>? onToolStarted=null,Action<string,string>? stageCompleted=null,bool m17Synthesis=false,Action<ToolProcessResult>? onRuntimeCompleted=null,Action<string,bool,ReadOnlyMemory<byte>>? onToolOutput=null,OwnedProcessRunner? r1Runner=null,
+        string? stimulus=null)
     {
+        if(tools.HostProfile==VhdlHostProfile.ComparisonMacos2721&&
+            (bench is null||onSimulation is null||m17Synthesis||emission.Map.Schema is not ("chdl.vhdl.map.v1" or "chdl.vhdl.map.v2")))
+            throw new ToolFailure("ComparisonHostProfile","The selected macOS host profile requires trusted direct VHDL simulation.",VhdlStatus.UnsupportedModel);
         if(tools.HostProfile==VhdlHostProfile.M23Clang2100411Sdk272&&(bench is null||onSimulation is null||m17Synthesis||emission.Map.Schema!="chdl.vhdl.map.v3"||emission.Manifest.Schema!="chdl.vhdl.manifest.v3"))
             throw new ToolFailure("QualificationHostProfile","The additive host profile is restricted to trusted M16 v3 simulation qualification.",VhdlStatus.UnsupportedModel);
         if(tools.HostProfile==VhdlHostProfile.Clang2100411Sdk272&&
@@ -103,10 +109,18 @@ public sealed partial class VhdlValidator
         var order=selectedOrder??layout.GetProperty("analysisOrder").EnumerateArray().Select(p=>p.GetString()!).ToArray();
         if(order.Count!=emission.Files.Count||order.Distinct(StringComparer.Ordinal).Count()!=order.Count||order.Any(p=>!emission.Files.Any(f=>f.Path==p)))throw new ToolFailure("UnitClosure","Selected analysis order is not the exact emitted closure.",VhdlStatus.LibraryRejected);
         int benchBytes=bench is null?0:Encoding.UTF8.GetByteCount(bench);
-        if(bench is not null&&benchBytes<1||benchBytes+emission.Files.Sum(f=>(long)f.ByteLength)>L("maxToolInputBytes")||layout.GetProperty("units").GetArrayLength()+(bench is null?0:2)>L("maxDesignUnits")||layout.GetProperty("libraries").GetArrayLength()>L("maxLibraries")||VhdlToolProfile.Document.Data.GetProperty("files").GetArrayLength()>L("maxSelectedToolFiles"))throw new ToolFailure("ToolInput","Complete selected source/unit/library/tool closure exceeds its cap.",VhdlStatus.ResourceLimit);
+        int stimulusBytes=stimulus is null?0:Encoding.UTF8.GetByteCount(stimulus);
+        if(bench is not null&&benchBytes<1||benchBytes+(long)stimulusBytes+emission.Files.Sum(f=>(long)f.ByteLength)>L("maxToolInputBytes")||layout.GetProperty("units").GetArrayLength()+(bench is null?0:2)>L("maxDesignUnits")||layout.GetProperty("libraries").GetArrayLength()>L("maxLibraries")||VhdlToolProfile.Document.Data.GetProperty("files").GetArrayLength()>L("maxSelectedToolFiles"))throw new ToolFailure("ToolInput","Complete selected source/unit/library/tool closure exceeds its cap.",VhdlStatus.ResourceLimit);
         using var workspace=new OwnedToolWorkspace(options.WorkRoot);workspace.ReserveDirectory("build");workspace.ReserveToolTemporaryDirectory();string work=Path.Combine(workspace.Path,"build");
         Directory.CreateDirectory(Path.Combine(work,"work"));foreach(var file in emission.Files)workspace.Write("build/"+file.Path,file.GetBytes());
         if(bench is not null)workspace.Write("build/harness.vhd",Encoding.UTF8.GetBytes(bench));
+        string? stimulusHash=null;
+        if(stimulus is not null)
+        {
+            byte[] data=Encoding.UTF8.GetBytes(stimulus);
+            workspace.Write("build/comparison-plan.txt",data);
+            stimulusHash=VhdlToolProfile.Hash(data);
+        }
         string cache=Path.Combine(work,"work/chdl_work-obj08.cf");string? cacheHash=null;
         void CheckCache(){if(cacheHash is null)return;OwnedToolWorkspace.RejectLinks(cache);if(!File.Exists(cache)||new FileInfo(cache).Length>L("maxWorkdirBytes")||VhdlToolProfile.Hash(File.ReadAllBytes(cache))!=cacheHash)throw new ToolFailure("WorkCacheChanged","Fresh analyzed library changed between owned tool stages.",VhdlStatus.IntegrityMismatch);}
         var commands=new List<VhdlToolCommand>();var warnings=new List<string>();string Clean(string s)=>s.Replace(work,"<owned>",StringComparison.Ordinal).Replace(tools.Prefix,"<tool-prefix>",StringComparison.Ordinal);
@@ -138,9 +152,10 @@ public sealed partial class VhdlValidator
         cacheHash=VhdlToolProfile.Hash(File.ReadAllBytes(cache));stageCompleted?.Invoke("analysis",work);
         var link=Run("link",tools.Compiler,new[]{"-e"}.Concat(flags).Concat(new[]{"-o","image",entity,architecture}));
         CheckCache();stageCompleted?.Invoke("link",work);bool allowed=true;
+        string linkedVersion=tools.HostProfile==VhdlHostProfile.ComparisonMacos2721?@"27\.2":@"27\.0";
         foreach(string line in link.Error.Split('\n',StringSplitOptions.RemoveEmptyEntries))
         {
-            var match=Regex.Match(line,@"^ld: warning: object file \((.+\.o)\) was built for newer 'macOS' version \(28\.0\) than being linked \(27\.0\)$",RegexOptions.CultureInvariant);
+            var match=Regex.Match(line,@"^ld: warning: object file \((.+\.o)\) was built for newer 'macOS' version \(28\.0\) than being linked \("+linkedVersion+@"\)$",RegexOptions.CultureInvariant);
             bool own=match.Success&&Path.GetFullPath(match.Groups[1].Value,work).StartsWith(work+Path.DirectorySeparatorChar,StringComparison.Ordinal);
             if(!own){allowed=false;break;}warnings.Add(Clean(line));
         }
@@ -153,6 +168,13 @@ public sealed partial class VhdlValidator
         if(bench is not null)
         {
             var simulated=Run("simulation",image,(m17Synthesis?new[]{"-gchdl_m17_synthesis=true"}:Array.Empty<string>()).Concat(new[]{"--assert-level=error","--stop-delta="+L("maxForeignSettleDeltas").ToString(CultureInfo.InvariantCulture),"--unbuffered"}),onRuntimeLaunched,L("maxSimulationMilliseconds"));tools.Verify(token);onRuntimeCompleted?.Invoke(simulated);
+            if(stimulusHash is not null)
+            {
+                string path=Path.Combine(work,"comparison-plan.txt");
+                OwnedToolWorkspace.RejectLinks(path);
+                if(!File.Exists(path)||new FileInfo(path).Length!=stimulusBytes||VhdlToolProfile.Hash(File.ReadAllBytes(path))!=stimulusHash)
+                    throw new ToolFailure("StimulusChanged","The captured authored stimulus changed during simulation.",VhdlStatus.IntegrityMismatch);
+            }
             if(simulated.ExitCode!=0||simulated.Error.Length!=0)
             {
                 string message=Clean(simulated.Error+simulated.Output);var status=message.Contains("M09_DOMAIN|",StringComparison.Ordinal)?VhdlStatus.UnsupportedComparison:message.Contains("M09_SETTLE_BUDGET",StringComparison.Ordinal)?VhdlStatus.ResourceLimit:VhdlStatus.ToolFailed;

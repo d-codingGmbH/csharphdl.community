@@ -8,10 +8,16 @@ public enum NativeRegisterTransportState { Ready, Interrupted, Disposed }
 
 public sealed class NativeRegisterTransportOptions
 {
+    public const int MaximumTransactions=1_000_000;
+
     public NativeRegisterTransportOptions(int maxEdgesPerTransaction = 64, int maxTransactions = 4096, int responseStallEdges = 0)
     {
-        if (maxEdgesPerTransaction is < 2 or > 64 || maxTransactions is < 1 or > 4096 || responseStallEdges < 0 || responseStallEdges > maxEdgesPerTransaction - 2)
-            throw new ArgumentOutOfRangeException(nameof(maxEdgesPerTransaction), "Register transport limits may only reduce64 edges/4096 transactions; stalls must fit the edge bound.");
+        if (maxEdgesPerTransaction is < 2 or > 64)
+            throw new ArgumentOutOfRangeException(nameof(maxEdgesPerTransaction));
+        if (maxTransactions is < 1 or > MaximumTransactions)
+            throw new ArgumentOutOfRangeException(nameof(maxTransactions));
+        if (responseStallEdges < 0 || responseStallEdges > maxEdgesPerTransaction - 2)
+            throw new ArgumentOutOfRangeException(nameof(responseStallEdges), "Response stalls must fit the selected edge bound.");
         MaxEdgesPerTransaction = maxEdgesPerTransaction; MaxTransactions = maxTransactions; ResponseStallEdges = responseStallEdges;
     }
     public int MaxEdgesPerTransaction { get; }
@@ -75,7 +81,7 @@ public sealed class NativeRegisterCanceledException : OperationCanceledException
 }
 
 /// <summary>Host adapter over an exclusively owned native session, never a software register bank.</summary>
-public sealed class NativeRegisterTransport : IRegisterTransport, IRegisterOperationTransport, IDisposable
+public sealed class NativeRegisterTransport : IRegisterAddressTransport, IRegisterOperationTransport, IDisposable
 {
     public const string ReservedEventPrefix = "chdl-register/";
     private readonly RuntimeSession session;
@@ -91,6 +97,7 @@ public sealed class NativeRegisterTransport : IRegisterTransport, IRegisterOpera
     private string? failure;
     private RuntimeDiagnostic? nativeFailure;
     public NativeRegisterContext Context { get; }
+    public int AddressBits => Context.Bank.AddressBits;
     public NativeRegisterTransportOptions Options { get; }
     private NativeRegisterTransport(NativeRegisterContext context, RuntimeSession session, NativeRegisterTransportOptions options, Action<NativeRegisterProgress>? progress)
     {
@@ -122,7 +129,7 @@ public sealed class NativeRegisterTransport : IRegisterTransport, IRegisterOpera
         RuntimeSession? owned = null;
         try
         {
-            owned = context.Model.CreateSession(inputSeeds: initial, cancellationToken: token);
+            owned = new ReferenceSession(context.Model, [], initial, token, null, rollingEventPrefix: ReservedEventPrefix);
             var transport = new NativeRegisterTransport(context, owned, options, progress);
             transport.episode = owned.Start(token);
             transport.Publish(NativeRegisterStage.Startup);
@@ -209,7 +216,6 @@ public sealed class NativeRegisterTransport : IRegisterTransport, IRegisterOpera
     private void Drive(CancellationToken token, params (string Id, uint Value)[] values)
     {
         token.ThrowIfCancellationRequested();
-        if (values.Length > Context.Model.Limits.MaxEvents - scheduled) throw new RuntimeException(RuntimeFailure.ResourceLimit, "Register lifetime event budget is exhausted.");
         var time = NextTime(); var events = new List<RuntimeInputEvent>(values.Length);
         foreach (var value in values)
         {
@@ -217,7 +223,7 @@ public sealed class NativeRegisterTransport : IRegisterTransport, IRegisterOpera
             var id = ReservedEventPrefix + (++eventSequence).ToString(System.Globalization.CultureInfo.InvariantCulture);
             events.Add(new RuntimeInputEvent(id, time, value.Id, Value(Context, value.Id, value.Value, token)));
         }
-        session.ScheduleFuture(events, token); scheduled += events.Count;
+        session.ScheduleFuture(events, token);
         var completed = session.Advance(token);
         if (completed.Count == 0 || completed.Any(o => !o.IsComplete) || completed[^1].Phase != RuntimePhase.Settled || session.State != RuntimeSessionState.Ready || session.CurrentTime != time)
             throw Protocol("Native execution did not return the complete requested phase boundary.", true);
@@ -250,6 +256,8 @@ public sealed class NativeRegisterTransport : IRegisterTransport, IRegisterOpera
     }
     private RegisterResponse Transact(RegisterRequest request, CancellationToken token)
     {
+        if (request.ByteAddress >= (1 << AddressBits))
+            throw new ArgumentOutOfRangeException(nameof(request), "The byte address exceeds the selected bank's address width.");
         int localEdges = 0; RegisterResponse? reply = null;
         try
         {
@@ -258,7 +266,7 @@ public sealed class NativeRegisterTransport : IRegisterTransport, IRegisterOpera
             if (transactions >= Options.MaxTransactions) throw new RuntimeException(RuntimeFailure.ResourceLimit, "Register transaction-count budget exhausted.");
             transactions++;
             Drive(token, (Context.ClockId, 0), (Context.RequestValidId, 1), (Context.RequestWriteId, request.Write ? 1U : 0),
-                (Context.AddressId, request.Address), (Context.WriteDataId, request.WriteData), (Context.WriteStrobesId, request.WriteStrobes), (Context.ResponseReadyId, 1));
+                (Context.AddressId, request.ByteAddress), (Context.WriteDataId, request.WriteData), (Context.WriteStrobesId, request.WriteStrobes), (Context.ResponseReadyId, 1));
             while (!accepted)
             {
                 Rise(request, token, ref localEdges);

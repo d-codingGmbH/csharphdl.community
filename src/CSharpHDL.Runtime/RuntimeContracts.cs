@@ -124,8 +124,11 @@ public sealed class RuntimeObservation
         Identity = identity ?? new RuntimeModelIdentity(modelId, contentHash, IrProfile.Current, RuntimeSourceMode.FrozenArtifact);
         if (Identity.ModelId != modelId || Identity.ContentHash != contentHash)
             throw new RuntimeException(RuntimeFailure.InvalidModel, "Observation metadata identity differs from its frame.");
-        BoundarySamples = Array.AsReadOnly(RuntimeData.Copy(boundarySamples ?? [], 128).OrderBy(sample => sample.ExpressionId, StringComparer.Ordinal).ToArray());
-        if (BoundarySamples.Sum(sample => sample.StoredBits) > limits.MaxObservationBits - bits || BoundarySamples.Sum(sample => (long)sample.Records) > limits.MaxModelElements)
+        BoundarySamples = Array.AsReadOnly(RuntimeData.Copy(boundarySamples ?? [], Identity.MaxBoundarySamples)
+            .OrderBy(sample => sample.ExpressionId, StringComparer.Ordinal).ToArray());
+        var boundaryUsage = RuntimeBoundarySample.Measure(BoundarySamples);
+        BoundaryPayloadBits = boundaryUsage.Bits;
+        if (boundaryUsage.Bits > limits.MaxObservationBits - bits || boundaryUsage.Records > limits.MaxModelElements)
             throw new RuntimeException(RuntimeFailure.ResourceLimit, "Complete observation boundary receipts exceed the selected finite payload/record caps.");
         if (BoundarySamples.Any(sample => !sample.Result.IsSuccess || sample.ModelId != modelId || sample.ContentHash != contentHash || sample.EvaluationObservationOrdinal > observationOrdinal) ||
             BoundarySamples.Select(sample => sample.ExpressionId).Distinct(StringComparer.Ordinal).Count() != BoundarySamples.Count ||
@@ -139,7 +142,7 @@ public sealed class RuntimeObservation
         IsComplete = isComplete;
     }
     private RuntimeObservation(RuntimeObservation source, bool complete)
-    { ModelId = source.ModelId; ContentHash = source.ContentHash; Time = source.Time; Delta = source.Delta; Phase = source.Phase; ObservationOrdinal = source.ObservationOrdinal; Samples = source.Samples; Identity = source.Identity; ActiveDomainIds = source.ActiveDomainIds; BoundarySamples = source.BoundarySamples; RegisterActivations = source.RegisterActivations; IsComplete = complete; }
+    { ModelId = source.ModelId; ContentHash = source.ContentHash; Time = source.Time; Delta = source.Delta; Phase = source.Phase; ObservationOrdinal = source.ObservationOrdinal; Samples = source.Samples; Identity = source.Identity; ActiveDomainIds = source.ActiveDomainIds; BoundarySamples = source.BoundarySamples; BoundaryPayloadBits = source.BoundaryPayloadBits; RegisterActivations = source.RegisterActivations; IsComplete = complete; }
     internal RuntimeObservation WithCompletion(bool complete) => new(this, complete);
     public string ModelId { get; }
     public string ContentHash { get; }
@@ -150,6 +153,7 @@ public sealed class RuntimeObservation
     public int ObservationOrdinal { get; }
     public IReadOnlyList<RuntimeSample> Samples { get; }
     public IReadOnlyList<RuntimeBoundarySample> BoundarySamples { get; }
+    internal long BoundaryPayloadBits { get; }
     public RuntimeModelIdentity Identity { get; }
     public IReadOnlyList<string> ActiveDomainIds { get; }
     [System.Text.Json.Serialization.JsonIgnore]
@@ -186,7 +190,8 @@ public sealed partial class LoadedModel
             ? ClockIds.Concat(ClockDomains.Select(d => d.ResetRequestId).Where(id => id.Length != 0))
                 .Concat(AsyncResetProcesses.Values.Where(r => r.ResetId is not null).Select(r => bindings[r.ResetId!].CanonicalId)).ToHashSet(StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
-        Identity = new RuntimeModelIdentity(model.Id, contentHash, model.Profile, sourceMode, model.Processes, model.Sources, model.Instances, ClockDomains);
+        Identity = new RuntimeModelIdentity(model.Id, contentHash, model.Profile, sourceMode, model.Processes, model.Sources, model.Instances, ClockDomains,
+            model.ResolutionMetadata?.Large == true);
         InitializeMemoryAccounting();
         InitializeBoundaryBindings();
     }

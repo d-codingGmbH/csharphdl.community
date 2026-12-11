@@ -9,12 +9,12 @@ public sealed partial class ServiceTraceIndex
     internal void VisitRows(UInt128 from, UInt128 to, Action<ServiceTraceRow> visit, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        Need(from <= to && from >= TraceTime.Parse(body.Blocks[0].FirstTime).Femtoseconds &&
-            to <= TraceTime.Parse(body.Blocks[^1].LastTime).Femtoseconds,
+        Need(from <= to && from >= TraceTime.Parse(FirstTime).Femtoseconds &&
+            to <= TraceTime.Parse(LastTime).Femtoseconds,
             "WindowNotCaptured", "The file projection must use complete recorded coverage.", TraceOperationResult.NotCaptured);
         CheckSource();
         using var stream = new FileStream(tracePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan);
-        foreach (var block in body.Blocks)
+        foreach (var block in Blocks)
         {
             token.ThrowIfCancellationRequested();
             if (TraceTime.Parse(block.FirstTime).Femtoseconds > to) break;
@@ -31,7 +31,7 @@ public sealed partial class ServiceTraceIndex
             {
                 token.ThrowIfCancellationRequested();
                 int length = bytes.AsSpan(offset).IndexOf((byte)'\n');
-                Need(length is >= 0 and < 4096, "TruncatedTrace", "A complete bounded trace row is required.", TraceOperationResult.Incomplete);
+                Need(length >= 0 && length + 1 <= MaxRowBytes, "TruncatedTrace", "A complete bounded trace row is required.", TraceOperationResult.Incomplete);
                 var row = ServiceTraceFormat.ParseRow(bytes.AsSpan(offset, length), Header);
                 Need(row.Ordinal == ordinal++, "TraceOrder", "The retained row ordering differs from the index.");
                 if (row.Time >= from && row.Time <= to) visit(row);

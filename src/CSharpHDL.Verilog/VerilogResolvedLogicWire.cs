@@ -36,8 +36,9 @@ public static partial class VerilogResolvedLogicWire
     private static bool Same(JsonElement a, JsonElement b) => CanonicalJson.Canonical(a) == CanonicalJson.Canonical(b);
     private static VerilogContractException Error(string code, string message, VerilogStatus status = VerilogStatus.InvalidRequest) => new(code, message, status);
     private static void Fields(JsonElement value, string names) => VerilogStructuredWire.Fields(value, names);
-    private static JsonElement Limits(VerilogExportEnvelope envelope) => Data(VerilogWire.Limits.EnumerateObject().ToDictionary(p=>p.Name,
-        p=>(object)(envelope.Large && p.Name is "maxModelElements" or "maxStorage" or "maxProcesses" or
+    private static JsonElement Limits(VerilogExportEnvelope envelope, bool legacyHierarchy = false) => Data(VerilogWire.Limits.EnumerateObject().ToDictionary(p=>p.Name,
+        p=>(object)(envelope.Large && !legacyHierarchy && p.Name == "maxInstances"
+            ? Data(MultiClockMetadata.MaximumResolvedInstances) : envelope.Large && p.Name is "maxModelElements" or "maxStorage" or "maxProcesses" or
             "maxGeneratedBytes" or "maxLoweringWork" or "maxLoweringMilliseconds" or "maxStoreBytes"
             ? Data(p.Name switch
             {
@@ -45,15 +46,15 @@ public static partial class VerilogResolvedLogicWire
                 "maxGeneratedBytes" => envelope.GeneratedBytes, "maxLoweringWork" => 100000000,
                 "maxLoweringMilliseconds" => 120000, _ => 134217728
             }) : p.Name is "maxMapBytes" or "maxManifestBytes" ? Data(envelope.DocumentBytes) : p.Name == "maxModelBytes" ? Data(envelope.ModelBytes) : p.Name == "maxWidth" ? Data(8) : p.Value.Clone()),StringComparer.Ordinal));
-    private static JsonElement Configuration(bool comments, VerilogExportEnvelope envelope) => Data(new {
+    private static JsonElement Configuration(bool comments, VerilogExportEnvelope envelope, bool largeResolution = false, bool legacyHierarchy = false) => Data(new {
         profile = envelope.Profile, dialect = "IEEE1364-2001", clockStrategy = "exact-history-case-equality-v1", layout = "ReadableFlattened",
-        sourceComments = comments, initialization = "SourceOrUnknown", documentByteLimit = envelope.DocumentBytes, capabilities = CapabilitiesFor(envelope), limits = Limits(envelope)
+        sourceComments = comments, initialization = "SourceOrUnknown", documentByteLimit = envelope.DocumentBytes, capabilities = CapabilitiesFor(envelope, largeResolution), limits = Limits(envelope, legacyHierarchy)
     });
     public static VerilogDocument Request(HardwareModel model, bool sourceComments = true)
         => Request(model, sourceComments, VerilogExportEnvelope.M31);
     internal static VerilogDocument Request(HardwareModel model, bool sourceComments, VerilogExportEnvelope envelope, CancellationToken cancellationToken = default)
         => Parse(CanonicalJson.Canonical(Data(new { schema = envelope.RequestSchema, operation = "export", resourceId = envelope.ResourceId,
-            model = ModelIdentity(model, envelope, cancellationToken), exporterImplementationHash = ImplementationHash, configuration = Configuration(sourceComments, envelope),
+            model = ModelIdentity(model, envelope, cancellationToken), exporterImplementationHash = ImplementationHash, configuration = Configuration(sourceComments, envelope, model.ResolutionMetadata!.Large),
             parameters = new { }, artifactId = (string?)null, toolProfileHash = (string?)null, comparison = (object?)null })), envelope);
     public static JsonElement ModelIdentity(HardwareModel model, CancellationToken cancellationToken = default)
         => ModelIdentity(model, VerilogExportEnvelope.M31, cancellationToken);
@@ -86,6 +87,8 @@ public static partial class VerilogResolvedLogicWire
         ArgumentNullException.ThrowIfNull(model); token.ThrowIfCancellationRequested();
         if (!IrProfile.IsM31(model.Profile) || model.ClockMetadata is null || model.ResolutionMetadata is null || model.Metadata is null || model.MemoryMetadata is not null || model.RegisterMetadata is not null)
             throw Error("NativeProfile", "Exact verified M31 clock/resolution metadata required; memory/register-bank catalogs are unsupported.", VerilogStatus.UnsupportedModel);
+        if (model.ResolutionMetadata.Large && !envelope.Large)
+            throw Error("ResolutionCatalog", "The v2 resolution catalog requires the large export envelope.", VerilogStatus.ResourceLimit);
         var findings = IrVerifier.Verify(model, cancellationToken:token, limits:new IrVerificationLimits(4096,envelope.Elements,64));
         if (findings.Count != 0)
         {
@@ -107,6 +110,15 @@ public static partial class VerilogResolvedLogicWire
         if (request.Schema != envelope.RequestSchema) throw Error("RequestSchema", "Explicit selected export-envelope request required.");
         _ = Parse(request.Json, envelope);
     }
+    internal static void ValidateResolutionSelection(VerilogDocument request, HardwareModel model)
+    {
+        var configuration = request.Data.GetProperty("configuration");
+        if (LargeResolutionSelected(configuration) != model.ResolutionMetadata!.Large)
+            throw Error("Configuration", "The requested resolution inventory differs from the verified model.", VerilogStatus.ForeignContext);
+    }
+
+    private static bool LargeResolutionSelected(JsonElement configuration)
+        => configuration.GetProperty("capabilities").GetProperty("logic4Resolution").GetString() == LargeLogic4Capability;
     public static VerilogDocument Parse(string json, CancellationToken cancellationToken = default)
         => Parse(json, VerilogExportEnvelope.M31, cancellationToken);
     internal static VerilogDocument Parse(string json, VerilogExportEnvelope envelope, CancellationToken cancellationToken = default)
@@ -157,10 +169,13 @@ public static partial class VerilogResolvedLogicWire
             Fields(value,"schema identity structureHash structure storageCount processCount recordIntegrity");
             Fields(value.GetProperty("recordIntegrity"),"algorithm payloadHash"); CanonicalJson.VerifyIntegrity(value);
             var identity=value.GetProperty("identity"); Fields(identity,"model exporterImplementationHash configurationHash parametersHash"); CheckModel(identity.GetProperty("model"));
-            if(identity.GetProperty("exporterImplementationHash").GetString()!=ImplementationHash || !ValidConfigurationHash(identity.GetProperty("configurationHash").GetString(), envelope) || identity.GetProperty("parametersHash").GetString()!=CanonicalJson.Hash(Data(new{}))) throw Error("Identity","Explicit M31 plan identity differs.",VerilogStatus.ForeignContext);
+            if(identity.GetProperty("exporterImplementationHash").GetString()!=ImplementationHash || identity.GetProperty("parametersHash").GetString()!=CanonicalJson.Hash(Data(new{}))) throw Error("Identity","Explicit M31 plan identity differs.",VerilogStatus.ForeignContext);
             var structure=value.GetProperty("structure"); Fields(structure,"profile module file clock symbols storage expressions processes connections combinationalOrder clockDomains processDomains resolutionCatalog boundaries");
             if(structure.GetProperty("profile").GetString()!=envelope.Profile || value.GetProperty("structureHash").GetString()!=CanonicalJson.Hash(structure) || value.GetProperty("storageCount").GetInt32()!=structure.GetProperty("storage").GetArrayLength() || value.GetProperty("processCount").GetInt32()!=structure.GetProperty("processes").GetArrayLength() || structure.GetProperty("storage").GetArrayLength()>envelope.Storage || structure.GetProperty("processes").GetArrayLength()>envelope.Processes || structure.GetProperty("symbols").GetArrayLength()>envelope.Elements) throw Error("PlanShape","Complete bounded M31 plan/hash/counts differ.");
-            ResolutionFields(structure.GetProperty("resolutionCatalog")); BoundaryFields(structure.GetProperty("boundaries"));
+            bool largeResolution = ResolutionFields(structure.GetProperty("resolutionCatalog"), envelope.Large);
+            BoundaryFields(structure.GetProperty("boundaries"), largeResolution);
+            if (!ValidConfigurationHash(identity.GetProperty("configurationHash").GetString(), envelope, largeResolution))
+                throw Error("Identity", "Plan configuration differs from its fixed resolution catalog.", VerilogStatus.ForeignContext);
             return new(schema,value);
         }
         if (schema==envelope.RequestSchema)
@@ -176,7 +191,7 @@ public static partial class VerilogResolvedLogicWire
         else if (schema==envelope.MapSchema || schema==envelope.ManifestSchema)
         {
             Fields(value,schema==envelope.MapSchema?"schema identity configuration nativeCanonicalIr originAvailability sources files instances mappings clockDomains processDomains resolutionCatalog boundaries recordIntegrity":"schema identity configuration originAvailability sources files map clockDomains processDomains resolutionCatalog boundaries artifactSetHash recordIntegrity");
-            Fields(value.GetProperty("recordIntegrity"),"algorithm payloadHash"); CanonicalJson.VerifyIntegrity(value); CatalogFields(value); var identity=value.GetProperty("identity"); Fields(identity,"model exporterImplementationHash configurationHash parametersHash"); CheckModel(identity.GetProperty("model"));
+            Fields(value.GetProperty("recordIntegrity"),"algorithm payloadHash"); CanonicalJson.VerifyIntegrity(value); CatalogFields(value, envelope.Large); var identity=value.GetProperty("identity"); Fields(identity,"model exporterImplementationHash configurationHash parametersHash"); CheckModel(identity.GetProperty("model"));
             if (identity.GetProperty("exporterImplementationHash").GetString()!=ImplementationHash || identity.GetProperty("configurationHash").GetString()!=CanonicalJson.Hash(value.GetProperty("configuration")) || identity.GetProperty("parametersHash").GetString()!=CanonicalJson.Hash(Data(new{}))) throw Error("Identity","M31 exporter/options identity differs.",VerilogStatus.ForeignContext);
             if(value.GetProperty("originAvailability").GetString()!="Available" || identity.GetProperty("model").GetProperty("sourceCatalogHash").GetString()!=CanonicalJson.Hash(value.GetProperty("sources")) || identity.GetProperty("model").GetProperty("clockCatalogHash").GetString()!=CanonicalJson.Hash(value.GetProperty("clockDomains")) || identity.GetProperty("model").GetProperty("processDomainsHash").GetString()!=CanonicalJson.Hash(value.GetProperty("processDomains")) || identity.GetProperty("model").GetProperty("resolutionCatalogHash").GetString()!=CanonicalJson.Hash(value.GetProperty("resolutionCatalog")) || identity.GetProperty("model").GetProperty("boundariesHash").GetString()!=CanonicalJson.Hash(value.GetProperty("boundaries"))) throw Error("CatalogIdentity","M31 source/domain catalog differs.",VerilogStatus.IntegrityMismatch);
             if(schema==envelope.MapSchema)
@@ -201,16 +216,29 @@ public static partial class VerilogResolvedLogicWire
         }
         else throw Error("SchemaVersion","Explicit M31 export schema required.");
         var configuration=value.GetProperty("configuration"); bool comments=configuration.GetProperty("sourceComments").GetBoolean();
-        if(!Same(configuration,Configuration(comments,envelope)))throw Error("Configuration","Exact finite selected M31 options required.");
+        bool selectedLarge = LargeResolutionSelected(configuration);
+        if (selectedLarge && !envelope.Large || schema != envelope.RequestSchema &&
+            selectedLarge != (value.GetProperty("resolutionCatalog").GetProperty("version").GetString() == ResolvedLogicModelMetadata.LargeVersion) ||
+            !Same(configuration,Configuration(comments,envelope,selectedLarge)) &&
+            !(envelope.Large && Same(configuration,Configuration(comments,envelope,selectedLarge,legacyHierarchy:true))))throw Error("Configuration","Exact finite selected M31 options required.");
         return new(schema,value);
     }
-    private static bool ValidConfigurationHash(string? hash, VerilogExportEnvelope envelope)
-        => hash == CanonicalJson.Hash(Configuration(true, envelope)) || hash == CanonicalJson.Hash(Configuration(false, envelope));
-    private static void CatalogFields(JsonElement value)
+    private static bool ValidConfigurationHash(string? hash, VerilogExportEnvelope envelope, bool largeResolution)
+        => hash == CanonicalJson.Hash(Configuration(true, envelope, largeResolution)) || hash == CanonicalJson.Hash(Configuration(false, envelope, largeResolution)) ||
+            envelope.Large && (hash == CanonicalJson.Hash(Configuration(true, envelope, largeResolution, legacyHierarchy:true)) ||
+                               hash == CanonicalJson.Hash(Configuration(false, envelope, largeResolution, legacyHierarchy:true)));
+    private static void CatalogFields(JsonElement value, bool admitLarge)
     {
         var sources=value.GetProperty("sources");var domains=value.GetProperty("clockDomains");var mappings=value.GetProperty("processDomains");
-        if(sources.ValueKind!=JsonValueKind.Array || sources.GetArrayLength()>64 || domains.ValueKind!=JsonValueKind.Array || domains.GetArrayLength()>64 || mappings.ValueKind!=JsonValueKind.Array || mappings.GetArrayLength()>8192)throw Error("CatalogBudget","M31 finite source/domain/process catalogs required.",VerilogStatus.ResourceLimit);
-        ResolutionFields(value.GetProperty("resolutionCatalog")); BoundaryFields(value.GetProperty("boundaries"));
+        int sourceCap = admitLarge ? MultiClockMetadata.MaximumResolvedSourceFiles : 64;
+        int domainCap = admitLarge ? MultiClockMetadata.MaximumResolvedDomains : 64;
+        int bindingCap = admitLarge ? MultiClockMetadata.MaximumResolvedProcessBindings : 8192;
+        if(sources.ValueKind!=JsonValueKind.Array || sources.GetArrayLength()>sourceCap ||
+            domains.ValueKind!=JsonValueKind.Array || domains.GetArrayLength()>domainCap ||
+            mappings.ValueKind!=JsonValueKind.Array || mappings.GetArrayLength()>bindingCap)
+            throw Error("CatalogBudget","M31 finite source/domain/process catalogs required.",VerilogStatus.ResourceLimit);
+        bool large = ResolutionFields(value.GetProperty("resolutionCatalog"), admitLarge);
+        BoundaryFields(value.GetProperty("boundaries"), large);
         var sourceLengths=new Dictionary<string,int>(StringComparer.Ordinal);string? previous=null;
         foreach(var source in sources.EnumerateArray())
         {
